@@ -1,7 +1,7 @@
 ## Task: implement the step 1 files
 
 Read section 10, "Bring-up", and section 13, "Step 1. Bring-up parameters and
-files", of the v2 design. Read the current files in `src/venimapping_bringup/`
+files", of the design. Read the current files in `src/venimapping_bringup/`
 in the worktree. Then make these changes in the output root:
 
 1. In `config/camera.yaml`, set the keys in "Driver parameters".
@@ -38,5 +38,5 @@ packages, for example `launch`, `launch_ros`, and `yaml`.
 Write `{O}/implement-notes.md` with these parts:
 
 1. Each file, and what changed in it.
-2. Each v2 item that you could not follow, and the reason.
+2. Each design item that you could not follow, and the reason.
 3. The open questions for the reviewer.

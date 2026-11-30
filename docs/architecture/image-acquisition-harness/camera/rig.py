@@ -189,10 +189,10 @@ def same(name: str, left, right) -> bool:
 def took(cli: Cli, name: str, written, read) -> tuple[bool, str]:
     """Decides if the camera took a written value.
 
-    v2 asks for a readback within 0.001. The camera rounds a float write to
-    its own increment, for example ExposureTime 10000.0 to 10004.707. So a
-    float readback also passes when it is within one increment of the
-    written value. The report lists each such rounding.
+    The design asks for a readback within 0.001. The camera rounds a float
+    write to its own increment, for example ExposureTime 10000.0 to
+    10004.707. So a float readback also passes when it is within one
+    increment of the written value. The report lists each such rounding.
     """
     if same(name, read, written):
         return True, "exact"
@@ -245,7 +245,10 @@ class Driver:
         return process.pid
 
     def init_wait(self, name: str) -> int:
-        """Runs the init wait of v2 section 10 on name.log. Returns its status."""
+        """Runs the init wait of design section 10 on name.log.
+
+        Returns the status of the wait.
+        """
         limit = self.settings["init_wait_s"]
         argv = ["timeout", str(limit), "sh", "-c",
                 'until grep -qF "Initialization done!" "$1"; '
@@ -427,7 +430,7 @@ class Rig:
 
 
 def part_a(rig: Rig, writes: list[tuple[str, float]], profile: dict) -> int:
-    """Runs bring-up part A steps 1 to 16 of v2 section 10.
+    """Runs bring-up part A steps 1 to 16 of design section 10.
 
     writes holds the two values that steps 8 and 9 write, and profile holds
     the profile value of each feature. Step 11 fails a readback that equals
@@ -492,8 +495,8 @@ def part_a(rig: Rig, writes: list[tuple[str, float]], profile: dict) -> int:
     rig.record("A11", True,
                "the readback is within 0.001 of each value" if not
                rig.facts["part_a_rounding"] else
-               f"each value taken; v2 step 11 asks for 0.001, and the camera "
-               f"rounded: {rig.facts['part_a_rounding']}")
+               f"each value taken; design step 11 asks for 0.001, and the "
+               f"camera rounded: {rig.facts['part_a_rounding']}")
     driver.stop(pgid)
     rig.record("A12", True, "stopped driver_a")
 

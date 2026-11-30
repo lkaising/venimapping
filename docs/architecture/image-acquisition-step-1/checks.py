@@ -44,8 +44,8 @@ READ_FEATURES = {
     "OffsetY": "int",
 }
 
-# The phase 1 profile from v2 section 10, "Acquisition profile file". Each row
-# is the camera feature, the profile key, and the value.
+# The phase 1 profile from design section 10, "Acquisition profile file".
+# Each row is the camera feature, the profile key, and the value.
 PROFILE = [
     ("PixelFormat", "pixel_format", "Mono8"),
     ("Width", "width", 1296),
@@ -188,7 +188,7 @@ def scan_settings(path: Path, denied: list[str]) -> dict:
 
 def make_settings(rig: Rig, save_path: Path, allowed_roots: list[Path],
                   keep: Path) -> None:
-    """Makes camera_settings.xml with steps 1 to 7 in v2 section 10.
+    """Makes camera_settings.xml with steps 1 to 7 in design section 10.
 
     The runner does step 8, the copy into the package, after its scan of the
     file. A copy for the logs goes to keep.
@@ -210,7 +210,8 @@ def make_settings(rig: Rig, save_path: Path, allowed_roots: list[Path],
     cli.set("Width", 1296)
     cli.set("Height", 1032)
     rig.record("S1", True, "wrote PixelFormat Mono8, Width 1296, Height 1032")
-    cli.status_forbidden = "v2 section 10 forbids status between steps 2 and 6"
+    cli.status_forbidden = ("design section 10 forbids status between steps 2 "
+                            "and 6")
     cli.set("TriggerSelector", "FrameStart")
     cli.set("TriggerMode", "Off")
     rig.record("S2", True, "wrote TriggerSelector FrameStart, then "
@@ -341,8 +342,8 @@ def check_profile(rig: Rig) -> tuple:
     wrong_file = {n: file_values[n] for n, _, v in PROFILE
                   if not same(n, file_values[n], v)}
     if wrong_file:
-        return (False, f"{profile_file.name} differs from v2: {wrong_file}",
-                True)
+        return (False, f"{profile_file.name} differs from the design: "
+                       f"{wrong_file}", True)
     try:
         rig.cli.set("TriggerSelector", "FrameStart")
         camera = {name: rig.cli.get(name) for name, _, _ in PROFILE}
@@ -447,7 +448,7 @@ def host_check(rig: Rig) -> None:
 
 # Exit checks 4 to 10 as (id, check, repairable). A failure of checks 4 to 8
 # points at a step 1 file. Check 9 is repairable only when the profile file
-# differs from v2, so its own failure says so.
+# differs from the design, so its own failure says so.
 EXIT_CHECKS = [
     ("E4", check_use_ros_time, True),
     ("E5", check_settings_file, True),

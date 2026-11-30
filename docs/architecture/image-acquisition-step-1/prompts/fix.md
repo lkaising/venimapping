@@ -5,7 +5,7 @@ Codex reviewed the step 1 changes. Read `{worktree}/{O}/review.md` and
 
 1. If the finding is correct, change the step 1 file in the output root.
 2. If the finding is not correct, keep the file. Give the reason, with
-   evidence from v2, the driver source, or the code.
+   evidence from the design, the driver source, or the code.
 3. If the finding is about `camera_settings.xml`, you cannot change that
    file. Write "Not fixed" and the reason. The runner records it for Logan.
 

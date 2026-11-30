@@ -36,7 +36,7 @@ HARNESS = "docs/architecture/image-acquisition-step-1"
 OUT = f"{HARNESS}/output"
 PKG = "src/venimapping_bringup"
 XML = f"{PKG}/config/camera_settings.xml"
-V2 = "docs/architecture/image-acquisition-design.md"
+DESIGN = "docs/architecture/image-acquisition-design.md"
 BRANCH = "feat/dryrun-step1"
 ALLOWED = {f"{PKG}/config/camera.yaml", f"{PKG}/config/acquisition_profile.yaml",
            f"{PKG}/launch/camera.launch.py", f"{PKG}/CMakeLists.txt",
@@ -69,7 +69,7 @@ def setup(root: Path, scenario: dict, accounts: bool = True,
         root, scenario, step=HARNESS, branch=BRANCH, trailer="Step1",
         sources=[(PKG, ("__pycache__", "test", "acquisition_profile.yaml",
                         "camera_settings.xml"))],
-        stand_ins={V2: "# v2 stand-in\n"},
+        stand_ins={DESIGN: "# design stand-in\n"},
         agent=["python3", str(DRYRUN_DIR / "fake_agent.py")],
         colcon=["python3", str(DRYRUN_DIR / "fake_colcon.py")],
         settings={"max_build_repairs": 2, "max_rig_repairs": 1,

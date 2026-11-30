@@ -1,7 +1,7 @@
 # ------------------------------------------------------------------------------
 #  Filename: runner.py
 #
-#  Purpose:  Implements and verifies one step of the v2 image acquisition
+#  Purpose:  Implements and verifies one step of the image acquisition
 #            design with no person present. It runs the Claude and Codex
 #            tasks and the deterministic build, test, and camera stages one
 #            at a time, checkpoints each result on the step branch, and
@@ -388,7 +388,7 @@ class Runner:
 
     def stage_values(self, stage: dict) -> dict[str, str]:
         values = {"O": self.step.out, "H": self.step.folder,
-                  "V2": self.step.v2, "id": stage["id"],
+                  "DESIGN": self.step.design, "id": stage["id"],
                   "base": self.state["base_commit"],
                   "worktree": str(self.worktree)}
         values.update(stage["params"])

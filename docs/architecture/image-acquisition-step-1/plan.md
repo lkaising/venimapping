@@ -35,8 +35,8 @@ The pipeline is linear. Each stage starts after the stage before it is done.
 |---|---|---|---|
 | implement | Claude | Writes the six text files of step 1 | The files need judgment, for example the launch test. Claude has two accounts, so a quota pause on one account does not stop the run. |
 | build | runner | `colcon build` and `colcon test` for `venimapping_bringup` | Exit checks 1 and 2 have a fixed pass rule. Code runs them. |
-| settings | runner, camera | Makes `camera_settings.xml` with the steps in v2 section 10 and scans it | The steps are a fixed sequence of service calls. Code does them in order, with no `status` call between steps 2 and 6. |
-| review | Codex | Reviews the step 1 changes and the settings file against v2 | The second tool finds defects that the implementer misses. The review comes before the rig check, so that the rig check runs on the final files. |
+| settings | runner, camera | Makes `camera_settings.xml` with the steps in design section 10 and scans it | The steps are a fixed sequence of service calls. Code does them in order, with no `status` call between steps 2 and 6. |
+| review | Codex | Reviews the step 1 changes and the settings file against the design | The second tool finds defects that the implementer misses. The review comes before the rig check, so that the rig check runs on the final files. |
 | fix | Claude | Answers each review finding | Claude wrote the files, so Claude fixes them. The runner skips the stage if the review has no findings. |
 | build | runner | Builds and tests again | The fix can break the test. |
 | rig | runner, camera | Part A steps 1 to 16, exit checks 4 to 10, the P11 check, and the host check | Each check has a fixed pass rule. Code does each launch, init wait, `grep`, and readback. |
@@ -53,13 +53,13 @@ The runner adds stages only after a failed check:
 
 A rig failure that a file change can fix is a failure of part A step 4, part
 A step 16, exit checks 4 to 8, or exit check 9 when the profile file differs
-from v2. Each other rig failure stops the run, because no file change can fix
-it. Examples are an init wait at its limit, a camera that does not take a
-written value, and a failed gateway probe.
+from the design. Each other rig failure stops the run, because no file change
+can fix it. Examples are an init wait at its limit, a camera that does not
+take a written value, and a failed gateway probe.
 
 A normal run has 3 agent tasks and 5 runner stages. The planning run needed
-dozens of tasks. Step 1 needs few, because v2 already gives each file value
-and each check.
+dozens of tasks. Step 1 needs few, because the design already gives each file
+value and each check.
 
 ## File write rules
 
@@ -99,7 +99,7 @@ outside the worktree.
 3. The runner owns each driver launch. Each launch runs in its own process
    group, and the runner records the group before it waits. The console
    output goes through `2>&1 | tee <name>.log`.
-4. The init wait is the v2 command,
+4. The init wait is the design command,
    `timeout 60 sh -c 'until grep -qF "Initialization done!" "$1"; do sleep 0.5; done' sh <name>.log`.
 5. Each feature write goes through one function with an allow-list:
    `PixelFormat`, `Width`, `Height`, `TriggerSelector`, `TriggerMode`,
@@ -112,8 +112,8 @@ outside the worktree.
    `stream_start`, or a command feature.
 7. The runner makes the settings file on a driver that `ros2 run` starts with
    a runner parameter file: `camera_id` `0GPF3`, `autostream` 0, and
-   `buffer_count` 7. That driver has no `settings_file`, as v2 asks, and the
-   agent files cannot change it.
+   `buffer_count` 7. That driver has no `settings_file`, as the design asks,
+   and the agent files cannot change it.
 8. The runner scans the saved file before any driver loads it. The scan
    needs each of the seven profile values. It also looks for each feature
    that matches a denied pattern in `settings.json`, for example
@@ -145,10 +145,10 @@ outside the worktree.
    with `Timed` and `Off`), `AcquisitionFrameRateMode` (it defines how the
    rate features interact), `OffsetX` and `OffsetY` (`Width` and `Height`
    must fit the sensor with them), and the `FrameStart` trigger selector
-   group with only `TriggerMode`. Exit check 9b, a runner check that v2 does
-   not have, reads each kept feature outside the profile back after the
-   reopen. Each feature that the file does not hold keeps the value the
-   camera already has.
+   group with only `TriggerMode`. Exit check 9b, a runner check that the
+   design does not have, reads each kept feature outside the profile back
+   after the reopen. Each feature that the file does not hold keeps the value
+   the camera already has.
 9. At the end of each camera stage, the runner stops each of its driver
    groups, checks that no `vimbax_camera_node` process is left, and stops the
    ROS daemon. At the end of the run, it checks again.
@@ -177,19 +177,21 @@ outside the worktree.
    only the volatile camera values, and it runs after the save and after the
    rig check. The next default launch applies the profile again.
 
-## Results that contradict v2
+## Results that contradict the design
 
-The runner never edits v2. It records each such result in `output/report.md`.
+The runner never edits the design. It records each such result in
+`output/report.md`.
 
 1. P11, camera write persistence. The rig stage tests it after the exit
    checks. It starts a driver with `settings_file:=/nonexistent.xml`, writes
    `ExposureTime` 10000.0 and `AcquisitionFrameRate` 20.0, restarts the
    driver the same way, and reads the values back. If they did not survive,
-   the run continues with the v2 fallback in section 10, part A note 5. The
-   report then lists the values after the restart. Part A still fails on a
-   failed load, because the failed-load `grep` runs on each launch log.
+   the run continues with the design fallback in section 10, part A note 5.
+   The report then lists the values after the restart. Part A still fails on
+   a failed load, because the failed-load `grep` runs on each launch log.
 2. The 60 s init wait limit. The report lists each init wait and its time. A
-   wait at the limit stops the run, because a new limit is a change to v2.
+   wait at the limit stops the run, because a new limit is a change to the
+   design.
 3. The `launch` and `tee` line order. The report gives the line numbers of
    the failed-load line and the init line in the control log.
 4. The parameter override order, P2, and the host check. The report gives the

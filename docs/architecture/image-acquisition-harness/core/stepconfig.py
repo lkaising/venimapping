@@ -62,7 +62,7 @@ class StepConfig:
     # Paths relative to the worktree root.
     folder: str
     out: str
-    v2: str
+    design: str
     # The colcon package that the build stage builds and tests.
     package: str
     # The prose name of the package in the preflight items.

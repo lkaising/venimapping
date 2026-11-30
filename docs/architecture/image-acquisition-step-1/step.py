@@ -1,7 +1,7 @@
 # ------------------------------------------------------------------------------
 #  Filename: step.py
 #
-#  Purpose:  Declares step 1 of the v2 image acquisition design for the
+#  Purpose:  Declares step 1 of the image acquisition design for the
 #            harness core: the files, the stage kinds and the pipeline, the
 #            repair rules, the commit names, the checks, and the handlers of
 #            the settings, rig, build, and report stages.
@@ -31,7 +31,7 @@ from core.stepconfig import StepConfig
 HOME = Path(__file__).resolve().parent
 HARNESS = "docs/architecture/image-acquisition-step-1"
 OUT = f"{HARNESS}/output"
-V2 = "docs/architecture/image-acquisition-design.md"
+DESIGN = "docs/architecture/image-acquisition-design.md"
 STEP1_TEXT = [
     f"{PKG}/config/camera.yaml",
     f"{PKG}/config/acquisition_profile.yaml",
@@ -211,10 +211,10 @@ STEP = StepConfig(
     home=HOME,
     folder=HARNESS,
     out=OUT,
-    v2=V2,
+    design=DESIGN,
     package=PACKAGE,
     package_label="bring-up",
-    references=[("v2 design", V2), ("Harness plan", f"{HARNESS}/plan.md")],
+    references=[("Design", DESIGN), ("Harness plan", f"{HARNESS}/plan.md")],
     settings_file=HOME / "settings.json",
     kinds=KINDS,
     pipeline=PIPELINE,
