@@ -1,11 +1,11 @@
 # ------------------------------------------------------------------------------
 #  Filename: common.py
 #
-#  Purpose:  Small helpers that the step 1 runner, the rig checks, and the
-#            preflight share: time stamps, atomic writes, process groups, and
-#            the ROS environment.
+#  Purpose:  Small helpers that the harness runner, the camera stages, the
+#            step checks, and the preflight share: time stamps, atomic
+#            writes, process groups, and the ROS environment.
 #
-#  Usage:    import common
+#  Usage:    from core.common import Stop, now, stamp
 #
 #  Copyright (C) 2026 Logan Kaising.  All rights reserved.
 # ------------------------------------------------------------------------------

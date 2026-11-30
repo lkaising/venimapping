@@ -22,8 +22,8 @@ from pathlib import Path
 
 # --- Configuration ------------------------------------------------------------
 
-STATE = Path(os.environ["STEP1_FAKE_STATE"])
-SCENARIO = Path(os.environ["STEP1_FAKE_SCENARIO"])
+STATE = Path(os.environ["HARNESS_FAKE_STATE"])
+SCENARIO = Path(os.environ["HARNESS_FAKE_SCENARIO"])
 
 # The values of the fake camera at power on. ExposureTime differs from the
 # profile, so that the restore must write it.

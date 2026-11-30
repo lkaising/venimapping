@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import json
 
-from common import stamp, now
+from core.common import now, stamp
 
 # --- Configuration ------------------------------------------------------------
 
@@ -96,7 +96,8 @@ def render(state: dict, settings: dict, out: str, xml: str) -> str:
         "",
         "The runner writes this file from the results of the checks. Each "
         "check has a fixed pass rule in "
-        "`docs/architecture/image-acquisition-step-1/runner/`.",
+        "`docs/architecture/image-acquisition-step-1/` and "
+        "`docs/architecture/image-acquisition-harness/`.",
         "",
         f"- Written: {stamp(now())}",
         f"- Run base commit: `{state['base_commit'][:11]}`",

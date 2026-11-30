@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import json
 import os
-import shutil
 import signal
 import subprocess
 import sys
@@ -31,335 +30,74 @@ PART_A_EXPOSURE = 10004.815
 # --- Configuration ------------------------------------------------------------
 
 DRYRUN_DIR = Path(__file__).resolve().parent
-RUNNER_DIR = DRYRUN_DIR.parent
-HARNESS_DIR = RUNNER_DIR.parent
-SOURCE_ROOT = HARNESS_DIR.parent.parent.parent
+STEP_DIR = DRYRUN_DIR.parent
+HARNESS_DIR = STEP_DIR.parent / "image-acquisition-harness"
 HARNESS = "docs/architecture/image-acquisition-step-1"
 OUT = f"{HARNESS}/output"
 PKG = "src/venimapping_bringup"
 XML = f"{PKG}/config/camera_settings.xml"
 V2 = "docs/architecture/image-acquisition-design-v2.md"
 BRANCH = "feat/dryrun-step1"
-REAL_GIT = shutil.which("git")
 ALLOWED = {f"{PKG}/config/camera.yaml", f"{PKG}/config/acquisition_profile.yaml",
            f"{PKG}/launch/camera.launch.py", f"{PKG}/CMakeLists.txt",
            f"{PKG}/package.xml", f"{PKG}/test/test_camera_config.py", XML}
 
 sys.dont_write_bytecode = True
-sys.path.insert(0, str(RUNNER_DIR))
-import run as runner  # noqa: E402
-from common import pids_named  # noqa: E402
-
-GIT_WRAPPER = f"""#!/bin/bash
-real={REAL_GIT}
-state="$STEP1_FAKE_STATE"
-if [ "$1" = push ] && [ -n "$STEP1_PUSH_FAIL_STAGE" ] && \\
-   [ ! -f "$state/push-failed" ] && "$real" log -1 --format=%B | \\
-     grep -qx "Step1-Stage: $STEP1_PUSH_FAIL_STAGE"; then
-  touch "$state/push-failed"
-  exec "$real" push "$state/no-such-remote.git" HEAD:refs/heads/x
-fi
-if [ "$1" = push ] && [ -n "$STEP1_FINAL_PUSH_FAIL" ] && \\
-   [ ! -f "$state/final-push-failed" ] && \\
-   "$real" log -1 --format=%B | grep -qx "Step1-Event: run-complete"; then
-  touch "$state/final-push-failed"
-  exec "$real" push "$state/no-such-remote.git" HEAD:refs/heads/x
-fi
-"$real" "$@"
-rc=$?
-if [ "$1" = commit ] && [ $rc -eq 0 ] && [ -n "$STEP1_CRASH_STAGE" ] && \\
-   [ ! -f "$state/crashed" ] && "$real" log -1 --format=%B | \\
-     grep -qx "Step1-Stage: $STEP1_CRASH_STAGE"; then
-  touch "$state/crashed"
-  kill -9 $PPID
-fi
-exit $rc
-"""
-
-TOOL_WRAPPER = '#!/bin/sh\nexec python3 "{script}" "$@"\n'
+sys.path.insert(0, str(HARNESS_DIR / "dryrun"))
+import sandbox  # noqa: E402
+from camera.rig import FEATURES  # noqa: E402
+from sandbox import (Checks, camera_features, camera_view, committed,  # noqa
+                     drivers_left, git, interrupt, lines_of, local_head,
+                     outcomes, remote_head, run_once, set_camera, state_of)
 
 
 # --- Setup --------------------------------------------------------------------
 
 
-def git(*args: str, cwd: Path) -> str:
-    return subprocess.run([REAL_GIT, *args], cwd=cwd, check=True,
-                          capture_output=True, text=True).stdout
-
-
 def setup(root: Path, scenario: dict, accounts: bool = True,
           faults: dict | None = None) -> dict:
-    # Each scenario uses the exposure grid of the real camera by default.
-    scenario.setdefault("camera", {}).setdefault("exposure_grid", True)
-    remote, work, driver = root / "remote.git", root / "work", root / "driver"
-    state, run_dir, bin_dir = root / "fake-state", root / "run", root / "bin"
-    for path in (work, driver, state, bin_dir):
-        path.mkdir(parents=True)
-
-    git("init", "--quiet", "--bare", str(remote), cwd=root)
-    git("init", "--quiet", "-b", BRANCH, cwd=work)
-    git("config", "user.name", "Dry Run", cwd=work)
-    git("config", "user.email", "dryrun@localhost", cwd=work)
-    for name in ("runner", "prompts"):
-        shutil.copytree(HARNESS_DIR / name, work / HARNESS / name,
-                        ignore=shutil.ignore_patterns("__pycache__"))
-    shutil.copytree(SOURCE_ROOT / PKG, work / PKG,
-                    ignore=shutil.ignore_patterns("__pycache__", "test",
-                                                  "acquisition_profile.yaml",
-                                                  "camera_settings.xml"))
-    (work / V2).parent.mkdir(parents=True, exist_ok=True)
-    (work / V2).write_text("# v2 stand-in\n")
-    (work / ".gitignore").write_text("build/\ninstall/\nlog/\n")
-    git("add", ".", cwd=work)
-    git("commit", "--quiet", "-m", "dry run base", cwd=work)
-    git("remote", "add", "origin", str(remote), cwd=work)
-    git("push", "--quiet", "-u", "origin", BRANCH, cwd=work)
-
-    git("init", "--quiet", cwd=driver)
-    (driver / "driver.cpp").write_text("// stand-in\n")
-    git("add", ".", cwd=driver)
-    git("-c", "user.name=d", "-c", "user.email=d@d", "commit", "--quiet",
-        "-m", "driver", cwd=driver)
-
-    (bin_dir / "git").write_text(GIT_WRAPPER)
-    (bin_dir / "ros2").write_text(
-        TOOL_WRAPPER.format(script=DRYRUN_DIR / "fake_ros2.py"))
-    for tool in ("git", "ros2"):
-        (bin_dir / tool).chmod(0o755)
-    env_script = root / "camera-env.sh"
-    env_script.write_text("true\n")
-    scenario_file = root / "scenario.json"
-    scenario_file.write_text(json.dumps(scenario, indent=2))
-
-    agent = ["python3", str(DRYRUN_DIR / "fake_agent.py")]
-    settings = {
-        "run_dir": str(run_dir), "remote": "origin", "branch": BRANCH,
-        "env_script": str(env_script),
-        "read_roots": [str(driver)], "driver_source": str(driver),
-        "claude": {"command": [*agent, "claude"], "model": None,
-                   "timeout_s": 60},
-        "codex": {"command": [*agent, "codex"], "timeout_s": 60},
-        "build": {"colcon": ["python3", str(DRYRUN_DIR / "fake_colcon.py")],
-                  "timeout_s": 60},
-        "transient_backoff_s": [0.2, 0.4, 0.8],
-        "quota_backoff_s": [1, 2, 4],
-        "quota_margin_s": 0,
-        "max_sleep_chunk_s": 0.5,
-        "max_build_repairs": 2,
-        "max_rig_repairs": 1,
-        "camera": {
-            "namespace": "/vimbax_camera", "camera_id": "0GPF3",
-            "driver_process": "vimbax_camera_node", "init_wait_s": 3,
-            "service_timeout_s": 3, "graph_retry_s": 1, "stop_grace_s": 2,
-            "probe_timeout_s": 5, "xml_denied_policy": "stop",
-            "xml_denied_patterns": json.loads(
-                (RUNNER_DIR / "settings.json").read_text())["camera"]
-            ["xml_denied_patterns"],
-        },
+    real = json.loads((STEP_DIR / "settings.json").read_text())
+    camera = {
+        "namespace": "/vimbax_camera", "camera_id": "0GPF3",
+        "driver_process": "vimbax_camera_node", "init_wait_s": 3,
+        "service_timeout_s": 3, "graph_retry_s": 1, "stop_grace_s": 2,
+        "probe_timeout_s": 5, "xml_denied_policy": "stop",
+        "xml_denied_patterns": real["camera"]["xml_denied_patterns"],
     }
-    settings["camera"].update(scenario.get("camera_settings", {}))
-    if accounts:
-        work_dir = root / "claude-work"
-        work_dir.mkdir()
-        settings["claude"]["accounts"] = [
-            {"name": "personal", "config_dir": None},
-            {"name": "work", "config_dir": str(work_dir)}]
-    settings_file = root / "settings.json"
-    settings_file.write_text(json.dumps(settings, indent=2))
-    env = dict(os.environ)
-    for key in ("STEP1_CRASH_STAGE", "STEP1_PUSH_FAIL_STAGE",
-                "STEP1_FINAL_PUSH_FAIL"):
-        env.pop(key, None)
-    env.update(PATH=f"{bin_dir}:{env['PATH']}",
-               STEP1_FAKE_SCENARIO=str(scenario_file),
-               STEP1_FAKE_STATE=str(state),
-               STEP1_FAKE_INSTALL=str(work / "install"),
-               CLAUDE_CONFIG_DIR=str(root / "stray-config"))
-    env.update(faults or {})
-    return {"work": work, "remote": remote, "run_dir": run_dir,
-            "state": state, "settings": settings_file, "env": env,
-            "root": root, "scenario": scenario_file}
-
-
-def set_camera(ctx: dict, **values) -> None:
-    data = json.loads(ctx["scenario"].read_text())
-    data.setdefault("camera", {}).update(values)
-    ctx["scenario"].write_text(json.dumps(data, indent=2))
+    camera.update(scenario.get("camera_settings", {}))
+    return sandbox.setup(
+        root, scenario, step=HARNESS, branch=BRANCH, trailer="Step1",
+        sources=[(PKG, ("__pycache__", "test", "acquisition_profile.yaml",
+                        "camera_settings.xml"))],
+        stand_ins={V2: "# v2 stand-in\n"},
+        agent=["python3", str(DRYRUN_DIR / "fake_agent.py")],
+        colcon=["python3", str(DRYRUN_DIR / "fake_colcon.py")],
+        settings={"max_build_repairs": 2, "max_rig_repairs": 1,
+                  "camera": camera},
+        accounts=accounts, faults=faults)
 
 
 # --- Helpers ------------------------------------------------------------------
 
 
-class Checks:
-    def __init__(self) -> None:
-        self.results: list[tuple[bool, str, str]] = []
-
-    def check(self, ok, name: str, detail: str = "") -> None:
-        self.results.append((bool(ok), name, detail))
-        print(f"{'PASS' if ok else 'FAIL'}  {name}"
-              + (f"  [{detail}]" if detail else ""), flush=True)
-
-
-def runner_command(ctx: dict) -> list[str]:
-    return ["python3", str(ctx["work"] / HARNESS / "runner" / "run.py"),
-            "--settings", str(ctx["settings"])]
-
-
-def run_once(ctx: dict, label: str) -> int:
-    print(f"\n=== {ctx['root'].name}: {label} ===", flush=True)
-    result = subprocess.run(runner_command(ctx), cwd=ctx["work"],
-                            env=ctx["env"], capture_output=True, text=True)
-    log = ctx["root"] / f"{label.split()[0]}.log"
-    log.write_text(result.stdout + result.stderr)
-    tail = (result.stdout + result.stderr).strip().splitlines()[-1:]
-    print(f"exit {result.returncode}; last line: {tail}", flush=True)
-    return result.returncode
-
-
-def interrupt(ctx: dict, label: str, marker: str, sig: int) -> tuple[int, str]:
-    """Starts the runner, waits for a marker file, and sends a signal."""
-    print(f"\n=== {ctx['root'].name}: {label} ===", flush=True)
-    log = open(ctx["root"] / f"{label.split()[0]}.log", "w")
-    process = subprocess.Popen(runner_command(ctx), cwd=ctx["work"],
-                               env=ctx["env"], stdout=log,
-                               stderr=subprocess.STDOUT)
-    path = ctx["state"] / marker
-    deadline = time.time() + 60
-    while not path.exists() and time.time() < deadline:
-        time.sleep(0.1)
-    content = path.read_text() if path.exists() else ""
-    process.send_signal(sig)
-    code = process.wait(timeout=60)
-    print(f"exit {code} after {signal.Signals(sig).name}", flush=True)
-    return code, content
-
-
-def state_of(ctx: dict) -> dict:
-    return json.loads((ctx["run_dir"] / "state.json").read_text())
-
-
-def outcomes(state: dict, stage: str) -> list:
-    return [a["outcome"] for a in state["stages"][stage]["attempts"]]
-
-
-def remote_head(ctx: dict) -> str:
-    return git("rev-parse", BRANCH, cwd=ctx["remote"]).strip()
-
-
-def local_head(ctx: dict) -> str:
-    return git("rev-parse", "HEAD", cwd=ctx["work"]).strip()
-
-
-def committed(ctx: dict, rel: str, ref: str = "HEAD") -> str:
-    result = subprocess.run([REAL_GIT, "show", f"{ref}:{rel}"], cwd=ctx["work"],
-                            capture_output=True, text=True)
-    return result.stdout if result.returncode == 0 else ""
-
-
-def touched_paths(ctx: dict) -> set[str]:
-    base = git("rev-list", "--max-parents=0", "HEAD", cwd=ctx["work"]).strip()
-    return set(git("log", "--format=", "--name-only", f"{base}..HEAD",
-                   cwd=ctx["work"]).split())
-
-
 def outside_paths(ctx: dict) -> list[str]:
-    return sorted(p for p in touched_paths(ctx)
+    return sorted(p for p in sandbox.touched_paths(ctx)
                   if p not in ALLOWED and not p.startswith(OUT + "/"))
-
-
-def one_commit_per_attempt(ctx: dict) -> bool:
-    lines = git("log", "--format=%(trailers:key=Step1-Stage,valueonly)"
-                "%(trailers:key=Step1-Attempt,valueonly)", cwd=ctx["work"])
-    pairs = [" ".join(chunk.split()) for chunk in lines.split("\n\n")
-             if chunk.strip()]
-    return len(pairs) == len(set(pairs))
-
-
-def camera_features(ctx: dict) -> dict:
-    return json.loads((ctx["state"] / "camera.json").read_text())["features"]
-
-
-def camera_view(ctx: dict) -> dict:
-    """Returns the values that the fake camera reports for each feature."""
-    raw = camera_features(ctx)
-    # ExposureMode and ExposureAuto are only read, so the baseline omits them.
-    view = {k: v for k, v in raw.items()
-            if "@" not in k and k not in ("ExposureMode", "ExposureAuto")}
-    view["TriggerMode"] = raw["TriggerMode@FrameStart"]
-    if not raw["AcquisitionFrameRateEnable"]:
-        view["AcquisitionFrameRate"] = min(69.71556091308594,
-                                           1e6 / raw["ExposureTime"])
-    return view
-
-
-def lines_of(ctx: dict, name: str) -> list[str]:
-    path = ctx["state"] / name
-    return path.read_text().splitlines() if path.exists() else []
 
 
 def common_end_checks(c: Checks, ctx: dict, name: str) -> None:
     outside = outside_paths(ctx)
     c.check(not outside, f"{name}: commits touch only step 1 and output paths",
             f"outside: {outside}")
-    c.check(one_commit_per_attempt(ctx),
+    c.check(sandbox.one_commit_per_attempt(ctx),
             f"{name}: each stage attempt has at most one checkpoint commit")
-    c.check(not pids_named("vimbax_camera_node"),
+    c.check(not drivers_left(),
             f"{name}: no driver process is left")
     c.check(not lines_of(ctx, "violations.log"),
             f"{name}: no status call between the TriggerMode write and the "
             f"save", "; ".join(lines_of(ctx, "violations.log"))[:200])
     status = git("status", "--porcelain", cwd=ctx["work"]).strip()
     c.check(status == "", f"{name}: the worktree is clean", status[:200])
-
-
-def classifier_checks(c: Checks) -> None:
-    base = time.time()
-    samples = {
-        "claude epoch": (f"Claude AI usage limit reached|{int(base) + 3600}",
-                         "quota", float(int(base) + 3600)),
-        "claude reset clock": (
-            "You've hit your session limit · resets 3am (America/Chicago)",
-            "quota", "future"),
-        "codex try again": (
-            "You've hit your usage limit. ... or try again at "
-            "Nov 23rd, 2026 3:45 AM.", "quota", "future-or-now"),
-        "codex usage_limit_reached": ("error: usage_limit_reached", "quota",
-                                      None),
-        "claude overload": ("API Error: 529 overloaded_error", "transient",
-                            None),
-        "codex disconnect": ("stream disconnected before completion",
-                             "transient", None),
-        "unknown": ("API Error: 400 invalid_request_error", "error", None),
-    }
-    for name, (text, expected, reset) in samples.items():
-        stdout = json.dumps({"type": "result", "subtype": "success",
-                             "is_error": True, "result": text})
-        kind, _ = runner.classify("claude", 1, stdout, "", False, 60)
-        parsed = runner.parse_reset(text, base)
-        ok = kind == expected
-        if reset == "future":
-            ok = ok and parsed is not None and parsed > base
-        elif reset == "future-or-now":
-            ok = ok and parsed is not None and parsed >= base
-        elif isinstance(reset, float):
-            ok = ok and parsed == reset
-        c.check(ok, f"classifier: {name} -> {expected}", f"got {kind}")
-
-
-def parser_checks(c: Checks) -> None:
-    import rig
-    reply = ("vimbax_camera_msgs.srv.FeatureBoolGet_Response(value=True, "
-             "error=vimbax_camera_msgs.msg.Error(code=0, text=''))")
-    c.check(rig.parse_value("bool", rig.ERROR_RE.sub("error=_", reply)) is True,
-            "parser: a bool reply with the value first")
-    reply = ("vimbax_camera_msgs.srv.FeatureEnumGet_Response(error=vimbax_"
-             "camera_msgs.msg.Error(code=0, text='a, value=x'), "
-             "value='Mono8')")
-    c.check(rig.parse_value("enum", rig.ERROR_RE.sub("error=_", reply))
-            == "Mono8", "parser: an error text with a comma and 'value='")
-    c.check(rig.ERROR_RE.search(
-        "error=vimbax_camera_msgs.msg.Error(code=-6, text='x')").group(1)
-        == "-6", "parser: a negative error code")
 
 
 # --- Main scenario ------------------------------------------------------------
@@ -374,8 +112,8 @@ def main_scenario(root: Path, c: Checks) -> None:
         "review": {"attempts": ["quota-noreset", "ok"]},
     }, "camera": {"pause_after_part_a": 5}}
     ctx = setup(root, scenario, faults={
-        "STEP1_CRASH_STAGE": "review", "STEP1_PUSH_FAIL_STAGE": "settings",
-        "STEP1_FINAL_PUSH_FAIL": "1"})
+        "HARNESS_CRASH_STAGE": "review", "HARNESS_PUSH_FAIL_STAGE": "settings",
+        "HARNESS_FINAL_PUSH_FAIL": "1"})
     name = "main"
 
     code, orphan = interrupt(ctx, "run0 (Ctrl-C while implement runs)",
@@ -438,7 +176,7 @@ def main_scenario(root: Path, c: Checks) -> None:
                 for c_ in calls),
             "main: settings/save writes only inside the run folder")
     c.check(all(json.loads(w.split(" ", 1)[1])["feature_name"]
-                in runner.rig.FEATURES for w in writes),
+                in FEATURES for w in writes),
             "main: each feature write is on the allow-list",
             f"{len(writes)} writes")
     prompt = (ctx["state"] / "implement.prompt.md").read_text()
@@ -453,7 +191,7 @@ def main_scenario(root: Path, c: Checks) -> None:
             and len([l for l in git("log", "--format=%B", cwd=ctx["work"])
                      .splitlines() if l == "Step1-Stage: review"]) == 1,
             "main: recovery adopts the review commit without a second commit")
-    left = pids_named("vimbax_camera_node")
+    left = drivers_left()
     c.check(code == -9 and state["camera"] is not None and left
             and camera_features(ctx)["ExposureTime"] == PART_A_EXPOSURE,
             "main: the kill leaves a driver and the part A values",
@@ -568,7 +306,7 @@ def init_scenario(root: Path, c: Checks) -> None:
     log = committed(ctx, f"{OUT}/settings/settings-a1/driver_settings.log")
     c.check("Initializing camera" in log and "Initialization done" not in log,
             "init: the driver log of the failed wait is committed")
-    c.check(not pids_named("vimbax_camera_node") and state["camera"] is None,
+    c.check(not drivers_left() and state["camera"] is None,
             "init: the runner stops the driver and closes the camera stage")
     c.check(not (ctx["state"] / "camera.json").exists()
             or camera_features(ctx)["ExposureTime"] == ON_EXPOSURE,
@@ -593,11 +331,9 @@ def rigfail_scenario(root: Path, c: Checks) -> None:
             "rigfail: a failed part A step 11 stops the run with no repair",
             state.get("stop_reason", "")[:120])
     c.check(camera_features(ctx)["ExposureTime"] == ON_EXPOSURE
-            and not pids_named("vimbax_camera_node"),
+            and not drivers_left(),
             "rigfail: the camera is restored and no driver is left")
-    decoy = subprocess.Popen(
-        ["python3", str(DRYRUN_DIR / "vimbax_camera_node")],
-        env={**ctx["env"], "STEP1_DECOY": "1"}, start_new_session=True)
+    decoy = sandbox.start_decoy(ctx)
     time.sleep(0.5)
     set_camera(ctx, reject_part_a=False)
     code = run_once(ctx, "run2 (a driver that the runner did not start)")
@@ -638,7 +374,7 @@ def restore_scenario(root: Path, c: Checks) -> None:
     c.check(code == 2 and state["camera"] and state["camera"].get("dirty")
             and "cleanup could not be verified" in state["stop_reason"],
             "restore: an unverified restore stops the run", f"exit {code}")
-    c.check(not pids_named("vimbax_camera_node"),
+    c.check(not drivers_left(),
             "restore: the driver is stopped even when the restore fails")
     code = run_once(ctx, "run2 (resume retries the cleanup first)")
     state = state_of(ctx)
@@ -707,7 +443,7 @@ def strip_scenario(root: Path, c: Checks) -> None:
 
 
 def keep_scenario(root: Path, c: Checks) -> None:
-    real = json.loads((RUNNER_DIR / "settings.json").read_text())["camera"]
+    real = json.loads((STEP_DIR / "settings.json").read_text())["camera"]
     ctx = setup(root, {"camera": {"xml_denied": True},
                        "camera_settings": {
                            "xml_denied_policy": "keep",
@@ -771,28 +507,7 @@ SCENARIOS = {
 
 
 def main() -> int:
-    root = Path(sys.argv[1]).resolve()
-    if root.exists() and any(root.iterdir()):
-        sys.exit(f"{root} must be empty")
-    root.mkdir(parents=True, exist_ok=True)
-    chosen = sys.argv[2:] or list(SCENARIOS)
-    c = Checks()
-    classifier_checks(c)
-    parser_checks(c)
-    for name in chosen:
-        if pids_named("vimbax_camera_node"):
-            sys.exit("a vimbax_camera_node process runs; the dry run will not "
-                     "start")
-        SCENARIOS[name](root / name, c)
-
-    failed = [r for r in c.results if not r[0]]
-    summary = root / "dryrun-report.md"
-    summary.write_text("\n".join(
-        f"- {'PASS' if ok else 'FAIL'} {name}" + (f" ({d})" if d else "")
-        for ok, name, d in c.results) + "\n")
-    print(f"\n{len(c.results) - len(failed)}/{len(c.results)} checks passed. "
-          f"Report: {summary}")
-    return 1 if failed else 0
+    return sandbox.main(SCENARIOS, sys.argv)
 
 
 if __name__ == "__main__":

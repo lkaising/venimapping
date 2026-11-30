@@ -1,12 +1,13 @@
 # ------------------------------------------------------------------------------
 #  Filename: rig.py
 #
-#  Purpose:  Does all camera work for the step 1 runner: driver launches with
-#            log capture, the init waits, feature reads and writes through the
-#            ros2 CLI, the settings file save, the bring-up part A check, the
-#            CLI form of part B, and the snapshot and restore of the camera.
+#  Purpose:  Does the camera work that the harness steps share: driver
+#            launches with log capture, the init waits, feature reads and
+#            writes through the ros2 CLI with the write allow-list, the
+#            settings file save, bring-up part A, the exit check loop, and
+#            the snapshot and restore of the camera.
 #
-#  Usage:    import rig
+#  Usage:    from camera import rig
 #
 #  Copyright (C) 2026 Logan Kaising.  All rights reserved.
 # ------------------------------------------------------------------------------
@@ -17,13 +18,12 @@ import ast
 import json
 import re
 import shlex
-import shutil
 import subprocess
-import time
 from pathlib import Path
 from typing import Callable
 
-from common import excerpt, group_pids, kill_group
+from core.build import Shell
+from core.common import excerpt, group_pids, kill_group
 
 # --- Configuration ------------------------------------------------------------
 
@@ -32,8 +32,6 @@ LOAD_LINE = "Loading settings from file"
 NO_FILE = "/nonexistent.xml"
 TOLERANCE = 0.001
 
-PARAM_RE = re.compile(r"(?:value is|values are):[ \t]*(.*)")
-
 SERVICE_TYPES = {
     "float": ("FeatureFloatGet", "FeatureFloatSet"),
     "int": ("FeatureIntGet", "FeatureIntSet"),
@@ -41,8 +39,9 @@ SERVICE_TYPES = {
     "bool": ("FeatureBoolGet", "FeatureBoolSet"),
 }
 
-# Each feature that step 1 or its checks write. The runner refuses a write to
-# any other feature, so it cannot change IP settings, firmware, or user sets.
+# Each feature that a camera stage or its checks write. The runner refuses a
+# write to any other feature, so it cannot change IP settings, firmware, or
+# user sets.
 FEATURES = {
     "PixelFormat": "enum",
     "Width": "int",
@@ -53,31 +52,6 @@ FEATURES = {
     "AcquisitionFrameRateEnable": "bool",
     "AcquisitionFrameRate": "float",
 }
-
-# Features that the settings file may keep besides the profile. The rig check
-# reads them back after the reopen. The runner never writes them.
-READ_FEATURES = {
-    "AcquisitionFrameRateMode": "enum",
-    "ExposureMode": "enum",
-    "ExposureAuto": "enum",
-    "OffsetX": "int",
-    "OffsetY": "int",
-}
-
-# The phase 1 profile from v2 section 10, "Acquisition profile file". Each row
-# is the camera feature, the profile key, and the value.
-PROFILE = [
-    ("PixelFormat", "pixel_format", "Mono8"),
-    ("Width", "width", 1296),
-    ("Height", "height", 1032),
-    ("TriggerMode", "trigger_mode", "Off"),
-    ("AcquisitionFrameRateEnable", "acquisition_frame_rate_enable", True),
-    ("AcquisitionFrameRate", "acquisition_frame_rate", 30.0),
-    ("ExposureTime", "exposure_time", 4999.455),
-]
-
-# The values that bring-up part A writes before the controlled reopen.
-PART_A = [("ExposureTime", 10000.0), ("AcquisitionFrameRate", 20.0)]
 
 ERROR_RE = re.compile(
     r"error=vimbax_camera_msgs\.msg\.Error\(code=(-?\d+), "
@@ -103,49 +77,17 @@ class CheckFailed(Exception):
 # --- Commands -----------------------------------------------------------------
 
 
-class Shell:
-    """Runs commands in the ROS environment and writes a transcript."""
-
-    def __init__(self, env: dict[str, str], cwd: Path, transcript: Path) -> None:
-        self.env = env
-        self.cwd = cwd
-        self.transcript = transcript
-        cwd.mkdir(parents=True, exist_ok=True)
-
-    def note(self, text: str) -> None:
-        with open(self.transcript, "a", encoding="utf-8") as log:
-            log.write(text.rstrip("\n") + "\n\n")
-
-    def run(self, argv: list[str], timeout: float,
-            cwd: Path | None = None) -> tuple[int, str, float]:
-        start = time.monotonic()
-        process = subprocess.Popen(
-            argv, cwd=cwd or self.cwd, env=self.env, stdin=subprocess.DEVNULL,
-            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-            start_new_session=True)
-        try:
-            output, _ = process.communicate(timeout=timeout)
-            code = process.returncode
-        except subprocess.TimeoutExpired:
-            kill_group(process.pid, 2)
-            output, _ = process.communicate()
-            output += "\n[the runner killed the command at its time limit]"
-            code = 124
-        elapsed = time.monotonic() - start
-        self.note(f"$ {shlex.join(argv)}\n{output.rstrip()}\n"
-                  f"[exit {code}, {elapsed:.2f} s]")
-        return code, output, elapsed
-
-
 class Cli:
     """Calls the driver services through `ros2 service call`."""
 
     def __init__(self, shell: Shell, namespace: str, timeout_s: float,
-                 on_write: Callable[[], None]) -> None:
+                 on_write: Callable[[], None],
+                 read_features: dict[str, str] | None = None) -> None:
         self.shell = shell
         self.namespace = namespace.rstrip("/")
         self.timeout_s = timeout_s
         self.on_write = on_write
+        self.read_features = read_features or {}
         self.status_forbidden = ""
 
     def call(self, service: str, srv_type: str, request: dict | None) -> str:
@@ -169,7 +111,7 @@ class Cli:
         return ERROR_RE.sub("error=_", response)
 
     def get(self, name: str):
-        kind = FEATURES.get(name) or READ_FEATURES[name]
+        kind = FEATURES.get(name) or self.read_features[name]
         reply = self.call(f"features/{kind}_get", SERVICE_TYPES[kind][0],
                           {"feature_name": name})
         return parse_value(kind, reply)
@@ -422,13 +364,14 @@ class Rig:
 
     def __init__(self, cli: Cli, driver: Driver, log_dir: Path,
                  ensure_baseline: Callable[[], None], worktree: Path,
-                 settings: dict) -> None:
+                 settings: dict, install_prefix: Path | None) -> None:
         self.cli = cli
         self.driver = driver
         self.log_dir = log_dir
         self.ensure_baseline = ensure_baseline
         self.worktree = worktree
         self.settings = settings
+        self.install_prefix = install_prefix
         self.checks: list[dict] = []
         self.facts: dict = {}
 
@@ -463,67 +406,35 @@ class Rig:
         return {"checks": self.checks, "init_waits": self.driver.init_waits,
                 "facts": self.facts}
 
+    def run_checks(self, checks: list[tuple[str, Callable, bool]]) -> list:
+        """Runs each check in order and returns the failures.
 
-def make_settings(rig: Rig, save_path: Path, allowed_roots: list[Path],
-                  keep: Path) -> None:
-    """Makes camera_settings.xml with steps 1 to 7 in v2 section 10.
+        A check returns (passed, detail) or (passed, detail, repairable). The
+        third value replaces the default flag of the check for this failure.
+        """
+        failures = []
+        for check_id, function, repairable in checks:
+            passed, detail, *override = function(self)
+            self.record(check_id, passed, detail)
+            if not passed:
+                failures.append({"id": check_id, "detail": detail,
+                                 "repairable": (override[0] if override
+                                                else repairable)})
+        return failures
 
-    The runner does step 8, the copy into the package, after its scan of the
-    file. A copy for the logs goes to keep.
+
+# --- Bring-up part A ----------------------------------------------------------
+
+
+def part_a(rig: Rig, writes: list[tuple[str, float]], profile: dict) -> int:
+    """Runs bring-up part A steps 1 to 16 of v2 section 10.
+
+    writes holds the two values that steps 8 and 9 write, and profile holds
+    the profile value of each feature. Step 11 fails a readback that equals
+    the profile value, because then the reopen cannot show a load. The
+    driver of steps 13 to 16 stays up for the exit checks of the step.
+    Returns its process group.
     """
-    cli = rig.cli
-    pgid = rig.driver.launch("driver_settings", bare=True)
-    rig.wait_for_init("S0", "driver_settings")
-    if LOAD_LINE in rig.log_text("driver_settings"):
-        rig.fail("S0", "the driver without settings_file tried a load", False)
-    rig.ensure_baseline()
-    if cli.streaming():
-        cli.stream_stop()
-        if cli.streaming():
-            rig.fail("S0", "the driver still reports streaming", False)
-    rig.record("S0", True, "the driver without settings_file is up and "
-                           "the stream is stopped")
-
-    cli.set("PixelFormat", "Mono8")
-    cli.set("Width", 1296)
-    cli.set("Height", 1032)
-    rig.record("S1", True, "wrote PixelFormat Mono8, Width 1296, Height 1032")
-    cli.status_forbidden = "v2 section 10 forbids status between steps 2 and 6"
-    cli.set("TriggerSelector", "FrameStart")
-    cli.set("TriggerMode", "Off")
-    rig.record("S2", True, "wrote TriggerSelector FrameStart, then "
-                           "TriggerMode Off")
-    cli.set("AcquisitionFrameRateEnable", True)
-    rig.record("S3", True, "wrote AcquisitionFrameRateEnable true")
-    cli.set("AcquisitionFrameRate", 30.0)
-    rig.record("S4", True, "wrote AcquisitionFrameRate 30.0")
-    cli.set("ExposureTime", 4999.455)
-    rig.record("S5", True, "wrote ExposureTime 4999.455")
-
-    readback = {}
-    for name, _, value in PROFILE:
-        readback[name] = cli.get(name)
-    rig.facts["readback_before_save"] = readback
-    wrong = {n: readback[n] for n, _, v in PROFILE if not same(n, readback[n], v)}
-    if wrong:
-        rig.fail("S6", f"the camera did not take the profile values: {wrong}",
-                 False)
-    rig.record("S6", True, f"no status call between steps 2 and 7; the "
-                           f"readback matches the profile: {readback}")
-
-    cli.save(save_path, allowed_roots)
-    cli.status_forbidden = ""
-    if not save_path.is_file() or save_path.stat().st_size == 0:
-        rig.fail("S7", f"settings/save left no file at {save_path}", False)
-    rig.record("S7", True, f"settings/save wrote {save_path} "
-                           f"({save_path.stat().st_size} bytes)")
-    rig.driver.stop(pgid)
-    keep.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(save_path, keep)
-
-
-def rig_check(rig: Rig, profile_file: Path, install_prefix: Path) -> None:
-    """Runs part A steps 1 to 16 and exit checks 4 to 10 of step 1."""
     cli = rig.cli
     driver = rig.driver
 
@@ -553,18 +464,17 @@ def rig_check(rig: Rig, profile_file: Path, install_prefix: Path) -> None:
     try:
         if cli.streaming():
             rig.fail("A8", "the stream runs before the part A writes", False)
-        for index, (name, value) in enumerate(PART_A):
+        for index, (name, value) in enumerate(writes):
             cli.set(name, value)
             rig.record(f"A{8 + index}", True, f"wrote {name} {value}")
-        values = {name: cli.get(name) for name, _ in PART_A}
+        values = {name: cli.get(name) for name, _ in writes}
     except CameraError as error:
         rig.fail("A8", f"{error}; driver_a loaded the settings file: {loaded}",
                  not loaded)
     rig.facts["part_a_readback"] = values
     rig.record("A10", True, f"read back {values}")
-    profile = {name: value for name, _, value in PROFILE}
     wrong, notes = {}, {}
-    for name, value in PART_A:
+    for name, value in writes:
         try:
             ok, note = took(cli, name, value, values[name])
         except CameraError as error:
@@ -598,207 +508,4 @@ def rig_check(rig: Rig, profile_file: Path, install_prefix: Path) -> None:
                         f"exit {code}: {output}", code == 0)
     rig.record("A16", True, "neither driver_a.log nor driver_b.log has the "
                             "failed-load line")
-
-    failures = exit_checks(rig, profile_file, install_prefix)
-    driver.stop(pgid)
-    if failures:
-        first = failures[0]
-        raise CheckFailed(first["id"], first["detail"],
-                          all(f["repairable"] for f in failures))
-    p11_check(rig)
-    host_check(rig)
-
-
-def exit_checks(rig: Rig, profile_file: Path, install_prefix: Path) -> list:
-    """Runs exit checks 4 to 10 on driver_b. Returns the failures."""
-    cli = rig.cli
-    shell = cli.shell
-    namespace = rig.settings["namespace"]
-    node = f"{namespace}/vimbax_camera"
-    failures = []
-
-    def check(check_id: str, passed: bool, detail: str,
-              repairable: bool) -> None:
-        rig.record(check_id, passed, detail)
-        if not passed:
-            failures.append({"id": check_id, "detail": detail,
-                             "repairable": repairable})
-
-    def graph(argv: list[str], rule: Callable[[str], bool]) -> str:
-        deadline = time.monotonic() + rig.settings["graph_retry_s"]
-        while True:
-            code, output, _ = shell.run(argv, 60)
-            if (code == 0 and rule(output)) or time.monotonic() > deadline:
-                return output if code == 0 else f"exit {code}: {output}"
-            time.sleep(1.0)
-
-    def param(name: str) -> str:
-        # ros2 param get prints "<Type> value is: <v>" for a scalar and
-        # "<Type> values are: [<v>, ...]" for an array.
-        output = graph(["ros2", "param", "get", node, name],
-                       lambda out: PARAM_RE.search(out) is not None)
-        match = PARAM_RE.search(output)
-        return match.group(1).strip() if match else output.strip()
-
-    value = param("use_ros_time")
-    check("E4", value == "True", f"use_ros_time is {value}", True)
-
-    value = param("settings_file")
-    expected = install_prefix / "share/venimapping_bringup/config/" \
-                                "camera_settings.xml"
-    exists = Path(value).is_file()
-    if value == str(expected) and exists:
-        detail = f"settings_file is {value}, the installed path; the file exists"
-    else:
-        detail = (f"settings_file is {value}; expected {expected}; file "
-                  f"exists: {exists}")
-    check("E5", value == str(expected) and exists, detail, True)
-
-    value = param("image_raw.enable_pub_plugins")
-    try:
-        plugins = ast.literal_eval(value)
-    except (ValueError, SyntaxError):
-        plugins = value
-    check("E6", plugins == ["image_transport/raw"],
-          f"image_raw.enable_pub_plugins is {value}", True)
-
-    topic = f"{namespace}/image_raw"
-    output = graph(["ros2", "topic", "info", topic],
-                   lambda out: "Publisher count: 1" in out)
-    count = re.search(r"Publisher count: (\d+)", output)
-    check("E7", bool(count) and count.group(1) == "1",
-          f"Publisher count: {count.group(1) if count else '?'}", True)
-
-    extra = []
-    for _ in range(2):
-        code, output, _ = shell.run(["ros2", "topic", "list"], 60)
-        extra += [t for t in output.split() if t.startswith(topic + "/")]
-        time.sleep(1.0)
-    check("E8", code == 0 and not extra,
-          f"topics under {topic}/: {sorted(set(extra)) or 'none'}", True)
-
-    check_profile(rig, profile_file, check)
-    check_kept(rig, Path(param("settings_file")), check)
-
-    argv = ["timeout", str(rig.settings["probe_timeout_s"]), "ros2", "run",
-            "venimapping_camera", "camera_gateway_probe", "--ros-args",
-            "-p", "enable_writes:=false", "-p", "exercise_stream:=false"]
-    code, output, _ = shell.run(argv, rig.settings["probe_timeout_s"] + 15)
-    (rig.log_dir / "gateway_probe.log").write_text(output)
-    summary = [line for line in output.splitlines() if "probe complete" in line]
-    check("E10", code == 0 and any("all checks passed" in s for s in summary),
-          f"exit {code}; {summary[-1].strip() if summary else 'no summary'}",
-          False)
-    return failures
-
-
-def check_profile(rig: Rig, profile_file: Path, check: Callable) -> None:
-    """Exit check 9: CLI reads of the seven profile values."""
-    import yaml
-
-    try:
-        loaded = yaml.safe_load(profile_file.read_text())
-        profile = loaded["/**"]["ros__parameters"]["profile"]
-        file_values = {name: profile[key] for name, key, _ in PROFILE}
-    except (OSError, KeyError, TypeError, yaml.YAMLError) as error:
-        check("E9", False, f"cannot read {profile_file.name}: {error}", True)
-        return
-    wrong_file = {n: file_values[n] for n, _, v in PROFILE
-                  if not same(n, file_values[n], v)}
-    if wrong_file:
-        check("E9", False, f"{profile_file.name} differs from v2: {wrong_file}",
-              True)
-        return
-    try:
-        rig.cli.set("TriggerSelector", "FrameStart")
-        camera = {name: rig.cli.get(name) for name, _, _ in PROFILE}
-    except CameraError as error:
-        check("E9", False, str(error), False)
-        return
-    rig.facts["profile_readback"] = camera
-    wrong = {n: camera[n] for n, _, _ in PROFILE
-             if not same(n, camera[n], file_values[n])}
-    check("E9", not wrong, f"camera {camera}; differs: {wrong or 'none'}",
-          False)
-
-
-def check_kept(rig: Rig, xml_path: Path, check: Callable) -> None:
-    """Check E9b: reads back each kept feature of the file outside the profile.
-
-    The SDK load returns success when it skips a feature, so only a readback
-    shows that the camera holds the value of the file.
-    """
-    import xml.etree.ElementTree as ElementTree
-
-    try:
-        root = ElementTree.parse(xml_path).getroot()
-    except (OSError, ElementTree.ParseError) as error:
-        check("E9b", False, f"cannot read {xml_path}: {error}", False)
-        return
-    expected = {}
-    for element in root.iter("Feature"):
-        name = element.get("Name") or ""
-        if name in READ_FEATURES:
-            expected[name] = (element.get("Value")
-                              or (element.text or "").strip())
-    camera, wrong = {}, {}
-    try:
-        for name, raw in expected.items():
-            camera[name] = rig.cli.get(name)
-            want = int(raw) if READ_FEATURES[name] == "int" else raw
-            if camera[name] != want:
-                wrong[name] = {"file": raw, "camera": camera[name]}
-    except (CameraError, ValueError) as error:
-        check("E9b", False, f"{error}; read so far {camera}", False)
-        return
-    rig.facts["kept_readback"] = camera
-    check("E9b", not wrong,
-          f"kept features outside the profile: {camera or 'none'}; "
-          f"differs: {wrong or 'none'}", False)
-
-
-def p11_check(rig: Rig) -> None:
-    """Tests P11: do written values survive a driver restart without a file."""
-    cli = rig.cli
-    result = {"holds": None, "detail": ""}
-    rig.facts["p11"] = result
-    try:
-        pgid = rig.driver.launch("p11_write", [f"settings_file:={NO_FILE}"])
-        if rig.driver.init_wait("p11_write") != 0:
-            raise CameraError("the init wait on p11_write.log failed")
-        if not cli.get("AcquisitionFrameRateEnable"):
-            cli.set("AcquisitionFrameRateEnable", True)
-        for name, value in PART_A:
-            cli.set(name, value)
-        written = {name: cli.get(name) for name, _ in PART_A}
-        taken = [took(cli, n, v, written[n])[0] for n, v in PART_A]
-        rig.driver.stop(pgid)
-        if not all(taken):
-            raise CameraError(f"the camera did not take {written}")
-        pgid = rig.driver.launch("p11_read", [f"settings_file:={NO_FILE}"])
-        if rig.driver.init_wait("p11_read") != 0:
-            raise CameraError("the init wait on p11_read.log failed")
-        after = {name: cli.get(name) for name, _ in PART_A}
-        after["AcquisitionFrameRateEnable"] = cli.get(
-            "AcquisitionFrameRateEnable")
-        rig.driver.stop(pgid)
-        # Compare with the values that the camera held, after its rounding.
-        holds = (all(same(n, after[n], written[n]) for n, _ in PART_A)
-                 and after["AcquisitionFrameRateEnable"] is True)
-        result.update(holds=holds, written=written, after_restart=after,
-                      detail="the values survived the restart" if holds else
-                      "the camera did not keep the values across the restart")
-    except CameraError as error:
-        result["detail"] = f"inconclusive: {error}"
-        rig.driver.stop_all()
-    rig.record("P11", result["holds"], result["detail"])
-
-
-def host_check(rig: Rig) -> None:
-    code, output, _ = rig.cli.shell.run(
-        ["sysctl", "net.core.rmem_max", "net.core.rmem_default"], 30)
-    values = dict(re.findall(r"(net\.core\.\S+)\s*=\s*(\d+)", output))
-    low = {k: v for k, v in values.items() if int(v) < 8388608}
-    rig.facts["host"] = {"values": values, "below_8388608": low}
-    rig.record("H1", True if code == 0 else None,
-               f"{values}; below 8388608: {low or 'none'}")
+    return pgid

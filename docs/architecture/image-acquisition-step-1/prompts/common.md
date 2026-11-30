@@ -23,11 +23,7 @@ the tests, and all camera work itself.
    Run them as `git -C <worktree> ...`.
 8. Do not use the internet.
 
-## Rules for the camera
-
-1. Do not start a camera driver, a launch file, or a ROS node.
-2. Do not call a ROS service, a ROS command, or colcon.
-3. The runner stops the run if a camera driver runs after your task.
+{shared_camera}
 
 ## Rules for the code
 
@@ -37,27 +33,6 @@ the tests, and all camera work itself.
    `Copyright (C) 2026 Logan Kaising.  All rights reserved.`
 3. Keep each change small. Change only what step 1 needs.
 
-## Writing rules
+{shared_writing}
 
-Write prose in the STE-flavored style of ASD-STE100 Simplified Technical
-English. Code, identifiers, and commands keep their own form.
-
-1. Use active voice.
-2. Keep descriptive sentences at 25 words or fewer and instructions at 20 or
-   fewer. Use one instruction per sentence.
-3. Use numbered lists for steps. Put a condition before its command.
-4. Do not use contractions, semicolons, or em dashes.
-5. Use plain words: use, start, help, make sure, before, after, about, get,
-   show, also.
-6. Use one name for one thing. Do not switch between synonyms.
-7. Do not write a bold label and a colon that only repeat the line.
-8. Use sentence-case headings. Do not use emoji, preambles, or closing remarks.
-9. Say what a thing does, with a mechanism or a number. Cut any sentence that
-   could appear unchanged in the documents of a different project.
-10. Keep the reason where a decision needs one.
-
-## Finishing
-
-Before you stop, make sure that each required output exists, is complete, and
-follows these rules. End with a short summary of what you wrote. The runner
-ignores the summary. Only the files count.
+{shared_finishing}
