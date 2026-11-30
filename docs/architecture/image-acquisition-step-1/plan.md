@@ -8,15 +8,20 @@ present. One command starts it, and the same command resumes it.
 The planning harness in `docs/architecture/image-acquisition-planning/` is the
 model. This harness copies and adapts its runner code. It does not import it.
 
+The runner code that later steps share is the harness core in
+`docs/architecture/image-acquisition-harness/`. This folder holds the step 1
+part: `step.py` (the step config and the stage handlers), `checks.py`,
+`report.py`, `settings.json`, the prompts, and the dry run.
+
 ## Commands
 
 Run each command from the worktree root,
 `/home/labuser/workspace/projects/venimapping-image-acq-step-1`.
 
-1. Preflight: `python3 docs/architecture/image-acquisition-step-1/runner/preflight.py`
-2. Run: `python3 docs/architecture/image-acquisition-step-1/runner/run.py`
+1. Preflight: `python3 docs/architecture/image-acquisition-harness/core/preflight.py docs/architecture/image-acquisition-step-1`
+2. Run: `python3 docs/architecture/image-acquisition-harness/core/run.py docs/architecture/image-acquisition-step-1`
 3. Resume: the run command again.
-4. Dry run: `python3 docs/architecture/image-acquisition-step-1/runner/dryrun/dryrun.py <empty folder>`
+4. Dry run: `python3 docs/architecture/image-acquisition-step-1/dryrun/dryrun.py <empty folder>`
 
 The run exits with status 0 when step 1 is complete and the remote has the
 last commit. It exits with 2 when it stops for Logan, and with 3 when step 1
@@ -222,9 +227,11 @@ The runner never edits v2. It records each such result in `output/report.md`.
 
 ## Dry run
 
-`runner/dryrun/dryrun.py` runs the real runner against a throwaway repository
-and remote. Fakes stand in for `claude`, `codex`, `colcon`, `ros2`, and the
-driver. The fake driver loads the settings file, prints the failed-load line
+`dryrun/dryrun.py` runs the real runner against a throwaway repository and
+remote. It copies the harness and this folder into the repository. Fakes
+stand in for `claude`, `codex`, `colcon`, `ros2`, and the driver. The fake
+camera, its driver, and the fake `ros2` are in the harness `dryrun/` folder.
+The fake driver loads the settings file, prints the failed-load line
 and the init line, and keeps the camera state. The fake `ros2` serves each
 service call, parameter read, and graph read.
 
