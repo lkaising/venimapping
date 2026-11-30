@@ -1,13 +1,13 @@
 # ------------------------------------------------------------------------------
 #  Filename: preflight.py
 #
-#  Purpose:  Checks in a few minutes that the step 1 run can start: the git
-#            state, the remote, both CLIs and both Claude accounts, the ROS
-#            environment, the build and test, and a read-only camera answer.
-#            Prints one PASS or FAIL line for each item.
+#  Purpose:  Checks in a few minutes that the run of one step can start: the
+#            git state, the remote, both CLIs and both Claude accounts, the
+#            ROS environment, the build and test, and a read-only camera
+#            answer. Prints one PASS or FAIL line for each item.
 #
-#  Usage:    python3 docs/architecture/image-acquisition-step-1/runner/preflight.py
-#            [--settings <file>] [--skip-camera] [--skip-agents]
+#  Usage:    python3 docs/architecture/image-acquisition-harness/core/preflight.py
+#            <step folder> [--settings <file>] [--skip-camera] [--skip-agents]
 #
 #  Copyright (C) 2026 Logan Kaising.  All rights reserved.
 # ------------------------------------------------------------------------------
@@ -23,23 +23,25 @@ import tempfile
 from pathlib import Path
 
 sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-import checks  # noqa: E402
-import rig  # noqa: E402
-from common import Stop, excerpt, pids_named, ros_env  # noqa: E402
-from run import SETTINGS_FILE, classify  # noqa: E402
+from camera import rig  # noqa: E402
+from core import stepconfig  # noqa: E402
+from core.agents import classify  # noqa: E402
+from core.build import Shell  # noqa: E402
+from core.common import Stop, excerpt, pids_named, ros_env  # noqa: E402
 
 # --- Configuration ------------------------------------------------------------
 
-RUNNER_DIR = Path(__file__).resolve().parent
 AGENT_PROMPT = "Reply with the single word OK. Do not use any tool."
 
 
 class Preflight:
-    def __init__(self, settings: dict) -> None:
+    def __init__(self, step: stepconfig.StepConfig, settings: dict) -> None:
+        self.step = step
         self.settings = settings
         self.worktree = Path(self.git("rev-parse", "--show-toplevel",
-                                      cwd=RUNNER_DIR)[1].strip())
+                                      cwd=step.home)[1].strip())
         self.failures = 0
         self.env: dict[str, str] | None = None
 
@@ -123,7 +125,7 @@ class Preflight:
                   else excerpt(result.stderr + prefix.stderr, 300))
 
     def build_item(self, scratch: Path) -> None:
-        shell = rig.Shell(self.env, scratch, scratch / "build.log")
+        shell = Shell(self.env, scratch, scratch / "build.log")
         colcon = self.settings["build"]["colcon"]
         code, _, _ = shell.run([*colcon, "build", "--symlink-install"],
                                self.settings["build"]["timeout_s"],
@@ -131,27 +133,28 @@ class Preflight:
         self.item(code == 0, "workspace build",
                   f"colcon build --symlink-install exit {code}; log "
                   f"{scratch / 'build.log'}")
+        package = self.step.package
         code, output, _ = shell.run(
-            [*colcon, "test", "--packages-select", checks.PACKAGE,
+            [*colcon, "test", "--packages-select", package,
              "--return-code-on-test-failure"],
             self.settings["build"]["timeout_s"], cwd=self.worktree)
-        self.item(code == 0, "bring-up test runs",
-                  f"colcon test --packages-select {checks.PACKAGE} exit {code}")
+        self.item(code == 0, f"{self.step.package_label} test runs",
+                  f"colcon test --packages-select {package} exit {code}")
         defaults = self.env.get("COLCON_DEFAULTS_FILE")
         self.env = ros_env(self.worktree / self.settings["env_script"])
         if defaults:
             self.env["COLCON_DEFAULTS_FILE"] = defaults
-        result = subprocess.run(["ros2", "pkg", "prefix", checks.PACKAGE],
+        result = subprocess.run(["ros2", "pkg", "prefix", package],
                                 env=self.env, capture_output=True, text=True,
                                 timeout=60)
-        expected = self.worktree / "install" / checks.PACKAGE
+        expected = self.worktree / "install" / package
         found = result.stdout.strip()
         self.item(Path(found) == expected, "this worktree's overlay comes first",
                   f"ros2 pkg prefix gives {found or excerpt(result.stderr)}")
 
     def camera_item(self, scratch: Path) -> None:
         settings = self.settings["camera"]
-        shell = rig.Shell(self.env, scratch, scratch / "camera.log")
+        shell = Shell(self.env, scratch, scratch / "camera.log")
         cli = rig.Cli(shell, settings["namespace"],
                       settings["service_timeout_s"],
                       lambda: (_ for _ in ()).throw(
@@ -227,13 +230,21 @@ class Preflight:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Checks the step 1 run.")
-    parser.add_argument("--settings", type=Path, default=SETTINGS_FILE)
+    parser = argparse.ArgumentParser(
+        description="Checks that the run of a step can start.")
+    parser.add_argument("step", type=Path,
+                        help="the step folder, for example "
+                             "docs/architecture/image-acquisition-step-1")
+    parser.add_argument("--settings", type=Path,
+                        help="the settings file; the default is the one that "
+                             "the step config names")
     parser.add_argument("--skip-camera", action="store_true")
     parser.add_argument("--skip-agents", action="store_true")
     args = parser.parse_args()
-    check = Preflight(json.loads(args.settings.read_text()))
-    scratch = Path(tempfile.mkdtemp(prefix="step1-preflight-"))
+    step = stepconfig.load(args.step)
+    settings = args.settings or step.settings_file
+    check = Preflight(step, json.loads(settings.read_text()))
+    scratch = Path(tempfile.mkdtemp(prefix=f"{step.scope}-preflight-"))
     print(f"preflight logs: {scratch}", flush=True)
 
     check.git_items()

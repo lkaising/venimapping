@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import json
 
-from common import stamp, now
+from core.common import now, stamp
 
 # --- Configuration ------------------------------------------------------------
 
@@ -35,7 +35,7 @@ EXIT_ITEMS = [
     ("9", "CLI reads of the seven profile values match the profile file",
      ["E9"]),
     ("9b", "CLI reads of the kept features outside the profile match the "
-           "settings file (a runner check, not in v2)", ["E9b"]),
+           "settings file (a runner check, not in the design)", ["E9b"]),
     ("10", "`camera_gateway_probe` passes", ["E10"]),
 ]
 
@@ -96,7 +96,8 @@ def render(state: dict, settings: dict, out: str, xml: str) -> str:
         "",
         "The runner writes this file from the results of the checks. Each "
         "check has a fixed pass rule in "
-        "`docs/architecture/image-acquisition-step-1/runner/`.",
+        "`docs/architecture/image-acquisition-step-1/` and "
+        "`docs/architecture/image-acquisition-harness/`.",
         "",
         f"- Written: {stamp(now())}",
         f"- Run base commit: `{state['base_commit'][:11]}`",
@@ -136,7 +137,7 @@ def render(state: dict, settings: dict, out: str, xml: str) -> str:
     lines += cleanup_section(stages)
     lines += [
         "",
-        "## Differences from the v2 command text",
+        "## Differences from the design command text",
         "",
         "1. The build uses `--symlink-install`, as the project README does.",
         "2. The CLI steps use `ros2 service call` on the driver services, "
@@ -152,12 +153,12 @@ def render(state: dict, settings: dict, out: str, xml: str) -> str:
         "6. The settings file is made on a driver that `ros2 run` starts with "
         "a runner parameter file and no `settings_file`.",
         "7. Part A step 11 passes a float readback within one camera "
-        "increment of the written value, where v2 asks for 0.001. See the "
-        "row for part A step 11 above.",
+        "increment of the written value, where the design asks for 0.001. "
+        "See the row for part A step 11 above.",
         f"8. The settings file policy is "
         f"`{settings['camera']['xml_denied_policy']}`. With `keep`, the "
         f"package copy holds only the profile features and the features "
-        f"they depend on. With `strip`, it has no denied feature. v2 "
+        f"they depend on. With `strip`, it has no denied feature. The design "
         f"installs the saved file as it is. See the camera settings file "
         f"section.",
         "",
@@ -172,7 +173,7 @@ def settings_section(stage: dict | None, xml: str) -> list[str]:
     result = stage["result"]
     scan = result.get("scan", {})
     lines += [f"The runner made `{xml}` in stage {stage['id']} with the steps "
-              f"in v2 section 10. Logs: `{result.get('log_dir')}`.", "",
+              f"in design section 10. Logs: `{result.get('log_dir')}`.", "",
               "| Step | Result | Key output |", "|---|---|---|"]
     for check in result.get("checks", []):
         if check["id"].startswith("S"):
@@ -193,7 +194,7 @@ def settings_section(stage: dict | None, xml: str) -> list[str]:
         lines += ["", f"Policy `strip`: the runner removed {len(stripped)} "
                   f"denied names from the package copy, so the driver never "
                   f"writes them. The saved file in the logs is unchanged. "
-                  f"This differs from v2 section 10, which installs the "
+                  f"This differs from design section 10, which installs the "
                   f"saved file as it is. The package copy holds "
                   f"{after.get('features', '?')} features. Removed: "
                   f"{', '.join(f'`{n}`' for n in stripped)}."]
@@ -208,7 +209,7 @@ def settings_section(stage: dict | None, xml: str) -> list[str]:
                   f"in `camera.xml_keep_features` and "
                   f"`camera.xml_keep_selectors` of `settings.json`. The "
                   f"saved file in the logs is unchanged. This differs from "
-                  f"v2 section 10, which installs the saved file as it is. "
+                  f"design section 10, which installs the saved file as it is. "
                   f"The package copy holds {after.get('features', '?')} "
                   f"names: {', '.join(f'`{n}`' for n in kept)}. The runner "
                   f"removed {len(removed)} names; `results.json` of the "
@@ -221,8 +222,8 @@ def settings_section(stage: dict | None, xml: str) -> list[str]:
         return lines
     others = scan.get("others") or {}
     lines += ["", f"The driver also writes each other writable feature of the "
-              f"file on each open: {len(others)} names. v2 asks for a review "
-              f"of the file content. Read `{xml}` for the full list."]
+              f"file on each open: {len(others)} names. The design asks for a "
+              f"review of the file content. Read `{xml}` for the full list."]
     return lines
 
 
@@ -273,18 +274,19 @@ def assumptions_section(rig_result: dict, settings_stage: dict | None,
     ]
     lines += [f"| {name}.log | {w['status']} | {w['seconds']} |"
               for name, w in waits.items()]
-    lines += ["", "Rule for a result that contradicts v2: the runner records "
-              "the result here and does not edit v2. If P11 is contradicted, "
-              "the run continues with the v2 fallback in section 10, part A "
-              "note 5. Part A still fails on a failed load, because the "
-              "failed-load `grep` runs on each launch log and the camera "
-              "defaults keep `AcquisitionFrameRateEnable` false. A slow init "
-              "wait stops the run, because a new limit is a change to v2 "
-              "that Logan decides. A float write that the camera rounds to "
-              "its own increment passes part A step 11 when the readback is "
-              "within one increment of the written value and differs from "
-              "the profile value. v2 asks for 0.001, so each such rounding "
-              "is listed in the row for part A step 11."]
+    lines += ["", "Rule for a result that contradicts the design: the runner "
+              "records the result here and does not edit the design. If P11 "
+              "is contradicted, the run continues with the design fallback in "
+              "section 10, part A note 5. Part A still fails on a failed "
+              "load, because the failed-load `grep` runs on each launch log "
+              "and the camera defaults keep `AcquisitionFrameRateEnable` "
+              "false. A slow init wait stops the run, because a new limit is "
+              "a change to the design that Logan decides. A float write that "
+              "the camera rounds to its own increment passes part A step 11 "
+              "when the readback is within one increment of the written "
+              "value and differs from the profile value. The design asks for "
+              "0.001, so each such rounding is listed in the row for part A "
+              "step 11."]
     if p11.get("holds") is False:
         after = p11.get("after_restart", {})
         lines += ["", f"P11 is contradicted. After a restart without a file, "

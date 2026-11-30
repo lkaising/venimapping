@@ -4,7 +4,7 @@
 #  Purpose:  Fake camera driver for the dry run. It loads the settings file
 #            like the real driver, prints the failed-load line and the init
 #            line, records its parameters, and waits for a signal. The name
-#            matches the real driver process. With STEP1_DECOY set, it plays
+#            matches the real driver process. With HARNESS_DECOY set, it plays
 #            a driver that the runner did not start.
 #
 #  Usage:    python3 vimbax_camera_node --params <json> [--prefix <text>]
@@ -32,7 +32,7 @@ def say(prefix: str, severity: str, text: str) -> None:
 
 
 def main() -> None:
-    if os.environ.get("STEP1_DECOY"):
+    if os.environ.get("HARNESS_DECOY"):
         (fakelib.STATE / "decoy.pid").write_text(str(os.getpid()))
         signal.signal(signal.SIGTERM, lambda *a: sys.exit(0))
         while True:

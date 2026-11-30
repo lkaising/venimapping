@@ -25,8 +25,8 @@ LAUNCH_FILE = PACKAGE_DIR / "launch" / "camera.launch.py"
 
 DRIVER_NODE_KEY = "/**/vimbax_camera"
 
-# The values in v2 section 10, "Driver parameters". camera.yaml holds these keys
-# and no other key. The launch file sets settings_file.
+# The values in design section 10, "Driver parameters". camera.yaml holds
+# these keys and no other key. The launch file sets settings_file.
 EXPECTED_DRIVER_PARAMETERS = {
     "camera_id": "0GPF3",
     "autostream": 0,

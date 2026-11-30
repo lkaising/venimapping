@@ -23,6 +23,8 @@ from pathlib import Path
 
 PKG = "src/venimapping_bringup"
 OUT = "docs/architecture/image-acquisition-step-1/output"
+HARNESS_DRYRUN = (Path(__file__).resolve().parents[2]
+                  / "image-acquisition-harness" / "dryrun")
 
 # --- Prompt parsing -----------------------------------------------------------
 
@@ -178,8 +180,8 @@ def main() -> int:
     tool = sys.argv[1]
     prompt = sys.stdin.read()
     stage = re.search(r"^# Task (\S+)$", prompt, re.MULTILINE).group(1)
-    scenario = json.loads(Path(os.environ["STEP1_FAKE_SCENARIO"]).read_text())
-    state_dir = Path(os.environ["STEP1_FAKE_STATE"])
+    scenario = json.loads(Path(os.environ["HARNESS_FAKE_SCENARIO"]).read_text())
+    state_dir = Path(os.environ["HARNESS_FAKE_STATE"])
     plan = scenario.get("stages", {}).get(stage, {})
     behavior = next_behavior(state_dir, plan, stage)
     with open(state_dir / "agents.log", "a") as log:
@@ -191,9 +193,9 @@ def main() -> int:
         time.sleep(float(behavior.split(":")[1]))
         behavior = "ok"
     if behavior == "decoy":
-        node = Path(__file__).parent / "vimbax_camera_node"
+        node = HARNESS_DRYRUN / "vimbax_camera_node"
         subprocess.Popen([sys.executable, str(node)],
-                         env={**os.environ, "STEP1_DECOY": "1"},
+                         env={**os.environ, "HARNESS_DECOY": "1"},
                          start_new_session=True, stdin=subprocess.DEVNULL)
         time.sleep(0.5)
     if behavior in ("ok", "forbidden", "decoy", "nochange"):

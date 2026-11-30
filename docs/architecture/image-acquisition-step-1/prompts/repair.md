@@ -13,13 +13,14 @@ folder.
 
 Do these steps:
 
-1. Find the cause of the failure. Use the logs, the step 1 files, and v2
-   section 10.
+1. Find the cause of the failure. Use the logs, the step 1 files, and
+   design section 10.
 2. If a step 1 file causes the failure, change that file in the output root.
 3. If the cause is outside the step 1 files, do not change a file. Examples
-   are a missing package, a camera that does not answer, or a value that v2
-   gives wrong.
-4. Do not change a file to make a check pass if the change contradicts v2.
+   are a missing package, a camera that does not answer, or a value that the
+   design gives wrong.
+4. Do not change a file to make a check pass if the change contradicts the
+   design.
 
 The runner runs the build, the test, and the failed check again after your
 change. If you change no file, the runner stops the run for Logan.

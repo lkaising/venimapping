@@ -1,0 +1,841 @@
+# ------------------------------------------------------------------------------
+#  Filename: runner.py
+#
+#  Purpose:  Implements and verifies one step of the image acquisition
+#            design with no person present. It runs the Claude and Codex
+#            tasks and the deterministic build, test, and camera stages one
+#            at a time, checkpoints each result on the step branch, and
+#            pauses or stops on failures. The step config gives the stages,
+#            the files, the checks, and the names.
+#
+#  Usage:    from core.runner import Runner
+#            Runner(step, settings_path).run(); see core/run.py.
+#
+#  Copyright (C) 2026 Logan Kaising.  All rights reserved.
+# ------------------------------------------------------------------------------
+
+from __future__ import annotations
+
+import datetime
+import fcntl
+import json
+import re
+import shutil
+import sys
+import time
+from pathlib import Path
+
+from camera.stage import Camera
+from core import agents, review, state as run_state
+from core.common import (Stop, atomic_write, boot_id, excerpt, group_pids,
+                         kill_group, now, pids_named, ros_env, stamp)
+from core.gitops import Repo, git
+from core.stepconfig import StepConfig
+
+# --- Configuration ------------------------------------------------------------
+
+CORE_DIR = Path(__file__).resolve().parent
+SHARED_PROMPTS = CORE_DIR.parent / "prompts"
+
+EXIT_COMPLETE = 0
+EXIT_STOPPED = 2
+EXIT_COMPLETE_LOCAL = 3
+
+
+def fill(pattern: str, values: dict[str, str]) -> str:
+    return re.sub(r"\{(\w+)\}", lambda m: values.get(m.group(1), m.group(0)),
+                  pattern)
+
+
+def report_stage(run: Runner, stage: dict, attempt: dict,
+                 out_dir: Path) -> None:
+    """The handler of a report stage."""
+    text = run.step.report(run.state, run.settings)
+    atomic_write(out_dir / run.step.out / "report.md", text)
+    attempt["result"] = {"passed": True}
+
+
+# --- Runner -------------------------------------------------------------------
+
+
+class Runner:
+    def __init__(self, step: StepConfig, settings_path: Path,
+                 stop_before: str = "") -> None:
+        self.step = step
+        self.settings = json.loads(settings_path.read_text())
+        self.stop_before = stop_before
+        self.worktree = Path(git(step.home, "rev-parse",
+                                 "--show-toplevel").strip())
+        self.repo = Repo(self.worktree, self.settings["remote"],
+                         self.settings["branch"], step.trailer)
+        branch = self.repo.git("rev-parse", "--abbrev-ref", "HEAD").strip()
+        if branch != self.settings["branch"]:
+            sys.exit(f"the worktree is on {branch}, not on "
+                     f"{self.settings['branch']}; the runner will not commit")
+        self.command = (f"python3 {CORE_DIR.relative_to(self.worktree)}/run.py "
+                        f"{step.folder}")
+        self.run_dir = Path(self.settings["run_dir"])
+        self.run_dir.mkdir(parents=True, exist_ok=True)
+        self.state_path = self.run_dir / "state.json"
+        self.env_cache: dict[str, str] | None = None
+        self.camera = Camera(self)
+        self.lock = open(self.run_dir / "runner.lock", "w")
+        try:
+            fcntl.flock(self.lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            sys.exit("another runner holds " + str(self.run_dir))
+        self.state = self.load_state()
+        agents.sync_claude_pause(self.state, self.accounts())
+
+    # --- State ----------------------------------------------------------------
+
+    def load_state(self) -> dict:
+        if self.state_path.exists():
+            state = run_state.load(self.state_path)
+        else:
+            state = run_state.new(self.repo.head(), self.step.kinds,
+                                  self.step.pipeline, self.step.repairs)
+        run_state.add_accounts(state, self.accounts())
+        return state
+
+    def accounts(self) -> list[dict]:
+        return self.settings["claude"].get("accounts") or []
+
+    def save(self) -> None:
+        run_state.save(self.state_path, self.state)
+
+    def event(self, text: str) -> None:
+        run_state.event(self.state, self.run_dir, text)
+
+    def record_error(self, kind: str, stage: str | None,
+                     attempt: int | None, detail: str) -> None:
+        run_state.record_error(self.state, self.run_dir, kind, stage, attempt,
+                               detail)
+
+    # --- Git ------------------------------------------------------------------
+
+    def push(self) -> None:
+        push = self.state["push"]
+        if not push["pending"]:
+            return
+        output = self.repo.push()
+        local = self.repo.head()
+        if self.repo.remote_head() == local:
+            if push["failures"]:
+                self.event(f"push recovered at {local[:10]}")
+            push.update(pending=False, failures=0, last_error="")
+        else:
+            push["failures"] += 1
+            push["last_error"] = excerpt(output, 600)
+            self.record_error("push", None, None,
+                              f"push of {local[:10]} failed; the commit is "
+                              f"kept locally and the push is retried at the "
+                              f"next checkpoint: {push['last_error']}")
+        self.save()
+
+    def checkpoint_run_md(self, subject: str,
+                          event: str = "run-record") -> None:
+        run_md = f"{self.step.out}/RUN.md"
+        atomic_write(self.worktree / run_md, self.render_run_md())
+        self.repo.git("add", "--", run_md)
+        if self.repo.staged_unchanged(run_md):
+            return
+        self.repo.commit([run_md], subject, {"Event": event})
+        self.state["push"]["pending"] = True
+        self.save()
+        self.push()
+
+    def subject(self, text: str, prefix: str = "docs") -> str:
+        return f"{prefix}({self.step.scope}): {text}"
+
+    def step_words(self) -> str:
+        """Returns the step name for the middle of a sentence."""
+        name = self.step.name
+        return name[:1].lower() + name[1:]
+
+    # --- Scheduling -----------------------------------------------------------
+
+    def stages(self) -> list[dict]:
+        return [self.state["stages"][i] for i in self.state["order"]]
+
+    def current(self) -> dict | None:
+        """Returns the first stage that is not done. The pipeline is linear."""
+        return next((s for s in self.stages()
+                     if s["status"] not in ("done", "skipped")), None)
+
+    def wake_time(self, stage: dict) -> float:
+        return max(stage["not_before"],
+                   self.state["tools"][stage["tool"]]["paused_until"])
+
+    def wait_until(self, moment: float) -> None:
+        self.state["status"] = "waiting"
+        self.save()
+        self.write_run_md()
+        chunk = self.settings["max_sleep_chunk_s"]
+        self.event(f"waiting until {stamp(moment)}")
+        while now() < moment:
+            time.sleep(max(0.0, min(chunk, moment - now())))
+        self.state["status"] = "running"
+        self.save()
+
+    # --- Main loop ------------------------------------------------------------
+
+    def run(self) -> int:
+        try:
+            self.recover()
+            self.state["status"] = "running"
+            self.save()
+            self.push()
+            while True:
+                stage = self.current()
+                if stage is None:
+                    return self.finalize()
+                if stage["kind"] == self.stop_before:
+                    raise Stop(f"the runner stopped before {stage['id']}, as "
+                               f"--stop-before asked",
+                               "Run the command without --stop-before to "
+                               "continue.")
+                if stage["status"] != "pending":
+                    raise Stop(f"stage {stage['id']} has status "
+                               f"{stage['status']}; check state.json")
+                wake = self.wake_time(stage)
+                if wake > now():
+                    self.wait_until(wake)
+                    continue
+                self.execute(stage)
+        except Stop as stop:
+            return self.stop(str(stop), stop.action)
+
+    def finalize(self) -> int:
+        left = pids_named(self.settings["camera"]["driver_process"])
+        if left:
+            return self.stop(f"a camera driver is running at the end of the "
+                             f"run: {left}",
+                             "Find out who started it and stop it. Then run "
+                             "the resume command.")
+        if not self.state.get("final_commit"):
+            self.state["status"] = "complete"
+            self.event("all stages done")
+            self.save()
+            self.checkpoint_run_md(
+                self.subject(f"record the completed {self.step_words()} run"),
+                event="run-complete")
+            self.state["final_commit"] = self.repo.head()
+            self.save()
+        else:
+            self.state["push"]["pending"] = True
+            self.push()
+        final = self.state["final_commit"]
+        branch = self.settings["branch"]
+        remote = self.settings["remote"]
+        out = self.step.out
+        if self.repo.remote_head() == final:
+            self.state["final_push"] = "verified"
+            message = (f"{self.step.name} is complete. {remote}/{branch} has "
+                       f"the final commit {final[:11]}. Read {out}/report.md.")
+            code = EXIT_COMPLETE
+        else:
+            self.state["final_push"] = "failed"
+            message = (
+                f"{self.step.name} is complete locally, but {remote}/{branch} "
+                f"does not have the final commit {final[:11]}. Retry the "
+                f"push with this command:\n\n"
+                f"    git -C {self.worktree} push {remote} "
+                f"{final}:refs/heads/{branch}\n\n"
+                f"Running the runner again also retries only the push.")
+            code = EXIT_COMPLETE_LOCAL
+        self.save()
+        atomic_write(self.run_dir / "final-status.txt", message + "\n")
+        print(f"[runner] {message}", flush=True)
+        return code
+
+    def stop(self, reason: str, action: str = "") -> int:
+        self.state["status"] = "stopped"
+        self.state["stop_reason"] = excerpt(reason)
+        self.state["stop_action"] = action
+        self.event(f"stopped: {excerpt(reason, 300)}")
+        self.save()
+        try:
+            self.checkpoint_run_md(self.subject("record the run stop"))
+        except Stop as again:
+            self.write_run_md()
+            print(f"[runner] could not commit the stop record: {again}",
+                  file=sys.stderr)
+        atomic_write(self.run_dir / "final-status.txt",
+                     f"The run stopped: {reason}\n\n{action}\n")
+        return EXIT_STOPPED
+
+    # --- Recovery -------------------------------------------------------------
+
+    def recover(self) -> None:
+        if self.state["status"] == "stopped":
+            self.event("restarting after a stop")
+        self.state.pop("stop_action", None)
+        for stage in self.stages():
+            if stage["status"] == "running":
+                self.recover_running(stage)
+            elif stage["status"] == "failed":
+                stage["status"] = "pending"
+                stage["transient_failures"] = 0
+        if self.state["camera"] is not None:
+            self.event("verifying the camera cleanup left by an earlier "
+                       "attempt")
+            self.camera.teardown()
+        self.save()
+        for stage in self.stages():
+            if stage["status"] == "importing":
+                self.recover_importing(stage)
+
+    def recover_running(self, stage: dict) -> None:
+        attempt = stage["attempts"][-1]
+        pid = attempt.get("pid")
+        if pid and attempt.get("boot_id") == boot_id() and group_pids(pid):
+            kill_group(pid, 5)
+        shutil.rmtree(Path(attempt["dir"]) / "out", ignore_errors=True)
+        attempt["outcome"] = "interrupted"
+        attempt["ended"] = now()
+        stage["status"] = "pending"
+        self.event(f"{stage['id']} attempt {attempt['n']} was interrupted; "
+                   f"its output was discarded")
+
+    def recover_importing(self, stage: dict) -> None:
+        attempt = stage["attempts"][-1]
+        found = self.repo.find_commit(stage["id"], attempt["n"])
+        if found:
+            self.event(f"{stage['id']} was committed as {found[:10]} before "
+                       f"the state update; marking it done")
+            self.finish_import(stage, found)
+            return
+        self.event(f"{stage['id']} import was cut short; restoring its paths "
+                   f"and importing again")
+        for rel in attempt["imported"]:
+            if self.repo.tracked(rel):
+                self.repo.git("checkout", "HEAD", "--", rel)
+            else:
+                (self.worktree / rel).unlink(missing_ok=True)
+        self.import_stage(stage)
+
+    # --- Stage execution ------------------------------------------------------
+
+    def execute(self, stage: dict) -> None:
+        number = len(stage["attempts"]) + 1
+        attempt_dir = self.run_dir / "attempts" / stage["id"] / str(number)
+        out_dir = attempt_dir / "out"
+        if attempt_dir.exists():
+            shutil.rmtree(attempt_dir)
+        out_dir.mkdir(parents=True)
+        attempt = {"n": number, "dir": str(attempt_dir), "started": now(),
+                   "ended": None, "pid": None, "outcome": None, "detail": "",
+                   "start_commit": self.repo.head()}
+        stage["attempts"].append(attempt)
+        if stage["tool"] == "claude" and self.accounts():
+            attempt["account"] = agents.pick_account(self.state,
+                                                     self.accounts())
+        stage["status"] = "running"
+        self.save()
+        on = f" on {attempt['account']}" if attempt.get("account") else ""
+        self.event(f"start {stage['id']} ({stage['tool']}) attempt "
+                   f"{number}{on}")
+
+        before = self.guard_snapshot()
+        kind = self.step.kinds[stage["kind"]]
+        try:
+            if stage["tool"] != "harness":
+                outcome, detail = self.run_agent(stage, attempt, attempt_dir,
+                                                 out_dir)
+            elif kind.get("camera"):
+                outcome, detail = self.camera.run_stage(stage, attempt,
+                                                        attempt_dir, out_dir)
+            else:
+                kind["run"](self, stage, attempt, out_dir)
+                outcome, detail = "ok", ""
+        except Stop:
+            stage["status"] = "failed"
+            attempt["outcome"] = "error"
+            attempt["ended"] = now()
+            self.save()
+            raise
+
+        attempt["ended"] = now()
+        attempt["pid"] = None
+        if outcome == "ok":
+            problems = self.validate(stage, attempt, out_dir, before)
+            if problems:
+                outcome, detail = "error", "output check failed: " + "; ".join(
+                    problems)
+        attempt["outcome"] = outcome
+        attempt["detail"] = excerpt(detail)
+
+        if outcome == "ok":
+            self.succeed(stage, attempt)
+        elif outcome == "transient":
+            self.retry_transient(stage, attempt, detail)
+        elif outcome == "quota":
+            self.pause_on_quota(stage, attempt, detail)
+        else:
+            stage["status"] = "failed"
+            self.record_error("stage", stage["id"], number, detail)
+            self.save()
+            raise Stop(f"{stage['id']} attempt {number} failed: "
+                       f"{excerpt(detail, 600)}",
+                       f"Read the logs in {attempt_dir}. Fix the cause, then "
+                       f"run the resume command. The stage runs again.")
+
+    def guard_snapshot(self) -> dict:
+        return self.repo.guard_snapshot(Path(self.settings["driver_source"]))
+
+    # --- Agent stages ---------------------------------------------------------
+
+    def stage_values(self, stage: dict) -> dict[str, str]:
+        values = {"O": self.step.out, "H": self.step.folder,
+                  "DESIGN": self.step.design, "id": stage["id"],
+                  "base": self.state["base_commit"],
+                  "worktree": str(self.worktree)}
+        values.update(stage["params"])
+        return values
+
+    def outputs(self, stage: dict) -> list[str]:
+        return [fill(p, self.stage_values(stage))
+                for p in self.step.kinds[stage["kind"]].get("outputs", [])]
+
+    def run_agent(self, stage: dict, attempt: dict, attempt_dir: Path,
+                  out_dir: Path) -> tuple[str, str]:
+        for rel in self.step.kinds[stage["kind"]]["writes"]:
+            source = self.worktree / rel
+            if source.is_file():
+                (out_dir / rel).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(source, out_dir / rel)
+        prompt = self.render_prompt(stage, out_dir)
+        atomic_write(attempt_dir / "prompt.md", prompt)
+        result = self.invoke(stage, attempt, prompt, attempt_dir, out_dir)
+        attempt["agent_pids_left"] = group_pids(attempt["pid"])
+        if attempt["agent_pids_left"]:
+            kill_group(attempt["pid"], 5)
+        return result
+
+    def invoke(self, stage: dict, attempt: dict, prompt: str,
+               attempt_dir: Path, out_dir: Path) -> tuple[str, str]:
+        tool = stage["tool"]
+        config = self.settings[tool]
+        account = None
+        if attempt.get("account"):
+            account = next(a for a in self.accounts()
+                           if a["name"] == attempt["account"])
+        env = agents.environment(self.step.stage_env, stage["id"], account)
+        tools = agents.claude_tools(out_dir, self.worktree,
+                                    self.settings["read_roots"],
+                                    self.settings["driver_source"])
+        argv = agents.command(tool, config, out_dir, attempt_dir, tools)
+        return agents.invoke(tool, config, argv, env, prompt, attempt,
+                             attempt_dir, out_dir, self.save)
+
+    # --- Harness stages -------------------------------------------------------
+
+    def env(self) -> dict[str, str]:
+        if self.env_cache is None:
+            self.env_cache = ros_env(
+                self.worktree / self.settings["env_script"])
+            # A rehearsal without the camera puts the fake ros2 first.
+            prepend = self.settings.get("env_path_prepend") or []
+            if prepend:
+                self.env_cache["PATH"] = ":".join(
+                    [*prepend, self.env_cache.get("PATH", "")])
+            defaults = self.worktree / ".devcontainer/colcon-defaults.yaml"
+            if defaults.is_file():
+                self.env_cache.setdefault("COLCON_DEFAULTS_FILE",
+                                          str(defaults))
+        return self.env_cache
+
+    def log_dir(self, stage: dict, attempt: dict, out_dir: Path) -> Path:
+        folder = self.step.kinds[stage["kind"]]["logs"]
+        rel = f"{self.step.out}/{folder}/{stage['id']}-a{attempt['n']}"
+        attempt["log_dir"] = rel
+        return out_dir / rel
+
+    # --- Validation -----------------------------------------------------------
+
+    def runner_may_write(self, rel: str) -> bool:
+        return any(rel.startswith(path) if path.endswith("/") else rel == path
+                   for path in self.step.runner_writes)
+
+    def validate(self, stage: dict, attempt: dict, out_dir: Path,
+                 before: dict) -> list[str]:
+        problems = []
+        kind = self.step.kinds[stage["kind"]]
+        out = self.step.out
+        written = sorted(str(p.relative_to(out_dir))
+                         for p in out_dir.rglob("*")
+                         if p.is_file() or p.is_symlink())
+        if stage["tool"] == "harness":
+            allowed = None
+        else:
+            allowed = set(kind["writes"]) | set(self.outputs(stage))
+        for rel in written:
+            if (out_dir / rel).is_symlink():
+                problems.append(f"symlink output {rel}")
+            elif allowed is not None and rel not in allowed:
+                problems.append(f"unexpected output {rel}")
+            elif allowed is None and not self.runner_may_write(rel):
+                problems.append(f"unexpected harness output {rel}")
+        after = self.guard_snapshot()
+        for key, label in (("worktree_head", "worktree HEAD"),
+                           ("worktree_status", "worktree files"),
+                           ("driver_head", "driver HEAD"),
+                           ("driver_status", "driver files")):
+            if before[key] != after[key]:
+                problems.append(f"{label} changed during the stage")
+        if stage["tool"] == "harness":
+            return problems
+        drivers = pids_named(self.settings["camera"]["driver_process"])
+        if drivers:
+            problems.append(f"a camera driver is running after the agent "
+                            f"task, and the runner left it alone: {drivers}")
+        for rel in self.outputs(stage):
+            path = out_dir / rel
+            if not path.is_file() or path.stat().st_size == 0:
+                problems.append(f"missing or empty required output {rel}")
+        for rel in kind["writes"]:
+            if (self.worktree / rel).is_file() and not (out_dir / rel).is_file():
+                problems.append(f"deleted {rel}")
+        changed = self.changed_files(stage, out_dir)
+        attempt["changed"] = changed
+        problems += [f"missing new file {rel}"
+                     for rel in kind.get("new_files", [])
+                     if not (out_dir / rel).is_file()]
+        problems += [f"{rel} was not changed"
+                     for rel in kind.get("changed_files", [])
+                     if rel not in changed]
+        if stage["kind"] == "review" and not problems:
+            problems += review.check_review(out_dir / f"{out}/review.json",
+                                            attempt)
+        if stage["kind"] == "fix" and not problems:
+            problems += review.check_fixes(out_dir / f"{out}/fixes.md",
+                                           self.state)
+        return problems
+
+    def changed_files(self, stage: dict, out_dir: Path) -> list[str]:
+        changed = []
+        for rel in self.step.kinds[stage["kind"]]["writes"]:
+            new = out_dir / rel
+            old = self.worktree / rel
+            if new.is_file() and (not old.is_file()
+                                  or new.read_bytes() != old.read_bytes()):
+                changed.append(rel)
+        return changed
+
+    # --- Success, retry, and pause --------------------------------------------
+
+    def pause_record(self, stage: dict, attempt: dict) -> dict:
+        if attempt.get("account"):
+            return self.state["accounts"][attempt["account"]]
+        return self.state["tools"][stage["tool"]]
+
+    def succeed(self, stage: dict, attempt: dict) -> None:
+        if stage["tool"] != "harness":
+            record = self.pause_record(stage, attempt)
+            record.update(quota_hits=0, paused_until=0, reason="")
+            agents.sync_claude_pause(self.state, self.accounts())
+        stage["transient_failures"] = 0
+        self.import_stage(stage)
+
+    def retry_transient(self, stage: dict, attempt: dict, detail: str) -> None:
+        shutil.rmtree(Path(attempt["dir"]) / "out", ignore_errors=True)
+        stage["transient_failures"] += 1
+        backoff = self.settings["transient_backoff_s"]
+        if stage["transient_failures"] > len(backoff):
+            stage["status"] = "failed"
+            self.record_error("transient-exhausted", stage["id"], attempt["n"],
+                              detail)
+            self.save()
+            raise Stop(f"{stage['id']} kept failing with transient errors "
+                       f"after {len(backoff)} retries: {excerpt(detail, 300)}",
+                       "Check the network and the tool status. Then run the "
+                       "resume command.")
+        delay = backoff[stage["transient_failures"] - 1]
+        stage["status"] = "pending"
+        stage["not_before"] = now() + delay
+        self.event(f"{stage['id']} transient failure "
+                   f"{stage['transient_failures']}/{len(backoff)}; retry in "
+                   f"{delay} s")
+        self.save()
+
+    def pause_on_quota(self, stage: dict, attempt: dict, detail: str) -> None:
+        shutil.rmtree(Path(attempt["dir"]) / "out", ignore_errors=True)
+        tool = stage["tool"]
+        record = self.pause_record(stage, attempt)
+        record["quota_hits"] += 1
+        reset = agents.parse_reset(detail, now())
+        if reset is not None:
+            until = reset + self.settings["quota_margin_s"]
+            how = f"reported reset {stamp(reset)}"
+        else:
+            steps = self.settings["quota_backoff_s"]
+            until = now() + steps[min(record["quota_hits"], len(steps)) - 1]
+            how = "no reset time reported; backing off"
+        record["paused_until"] = until
+        record["reason"] = f"quota on {stage['id']}: {how}"
+        agents.sync_claude_pause(self.state, self.accounts())
+        label = tool
+        if attempt.get("account"):
+            label = f"{tool} ({attempt['account']})"
+            until = self.state["tools"][tool]["paused_until"]
+        stage["status"] = "pending"
+        stage["not_before"] = until
+        attempt["resume_at"] = record["paused_until"]
+        self.event(f"{label} paused on quota until "
+                   f"{stamp(record['paused_until'])} ({how}); "
+                   f"{stage['id']} resumes with {tool}")
+        self.save()
+        self.checkpoint_run_md(self.subject(f"record the {label} quota pause"))
+
+    # --- Import and checkpoint ------------------------------------------------
+
+    def import_stage(self, stage: dict) -> None:
+        attempt = stage["attempts"][-1]
+        out_dir = Path(attempt["dir"]) / "out"
+        files = sorted(str(p.relative_to(out_dir)) for p in out_dir.rglob("*")
+                       if p.is_file())
+        if stage["tool"] != "harness":
+            writes = set(self.step.kinds[stage["kind"]]["writes"])
+            files = [rel for rel in files
+                     if rel not in writes or rel in attempt.get("changed", [])]
+        run_md = f"{self.step.out}/RUN.md"
+        imported = files + [run_md]
+        attempt["imported"] = imported
+        stage["status"] = "importing"
+        self.save()
+
+        for rel in files:
+            target = self.worktree / rel
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(out_dir / rel, target)
+
+        projected = json.loads(json.dumps(self.state))
+        projected["stages"][stage["id"]]["status"] = "done"
+        projected["stages"][stage["id"]]["result"] = attempt.get("result")
+        projected["last_checkpoint"] = {"stage": stage["id"],
+                                        "commit": "this commit"}
+        atomic_write(self.worktree / run_md, self.render_run_md(projected))
+
+        result = attempt.get("result") or {}
+        subject = fill(self.step.kinds[stage["kind"]]["commit"],
+                       self.stage_values(stage))
+        if result.get("passed") is False:
+            subject = self.subject(f"record the failed {stage['id']} stage, "
+                                   f"attempt {attempt['n']}", "test")
+        trailers = {"Stage": stage["id"], "Attempt": str(attempt["n"]),
+                    "Tool": stage["tool"]}
+        if attempt.get("account"):
+            trailers["Account"] = attempt["account"]
+        self.repo.git("add", "--", *imported)
+        self.repo.commit(imported, subject, trailers)
+        self.finish_import(stage, self.repo.head())
+
+    def finish_import(self, stage: dict, commit: str) -> None:
+        attempt = stage["attempts"][-1]
+        stage["status"] = "done"
+        stage["commit"] = commit
+        stage["result"] = attempt.get("result")
+        self.state["last_checkpoint"] = {"stage": stage["id"],
+                                         "commit": commit}
+        self.state["push"]["pending"] = True
+        self.event(f"checkpoint {commit[:10]} for {stage['id']}")
+        self.save()
+        self.push()
+        self.continue_after(stage)
+
+    def continue_after(self, stage: dict) -> None:
+        """Adds repair stages after a failed check, or stops the run."""
+        kind = stage["kind"]
+        result = stage["result"] or {}
+        position = self.state["order"].index(stage["id"]) + 1
+        attempt = stage["attempts"][-1]
+        folder = self.step.kinds[kind].get("logs", kind)
+        logs = f"{self.step.out}/{folder}/{stage['id']}-a{attempt['n']}"
+        failed = stage["tool"] == "harness" and not result.get("passed")
+        if failed and kind in self.step.repairs:
+            limit = self.settings[f"max_{kind}_repairs"]
+            used = self.state["repairs"][kind]
+            if not result.get("repairable") or used >= limit:
+                stage["status"] = "failed"
+                why = ("a file change cannot fix it" if not
+                       result.get("repairable") else
+                       f"the {limit} repair rounds are used")
+                self.save()
+                raise Stop(f"{stage['id']} failed and {why}: "
+                           f"{excerpt(result.get('detail', ''), 500)}",
+                           self.failure_action(result, logs))
+            self.state["repairs"][kind] += 1
+            params = {"failed": stage["id"], "logs": logs,
+                      "detail": excerpt(result.get("detail", ""), 500)}
+            for offset, new_kind in enumerate(self.step.repairs[kind]):
+                added = run_state.add_stage(
+                    self.state, self.step.kinds, new_kind,
+                    params if new_kind == "repair" else {}, position + offset)
+                self.event(f"{stage['id']} failed; added {added}")
+            self.save()
+        elif failed:
+            stage["status"] = "failed"
+            self.save()
+            raise Stop(f"{stage['id']} failed: "
+                       f"{excerpt(result.get('detail', ''), 500)}",
+                       self.failure_action(result, logs))
+        elif kind == "review" and not review.findings(self.state):
+            fix = self.state["stages"]["fix"]
+            if fix["status"] == "pending":
+                fix["status"] = "skipped"
+                self.event("the review has no findings; skipping fix")
+                self.save()
+        elif kind == "repair" and not attempt.get("changed"):
+            notes = fill(self.step.kinds["repair"]["outputs"][0],
+                         self.stage_values(stage))
+            raise Stop(f"{stage['id']} changed no file for the failed "
+                       f"{stage['params']['failed']} check",
+                       f"Read {notes}. Fix the cause, then run the resume "
+                       f"command. The checks run again.")
+
+    def failure_action(self, result: dict, logs: str) -> str:
+        detail = result.get("detail", "")
+        hint = next((text for key, text in self.step.failure_hints
+                     if key in detail),
+                    "Read the results and the logs. Fix the cause.")
+        return (f"{hint} The logs are in {logs}/ in the worktree. Then run "
+                f"the resume command. The stage runs again.")
+
+    # --- Prompts and RUN.md ---------------------------------------------------
+
+    def render_prompt(self, stage: dict, out_dir: Path) -> str:
+        kind = self.step.kinds[stage["kind"]]
+        lines = [
+            f"# Task {stage['id']}",
+            "",
+            f"- Tool: {stage['tool']}",
+            f"- Kind: {stage['kind']}",
+            f"- Date: {datetime.date.today().isoformat()}",
+            f"- Worktree (read only): {self.worktree}",
+            f"- Worktree checkpoint: {self.repo.head()}",
+            f"- Run base commit: {self.state['base_commit']}",
+            *[f"- {label}: {self.worktree / rel}"
+              for label, rel in self.step.references],
+            f"- Driver source (read only): {self.settings['driver_source']}",
+            f"- Other read-only references: "
+            f"{', '.join(self.settings['read_roots'])}",
+            f"- Output root: {out_dir}",
+            "",
+            "Files that you may change, relative to the output root:",
+            "",
+            *([f"- {rel}" for rel in kind["writes"]] or ["- none"]),
+            "",
+            "Required outputs, relative to the output root:",
+            "",
+            *[f"- {rel}" for rel in self.outputs(stage)],
+            "",
+            "Parameters:",
+            "",
+            *([f"- {k}: {v}" for k, v in stage["params"].items()]
+              or ["- none"]),
+            "",
+        ]
+        values = self.stage_values(stage)
+        # A step prompt places each shared fragment with a {shared_<name>}
+        # placeholder, so the step keeps the order of its own sections.
+        values.update({f"shared_{path.stem}": fill(path.read_text(),
+                                                   values).rstrip("\n")
+                       for path in sorted(SHARED_PROMPTS.glob("*.md"))})
+        texts = [fill((self.step.home / "prompts" / name).read_text(), values)
+                 for name in ("common.md", kind["prompt"])]
+        return "\n".join(lines) + "\n" + "\n".join(texts)
+
+    def write_run_md(self) -> None:
+        atomic_write(self.worktree / f"{self.step.out}/RUN.md",
+                     self.render_run_md())
+
+    def render_run_md(self, state: dict | None = None) -> str:
+        state = state or self.state
+        stages = [state["stages"][i] for i in state["order"]]
+        last = state.get("last_checkpoint")
+        lines = [
+            f"# {self.step.name} run",
+            "",
+            "The runner writes this file. Do not edit it by hand.",
+            "",
+            f"- Status: {state['status']}",
+            f"- Updated: {stamp(now())}",
+            f"- Run base commit: {state['base_commit'][:11]}",
+            "- Last completed checkpoint: " + (
+                f"{last['stage']} ({last['commit'][:11]})" if last
+                else "none"),
+            f"- Push pending: {state['push']['pending']}",
+        ]
+        if state["status"] == "stopped":
+            lines.append(f"- Stop reason: {state.get('stop_reason', '')}")
+        lines += ["", "## Next step", ""]
+        lines += self.next_step_lines(state, stages)
+        lines += ["", "## Tools", ""]
+        pauses = [("claude", state["tools"]["claude"])]
+        pauses += [(f"claude ({name})", info)
+                   for name, info in state.get("accounts", {}).items()]
+        pauses.append(("codex", state["tools"]["codex"]))
+        for tool, info in pauses:
+            if info["paused_until"] > now():
+                lines.append(f"- {tool}: paused until "
+                             f"{stamp(info['paused_until'])}. {info['reason']}")
+            else:
+                lines.append(f"- {tool}: available")
+        lines += ["", "## Stages", "",
+                  "| Stage | Tool | Status | Attempts | Result | Commit |",
+                  "|---|---|---|---|---|---|"]
+        for s in stages:
+            result = s.get("result") or {}
+            verdict = {True: "pass", False: "fail"}.get(result.get("passed"),
+                                                        "")
+            lines.append(f"| {s['id']} | {s['tool']} | {s['status']} | "
+                         f"{len(s['attempts'])} | {verdict} | "
+                         f"{(s['commit'] or '')[:10]} |")
+        camera = state.get("camera")
+        lines += ["", "## Camera", ""]
+        if camera is None:
+            lines.append("- No camera stage is open. The last cleanup was "
+                         "verified.")
+        else:
+            lines.append(f"- Stage {camera['stage']} is open. Driver groups: "
+                         f"{camera['pgids']}. Cleanup verified: no.")
+        if state.get("baseline"):
+            lines.append(f"- Baseline values: {json.dumps(state['baseline'])}")
+        if state["errors"]:
+            lines += ["", "## Errors", ""]
+            for error in state["errors"][-10:]:
+                detail = error["detail"].replace("\n", " ")[:400]
+                lines.append(f"- {error['time']} {error['kind']} "
+                             f"{error['stage'] or ''}: {detail}")
+        return "\n".join(lines) + "\n"
+
+    def next_step_lines(self, state: dict, stages: list[dict]) -> list[str]:
+        if state["status"] == "complete":
+            return [f"The run is complete. Read {self.step.out}/report.md.",
+                    "",
+                    "After this commit, the runner pushes and checks that "
+                    "the remote branch has it. If the push fails, the runner "
+                    "prints the retry command and writes it to "
+                    "final-status.txt in the run folder."]
+        lines = []
+        for s in stages:
+            if s["status"] in ("done", "skipped"):
+                continue
+            if s["status"] != "pending" or s["attempts"]:
+                last = s["attempts"][-1] if s["attempts"] else {}
+                lines.append(f"- Unfinished: {s['id']} ({s['tool']}), status "
+                             f"{s['status']}, last outcome "
+                             f"{last.get('outcome') or 'running'}.")
+        if state["status"] == "stopped":
+            lines += ["", "The run stopped. What to do:", "",
+                      state.get("stop_action") or "Read the stop reason and "
+                      "the errors below, and fix the cause.", "",
+                      "Then run this command from the worktree root to "
+                      "resume from the last checkpoint:", "",
+                      f"    {self.command}"]
+        else:
+            lines += ["", "If the workstation restarted, run this command "
+                      "from the worktree root. The runner resumes from the "
+                      "last checkpoint:", "", f"    {self.command}"]
+        return lines

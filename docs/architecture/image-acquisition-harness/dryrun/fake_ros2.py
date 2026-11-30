@@ -27,7 +27,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fakelib  # noqa: E402
 
 NODE = Path(__file__).resolve().parent / "vimbax_camera_node"
-INSTALL = Path(os.environ["STEP1_FAKE_INSTALL"])
+INSTALL = Path(os.environ["HARNESS_FAKE_INSTALL"])
 SHARE = INSTALL / "venimapping_bringup/share/venimapping_bringup"
 ALL_PLUGINS = ["image_transport/raw", "image_transport/compressed",
                "image_transport/theora"]
