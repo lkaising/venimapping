@@ -31,7 +31,7 @@ from core.stepconfig import StepConfig
 HOME = Path(__file__).resolve().parent
 HARNESS = "docs/architecture/image-acquisition-step-1"
 OUT = f"{HARNESS}/output"
-V2 = "docs/architecture/image-acquisition-design-v2.md"
+V2 = "docs/architecture/image-acquisition-design.md"
 STEP1_TEXT = [
     f"{PKG}/config/camera.yaml",
     f"{PKG}/config/acquisition_profile.yaml",

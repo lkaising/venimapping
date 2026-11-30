@@ -2,7 +2,7 @@
 
 This harness implements and verifies step 1 of the image acquisition design,
 "Step 1. Bring-up parameters and files" in section 13 of
-`docs/architecture/image-acquisition-design-v2.md`. It runs with no person
+`docs/architecture/image-acquisition-design.md`. It runs with no person
 present. One command starts it, and the same command resumes it.
 
 The planning harness in `docs/architecture/image-acquisition-planning/` is the

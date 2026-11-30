@@ -36,7 +36,7 @@ HARNESS = "docs/architecture/image-acquisition-step-1"
 OUT = f"{HARNESS}/output"
 PKG = "src/venimapping_bringup"
 XML = f"{PKG}/config/camera_settings.xml"
-V2 = "docs/architecture/image-acquisition-design-v2.md"
+V2 = "docs/architecture/image-acquisition-design.md"
 BRANCH = "feat/dryrun-step1"
 ALLOWED = {f"{PKG}/config/camera.yaml", f"{PKG}/config/acquisition_profile.yaml",
            f"{PKG}/launch/camera.launch.py", f"{PKG}/CMakeLists.txt",
