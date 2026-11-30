@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import importlib
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
@@ -95,6 +95,24 @@ class StepConfig:
     read_features: dict[str, str]
     # Renders report.md from the state and the settings.
     report: Callable[[dict, dict], str]
+    # The test tools that the preflight looks for: the Python modules that it
+    # imports, the modules among them whose version it prints, and the ROS
+    # packages that it finds with ros2 pkg prefix. The defaults are the test
+    # tools of step 1, which the preflight checked before these fields.
+    test_modules: list[str] = field(default_factory=lambda: [
+        "yaml", "pytest", "launch", "launch_ros"])
+    test_versions: list[str] = field(default_factory=lambda: [
+        "yaml", "pytest"])
+    test_packages: list[str] = field(default_factory=lambda: [
+        "ament_cmake_pytest"])
+    # The sanitizers that a stage of the step builds with, for example
+    # thread. The preflight checks that each one can start a program.
+    sanitizers: list[str] = field(default_factory=list)
+
+
+def uses_camera(step: StepConfig) -> bool:
+    """Tells if a stage of the pipeline opens the camera."""
+    return any(step.kinds[kind].get("camera") for kind in step.pipeline)
 
 
 def load(folder: Path) -> StepConfig:

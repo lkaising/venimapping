@@ -27,10 +27,11 @@ from pathlib import Path
 
 from camera.stage import Camera
 from core import agents, review, state as run_state
-from core.common import (Stop, atomic_write, boot_id, excerpt, group_pids,
-                         kill_group, now, pids_named, ros_env, stamp)
+from core.common import (Stop, atomic_write, boot_id, driver_process,
+                         excerpt, group_pids, kill_group, now, pids_named,
+                         ros_env, stamp)
 from core.gitops import Repo, git
-from core.stepconfig import StepConfig
+from core.stepconfig import StepConfig, uses_camera
 
 # --- Configuration ------------------------------------------------------------
 
@@ -207,7 +208,7 @@ class Runner:
             return self.stop(str(stop), stop.action)
 
     def finalize(self) -> int:
-        left = pids_named(self.settings["camera"]["driver_process"])
+        left = pids_named(driver_process(self.settings))
         if left:
             return self.stop(f"a camera driver is running at the end of the "
                              f"run: {left}",
@@ -486,7 +487,7 @@ class Runner:
                 problems.append(f"{label} changed during the stage")
         if stage["tool"] == "harness":
             return problems
-        drivers = pids_named(self.settings["camera"]["driver_process"])
+        drivers = pids_named(driver_process(self.settings))
         if drivers:
             problems.append(f"a camera driver is running after the agent "
                             f"task, and the runner left it alone: {drivers}")
@@ -792,8 +793,19 @@ class Runner:
             lines.append(f"| {s['id']} | {s['tool']} | {s['status']} | "
                          f"{len(s['attempts'])} | {verdict} | "
                          f"{(s['commit'] or '')[:10]} |")
+        if uses_camera(self.step):
+            lines += self.camera_lines(state)
+        if state["errors"]:
+            lines += ["", "## Errors", ""]
+            for error in state["errors"][-10:]:
+                detail = error["detail"].replace("\n", " ")[:400]
+                lines.append(f"- {error['time']} {error['kind']} "
+                             f"{error['stage'] or ''}: {detail}")
+        return "\n".join(lines) + "\n"
+
+    def camera_lines(self, state: dict) -> list[str]:
         camera = state.get("camera")
-        lines += ["", "## Camera", ""]
+        lines = ["", "## Camera", ""]
         if camera is None:
             lines.append("- No camera stage is open. The last cleanup was "
                          "verified.")
@@ -802,13 +814,7 @@ class Runner:
                          f"{camera['pgids']}. Cleanup verified: no.")
         if state.get("baseline"):
             lines.append(f"- Baseline values: {json.dumps(state['baseline'])}")
-        if state["errors"]:
-            lines += ["", "## Errors", ""]
-            for error in state["errors"][-10:]:
-                detail = error["detail"].replace("\n", " ")[:400]
-                lines.append(f"- {error['time']} {error['kind']} "
-                             f"{error['stage'] or ''}: {detail}")
-        return "\n".join(lines) + "\n"
+        return lines
 
     def next_step_lines(self, state: dict, stages: list[dict]) -> list[str]:
         if state["status"] == "complete":

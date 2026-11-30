@@ -3,8 +3,10 @@
 #
 #  Purpose:  Checks in a few minutes that the run of one step can start: the
 #            git state, the remote, both CLIs and both Claude accounts, the
-#            ROS environment, the build and test, and a read-only camera
-#            answer. Prints one PASS or FAIL line for each item.
+#            ROS environment, the build and test, each sanitizer of the step,
+#            and a read-only camera answer. Prints one PASS, FAIL, or SKIP
+#            line for each item. A step with no camera stage skips the
+#            driver and camera items.
 #
 #  Usage:    python3 docs/architecture/image-acquisition-harness/core/preflight.py
 #            <step folder> [--settings <file>] [--skip-camera] [--skip-agents]
@@ -29,11 +31,26 @@ from camera import rig  # noqa: E402
 from core import stepconfig  # noqa: E402
 from core.agents import classify  # noqa: E402
 from core.build import Shell  # noqa: E402
-from core.common import Stop, excerpt, pids_named, ros_env  # noqa: E402
+from core.common import (Stop, driver_process, excerpt,  # noqa: E402
+                         pids_named, ros_env)
 
 # --- Configuration ------------------------------------------------------------
 
 AGENT_PROMPT = "Reply with the single word OK. Do not use any tool."
+
+# A small threaded program for the sanitizer item. It has no data race, so
+# it exits 0 when the sanitizer runtime can start.
+SANITIZER_PROGRAM = """#include <atomic>
+#include <thread>
+int main() {
+  std::atomic<int> count{0};
+  std::thread a([&] { ++count; });
+  std::thread b([&] { ++count; });
+  a.join();
+  b.join();
+  return count == 2 ? 0 : 1;
+}
+"""
 
 
 class Preflight:
@@ -90,7 +107,7 @@ class Preflight:
                       "run folder", f"{run_dir} is new; the run starts fresh")
 
     def driver_item(self) -> bool:
-        found = pids_named(self.settings["camera"]["driver_process"])
+        found = pids_named(driver_process(self.settings))
         return self.item(not found, "no camera driver is running",
                          f"running: {found}" if found else "none")
 
@@ -110,19 +127,29 @@ class Preflight:
                          f"missing {tools}" if tools else f"rmw={rmw}")
 
     def python_item(self) -> None:
-        code = ("import yaml, pytest, launch, launch_ros; "
-                "print(yaml.__version__, pytest.__version__)")
-        result = subprocess.run(["python3", "-c", code], env=self.env,
-                                capture_output=True, text=True, timeout=60)
-        prefix = subprocess.run(["ros2", "pkg", "prefix", "ament_cmake_pytest"],
-                                env=self.env, capture_output=True, text=True,
-                                timeout=60)
-        self.item(result.returncode == 0 and prefix.returncode == 0,
-                  "test packages exist",
-                  f"yaml and pytest {result.stdout.strip()}, "
-                  f"ament_cmake_pytest at {prefix.stdout.strip()}"
-                  if result.returncode == 0 and prefix.returncode == 0
-                  else excerpt(result.stderr + prefix.stderr, 300))
+        step = self.step
+        ok, parts, errors = True, [], ""
+        if step.test_modules:
+            code = (f"import {', '.join(step.test_modules)}; print("
+                    + ", ".join(f"{m}.__version__" for m in step.test_versions)
+                    + ")")
+            result = subprocess.run(["python3", "-c", code], env=self.env,
+                                    capture_output=True, text=True,
+                                    timeout=60)
+            ok = result.returncode == 0
+            errors += result.stderr
+            if step.test_versions:
+                parts.append(f"{' and '.join(step.test_versions)} "
+                             f"{result.stdout.strip()}")
+        for package in step.test_packages:
+            prefix = subprocess.run(["ros2", "pkg", "prefix", package],
+                                    env=self.env, capture_output=True,
+                                    text=True, timeout=60)
+            ok = ok and prefix.returncode == 0
+            errors += prefix.stderr
+            parts.append(f"{package} at {prefix.stdout.strip()}")
+        self.item(ok, "test packages exist",
+                  ", ".join(parts) if ok else excerpt(errors, 300))
 
     def build_item(self, scratch: Path) -> None:
         shell = Shell(self.env, scratch, scratch / "build.log")
@@ -184,10 +211,41 @@ class Preflight:
             except rig.CameraError as error:
                 detail += f"; {error}"
                 ok = False
-        left = pids_named(settings["driver_process"])
+        left = pids_named(driver_process(self.settings))
         self.item(ok and not left, "camera answers (read only)",
                   f"{detail}; drivers left: {left or 'none'}; log "
                   f"{scratch / 'camera.log'}")
+
+    def sanitizer_item(self, scratch: Path, sanitizer: str) -> None:
+        """Builds a small threaded program and runs it under the prefix."""
+        prefix = self.settings["sanitize"]["prefix"]
+        folder = scratch / f"sanitize-{sanitizer}"
+        folder.mkdir(parents=True, exist_ok=True)
+        source = folder / "program.cpp"
+        source.write_text(SANITIZER_PROGRAM)
+        shell = Shell(self.env, folder, folder / "commands.log")
+        name = f"{sanitizer} sanitizer starts"
+        try:
+            code, output, _ = shell.run(
+                ["g++", f"-fsanitize={sanitizer}", "-g", "-O1", "-pthread",
+                 str(source), "-o", str(folder / "program")], 120)
+            if code != 0:
+                self.item(False, name, f"g++ exit {code}: "
+                          f"{excerpt(output, 300)}")
+                return
+            plain, plain_out, _ = shell.run([str(folder / "program")], 60)
+            code, output, _ = shell.run([*prefix, str(folder / "program")],
+                                        60)
+        except OSError as error:
+            self.item(False, name, str(error))
+            return
+        first = (plain_out.strip().splitlines() or ["no output"])[0]
+        self.item(code == 0, name,
+                  f"under {' '.join(prefix)}: exit {code}"
+                  + (f" ({excerpt(output, 200)})" if code else "")
+                  + f"; without the prefix: exit {plain}"
+                  + (f" ({excerpt(first, 200)})" if plain else "")
+                  + f"; log {folder / 'commands.log'}")
 
     def agent_items(self, scratch: Path) -> None:
         claude = self.settings["claude"]
@@ -247,13 +305,23 @@ def main() -> int:
     scratch = Path(tempfile.mkdtemp(prefix=f"{step.scope}-preflight-"))
     print(f"preflight logs: {scratch}", flush=True)
 
+    camera = stepconfig.uses_camera(step)
     check.git_items()
     check.run_items()
-    driver_free = check.driver_item()
+    if camera:
+        driver_free = check.driver_item()
+    else:
+        print("SKIP  no camera driver is running  [no stage of "
+              f"{step.name} uses the camera]", flush=True)
     if check.env_item():
         check.python_item()
         check.build_item(scratch)
-        if args.skip_camera:
+        for sanitizer in step.sanitizers:
+            check.sanitizer_item(scratch, sanitizer)
+        if not camera:
+            print("SKIP  camera answers (read only)  [no stage of "
+                  f"{step.name} uses the camera]", flush=True)
+        elif args.skip_camera:
             print("SKIP  camera answers (read only)", flush=True)
         elif driver_free:
             check.camera_item(scratch)
