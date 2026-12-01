@@ -1,0 +1,26 @@
+/usr/bin/clang-tidy-20 -header-filter=venimapping_camera -export-fixes /tmp/tmp396seoi8/tmpw70jm70n.yaml -p=/home/labuser/workspace/projects/venimapping-image-acq-step-2-3-quality/build/venimapping_camera -quiet /home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/src/gtest_main.cc
+/usr/bin/clang-tidy-20 -header-filter=venimapping_camera -export-fixes /tmp/tmp396seoi8/tmp1ti4eh41.yaml -p=/home/labuser/workspace/projects/venimapping-image-acq-step-2-3-quality/build/venimapping_camera -quiet /home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/src/gtest-all.cc
+1 warning generated.
+/usr/bin/clang-tidy-20 -header-filter=venimapping_camera -export-fixes /tmp/tmp396seoi8/tmpvn60rue0.yaml -p=/home/labuser/workspace/projects/venimapping-image-acq-step-2-3-quality/build/venimapping_camera -quiet /home/labuser/workspace/projects/venimapping-image-acq-step-2-3-quality/src/venimapping_camera/src/gateway_support/gateway_errors.cpp
+16111 warnings generated.
+/usr/bin/clang-tidy-20 -header-filter=venimapping_camera -export-fixes /tmp/tmp396seoi8/tmppy7u0bgx.yaml -p=/home/labuser/workspace/projects/venimapping-image-acq-step-2-3-quality/build/venimapping_camera -quiet /home/labuser/workspace/projects/venimapping-image-acq-step-2-3-quality/src/venimapping_camera/src/image_frame.cpp
+35102 warnings generated.
+/usr/bin/clang-tidy-20 -header-filter=venimapping_camera -export-fixes /tmp/tmp396seoi8/tmp2vwsv3sf.yaml -p=/home/labuser/workspace/projects/venimapping-image-acq-step-2-3-quality/build/venimapping_camera -quiet /home/labuser/workspace/projects/venimapping-image-acq-step-2-3-quality/src/venimapping_camera/src/gateway_support/vimbax_response_conversion.cpp
+39812 warnings generated.
+/usr/bin/clang-tidy-20 -header-filter=venimapping_camera -export-fixes /tmp/tmp396seoi8/tmp4g_aks8d.yaml -p=/home/labuser/workspace/projects/venimapping-image-acq-step-2-3-quality/build/venimapping_camera -quiet /home/labuser/workspace/projects/venimapping-image-acq-step-2-3-quality/src/venimapping_camera/test/image_frame_test.cpp
+48740 warnings generated.
+/usr/bin/clang-tidy-20 -header-filter=venimapping_camera -export-fixes /tmp/tmp396seoi8/tmpqog2e_cd.yaml -p=/home/labuser/workspace/projects/venimapping-image-acq-step-2-3-quality/build/venimapping_camera -quiet /home/labuser/workspace/projects/venimapping-image-acq-step-2-3-quality/src/venimapping_camera/src/frame_support/frame_fanout.cpp
+46102 warnings generated.
+/usr/bin/clang-tidy-20 -header-filter=venimapping_camera -export-fixes /tmp/tmp396seoi8/tmp3o39w5dn.yaml -p=/home/labuser/workspace/projects/venimapping-image-acq-step-2-3-quality/build/venimapping_camera -quiet /home/labuser/workspace/projects/venimapping-image-acq-step-2-3-quality/src/venimapping_camera/test/acquisition_error_test.cpp
+47636 warnings generated.
+/usr/bin/clang-tidy-20 -header-filter=venimapping_camera -export-fixes /tmp/tmp396seoi8/tmpl_wr0oba.yaml -p=/home/labuser/workspace/projects/venimapping-image-acq-step-2-3-quality/build/venimapping_camera -quiet /home/labuser/workspace/projects/venimapping-image-acq-step-2-3-quality/src/venimapping_camera/test/fakes/test_clock.cpp
+45664 warnings generated.
+/usr/bin/clang-tidy-20 -header-filter=venimapping_camera -export-fixes /tmp/tmp396seoi8/tmpm_1pgwdh.yaml -p=/home/labuser/workspace/projects/venimapping-image-acq-step-2-3-quality/build/venimapping_camera -quiet /home/labuser/workspace/projects/venimapping-image-acq-step-2-3-quality/src/venimapping_camera/test/frame_fanout_test.cpp
+55260 warnings generated.
+/usr/bin/clang-tidy-20 -header-filter=venimapping_camera -export-fixes /tmp/tmp396seoi8/tmpvrg9y2t6.yaml -p=/home/labuser/workspace/projects/venimapping-image-acq-step-2-3-quality/build/venimapping_camera -quiet /home/labuser/workspace/projects/venimapping-image-acq-step-2-3-quality/src/venimapping_camera/src/gateway_support/vimbax_service_calls.cpp
+71818 warnings generated.
+/usr/bin/clang-tidy-20 -header-filter=venimapping_camera -export-fixes /tmp/tmp396seoi8/tmp0wv6nz_k.yaml -p=/home/labuser/workspace/projects/venimapping-image-acq-step-2-3-quality/build/venimapping_camera -quiet /home/labuser/workspace/projects/venimapping-image-acq-step-2-3-quality/src/venimapping_camera/src/camera_gateway_probe.cpp
+82267 warnings generated.
+/usr/bin/clang-tidy-20 -header-filter=venimapping_camera -export-fixes /tmp/tmp396seoi8/tmpcmcucanj.yaml -p=/home/labuser/workspace/projects/venimapping-image-acq-step-2-3-quality/build/venimapping_camera -quiet /home/labuser/workspace/projects/venimapping-image-acq-step-2-3-quality/src/venimapping_camera/src/vimbax_camera_gateway.cpp
+94289 warnings generated.
+Writing fixes to /home/labuser/workspace/projects/venimapping-image-acq-step-2-3-quality/build/venimapping_camera/tidy/fixes.yaml ...
