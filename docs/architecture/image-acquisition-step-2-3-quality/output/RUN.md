@@ -3,9 +3,9 @@
 The runner writes this file. Do not edit it by hand.
 
 - Status: running
-- Updated: 2026-12-01T04:05:04-05:00
+- Updated: 2026-12-01T04:07:37-05:00
 - Run base commit: bcd8d2f2b95
-- Last completed checkpoint: r3-tidy-1 (this commit)
+- Last completed checkpoint: r3-includes-1 (this commit)
 - Push pending: False
 
 ## Next step
@@ -50,8 +50,8 @@ If the workstation restarted, run this command from the worktree root. The runne
 | r3-audit | claude (work) | done | 1 | pass | a5f180238e |
 | r3-fix | claude (personal) | done | 1 | pass | 422082d706 |
 | r3-check-1 | harness | done | 1 | pass | 39a166395c |
-| r3-tidy-1 | harness | done | 1 | pass |  |
-| r3-includes-1 | harness | pending | 0 |  |  |
+| r3-tidy-1 | harness | done | 1 | pass | ce2dbd1f02 |
+| r3-includes-1 | harness | done | 1 | pass |  |
 | r3-static | codex | pending | 0 |  |  |
 | r3-recheck-1 | harness | pending | 0 |  |  |
 | r3-tidy-gate-1 | harness | pending | 0 |  |  |
