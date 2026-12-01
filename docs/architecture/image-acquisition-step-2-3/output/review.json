@@ -1,0 +1,64 @@
+{
+  "findings": [
+    {
+      "id": "r1",
+      "severity": "blocking",
+      "file": "src/venimapping_camera/src/frame_support/frame_fanout.cpp",
+      "summary": "A new thread can pull from an open subscription when the runtime reuses the first consumer's thread ID."
+    },
+    {
+      "id": "r2",
+      "severity": "blocking",
+      "file": "src/venimapping_camera/test/frame_fanout_test.cpp",
+      "summary": "`Fanout.CloseWakesTake` can pass with a missing close notification because the test can close the subscription before `take` starts waiting."
+    },
+    {
+      "id": "r3",
+      "severity": "major",
+      "file": "src/venimapping_camera/test/frame_fanout_test.cpp",
+      "summary": "`Fanout.SequenceFromOne` can pass when the callback delivers only to the first open queue."
+    },
+    {
+      "id": "r4",
+      "severity": "major",
+      "file": "src/venimapping_camera/test/frame_fanout_test.cpp",
+      "summary": "`Fanout.BoundaryDiscards` can pass when admission rejects only stamps equal to the boundary and accepts older stamps."
+    },
+    {
+      "id": "r5",
+      "severity": "major",
+      "file": "src/venimapping_camera/test/frame_fanout_test.cpp",
+      "summary": "`Fanout.StampBasisDiscards` can pass when the stamp check uses a 2 s limit or accepts every future stamp."
+    },
+    {
+      "id": "r6",
+      "severity": "major",
+      "file": "src/venimapping_camera/test/frame_fanout_test.cpp",
+      "summary": "`Fanout.DropOldest` can stall the entire test executable if the third push waits for the consumer to make space."
+    },
+    {
+      "id": "r7",
+      "severity": "major",
+      "file": "src/venimapping_camera/test/fakes/test_clock.cpp",
+      "summary": "`TestClock` can release its held callback at the timeout while `Fanout.InFlightPushAfterLink` still passes."
+    },
+    {
+      "id": "r8",
+      "severity": "major",
+      "file": "src/venimapping_camera/test/frame_fanout_test.cpp",
+      "summary": "`Fanout.CallbackDuration` can pass when `callback_ns_total` reports the maximum duration in place of the sum."
+    },
+    {
+      "id": "r9",
+      "severity": "major",
+      "file": "src/venimapping_camera/test/frame_fanout_test.cpp",
+      "summary": "`Fanout.CapacityRange` can pass when `subscribe` rejects capacity 3 or omits the requested capacity from its error text."
+    },
+    {
+      "id": "r10",
+      "severity": "minor",
+      "file": "src/venimapping_camera/test/image_frame_test.cpp",
+      "summary": "`ImageFrame.OutlivesOwnerHandle` reads freed bytes if the frame fails to retain its owner."
+    }
+  ]
+}
