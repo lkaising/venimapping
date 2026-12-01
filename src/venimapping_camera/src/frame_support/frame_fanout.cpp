@@ -1,0 +1,377 @@
+// -----------------------------------------------------------------------------
+//  Filename: frame_fanout.cpp
+//
+//  Purpose:  Implements the bounded queues, admission checks, and counters of the fan-out.
+//
+//  Copyright (C) 2026 Logan Kaising.  All rights reserved.
+// -----------------------------------------------------------------------------
+
+#include "frame_support/frame_fanout.hpp"
+
+#include <format>
+#include <utility>
+
+#include "venimapping_camera/types/acquisition_error.hpp"
+
+namespace venimapping::camera::frame_support {
+
+namespace {
+
+// A stamp further than this from host realtime has another time basis, for example
+// the camera clock when use_ros_time is false.
+constexpr std::uint64_t kStampBasisLimitNs = 1'000'000'000;
+
+using FrameResult = Expected<std::optional<ImageFrame>>;
+
+// Takes frame references out of the queues under the fan-out lock. It keeps one
+// reference per distinct frame, so the last reference of a payload drops after
+// the unlock. Each open queue holds a suffix of the admitted pushes, so one
+// operation meets at most kMaxQueueCapacity distinct frames.
+class FrameHolders final {
+ public:
+  void take(std::optional<ImageFrame>& slot) noexcept
+  {
+    if (!slot) {
+      return;
+    }
+    const std::uint64_t seq = slot->receive_seq();
+    for (const auto& holder : holders_) {
+      if (holder && holder->receive_seq() == seq) {
+        slot.reset();
+        return;
+      }
+    }
+    for (auto& holder : holders_) {
+      if (!holder) {
+        holder = std::move(slot);
+        slot.reset();
+        return;
+      }
+    }
+    // Only a broken suffix rule gets here. A release under the lock is still correct.
+    slot.reset();
+  }
+
+ private:
+  std::array<std::optional<ImageFrame>, kMaxQueueCapacity> holders_;
+};
+
+std::size_t ring_slot(const QueueBlock& queue, std::size_t offset) noexcept
+{
+  return (queue.head + offset) % kMaxQueueCapacity;
+}
+
+void drop_oldest(QueueBlock& queue, FrameHolders& holders) noexcept
+{
+  holders.take(queue.ring[queue.head]);
+  queue.head = ring_slot(queue, 1);
+  --queue.count;
+}
+
+void push_frame(QueueBlock& queue, const ImageFrame& frame, FrameHolders& holders) noexcept
+{
+  // The callback never waits for space, so a full queue gives up its oldest frame.
+  if (queue.count == queue.capacity) {
+    drop_oldest(queue, holders);
+    ++queue.queue_evictions;
+  }
+  queue.ring[ring_slot(queue, queue.count)] = frame;
+  ++queue.count;
+  ++queue.frames_delivered;
+  queue.pull_cv.notify_one();
+}
+
+std::uint64_t clear_queue(QueueBlock& queue, FrameHolders& holders) noexcept
+{
+  std::uint64_t cleared = 0;
+  while (queue.count > 0) {
+    drop_oldest(queue, holders);
+    ++cleared;
+  }
+  return cleared;
+}
+
+ImageFrame pop_oldest(QueueBlock& queue) noexcept
+{
+  ImageFrame frame = std::move(*queue.ring[queue.head]);
+  queue.ring[queue.head].reset();
+  queue.head = ring_slot(queue, 1);
+  --queue.count;
+  return frame;
+}
+
+std::uint64_t stamp_distance(std::int64_t stamp, std::int64_t realtime) noexcept
+{
+  // Unsigned arithmetic, so stamps far from realtime cannot overflow the difference.
+  const auto stamp_bits = static_cast<std::uint64_t>(stamp);
+  const auto realtime_bits = static_cast<std::uint64_t>(realtime);
+  return stamp > realtime ? stamp_bits - realtime_bits : realtime_bits - stamp_bits;
+}
+
+std::chrono::steady_clock::time_point deadline_after(std::chrono::milliseconds timeout)
+{
+  const auto now = std::chrono::steady_clock::now();
+  // A very long timeout would overflow the time point.
+  const auto room = std::chrono::duration_cast<std::chrono::milliseconds>(
+      std::chrono::steady_clock::time_point::max() - now);
+  if (timeout >= room) {
+    return std::chrono::steady_clock::time_point::max();
+  }
+  return now + timeout;
+}
+
+enum class PullFailure : std::uint8_t {
+  kNone,
+  kClosed,
+  kWrongThread,
+};
+
+// Holds the shared state and its own queue block and no reference to the source,
+// so it stays usable after the source is gone.
+class FanoutSubscription final : public FrameSubscription {
+ public:
+  FanoutSubscription(std::shared_ptr<SharedState> state, std::shared_ptr<QueueBlock> queue) noexcept
+      : state_{std::move(state)}, queue_{std::move(queue)}
+  {
+  }
+
+  ~FanoutSubscription() override { close(); }
+
+  FanoutSubscription(const FanoutSubscription&) = delete;
+  FanoutSubscription& operator=(const FanoutSubscription&) = delete;
+  FanoutSubscription(FanoutSubscription&&) = delete;
+  FanoutSubscription& operator=(FanoutSubscription&&) = delete;
+
+  [[nodiscard]] FrameResult take(std::chrono::milliseconds timeout) override
+  {
+    if (timeout <= std::chrono::milliseconds::zero()) {
+      return pull(std::nullopt);
+    }
+    return pull(deadline_after(timeout));
+  }
+
+  [[nodiscard]] FrameResult try_take() override { return pull(std::nullopt); }
+
+  void close() noexcept override
+  {
+    FrameHolders holders;
+    std::list<std::shared_ptr<QueueBlock>> detached;
+    {
+      const std::lock_guard lock{state_->mutex};
+      QueueBlock& queue = *queue_;
+      if (queue.closed) {
+        return;
+      }
+      queue.closed = true;
+      if (queue.linked) {
+        detached.splice(detached.end(), state_->queues, queue.node);
+        queue.linked = false;
+      }
+      queue.frames_cleared += clear_queue(queue, holders);
+      queue.pull_cv.notify_all();
+    }
+  }
+
+  [[nodiscard]] FrameSubscriptionStats stats() const override
+  {
+    const std::lock_guard lock{state_->mutex};
+    return FrameSubscriptionStats{
+        queue_->frames_delivered, queue_->queue_evictions, queue_->frames_cleared};
+  }
+
+ private:
+  FrameResult pull(std::optional<std::chrono::steady_clock::time_point> deadline)
+  {
+    std::optional<ImageFrame> frame;
+    PullFailure failure = PullFailure::kNone;
+    {
+      std::unique_lock lock{state_->mutex};
+      QueueBlock& queue = *queue_;
+      const std::thread::id self = std::this_thread::get_id();
+      if (queue.closed) {
+        failure = PullFailure::kClosed;
+      } else if (queue.consumer.has_value() && *queue.consumer != self) {
+        failure = PullFailure::kWrongThread;
+      } else {
+        queue.consumer = self;
+        if (deadline.has_value()) {
+          static_cast<void>(queue.pull_cv.wait_until(
+              lock, *deadline, [&queue] { return queue.closed || queue.count > 0; }));
+        }
+        if (queue.closed) {
+          failure = PullFailure::kClosed;
+        } else if (queue.count > 0) {
+          frame.emplace(pop_oldest(queue));
+        }
+      }
+    }
+
+    // Error results allocate their text, so they are built after the unlock.
+    switch (failure) {
+      case PullFailure::kNone:
+        break;
+      case PullFailure::kClosed:
+        return std::unexpected(
+            acquisition_error(AcquisitionCode::kFeedClosed, "the frame subscription is closed"));
+      case PullFailure::kWrongThread:
+        return std::unexpected(acquisition_error(
+            AcquisitionCode::kWrongThread,
+            "a frame subscription pull came from a thread other than its consumer thread"));
+    }
+    return FrameResult{std::move(frame)};
+  }
+
+  std::shared_ptr<SharedState> state_;
+  std::shared_ptr<QueueBlock> queue_;
+};
+
+}  // namespace
+
+FrameFanout::FrameFanout(FrameFanoutClock& clock)
+    : clock_{clock}, state_{std::make_shared<SharedState>()}
+{
+}
+
+FrameFanout::~FrameFanout()
+{
+  FrameHolders holders;
+  std::list<std::shared_ptr<QueueBlock>> detached;
+  {
+    const std::lock_guard lock{state_->mutex};
+    for (const auto& queue : state_->queues) {
+      queue->closed = true;
+      queue->linked = false;
+      queue->frames_cleared += clear_queue(*queue, holders);
+      queue->pull_cv.notify_all();
+    }
+    detached.splice(detached.end(), state_->queues);
+  }
+}
+
+Expected<std::unique_ptr<FrameSubscription>> FrameFanout::subscribe(const SubscribeOptions& options)
+{
+  if (options.capacity < kMinQueueCapacity || options.capacity > kMaxQueueCapacity) {
+    return std::unexpected(acquisition_error(
+        AcquisitionCode::kInvalidArgument,
+        std::format("subscription capacity {} is outside the range {} to {}", options.capacity,
+                    kMinQueueCapacity, kMaxQueueCapacity)));
+  }
+
+  // Each allocation happens before the lock. The lock section only splices the node.
+  auto queue = std::make_shared<QueueBlock>(options.capacity);
+  std::list<std::shared_ptr<QueueBlock>> staging;
+  staging.push_back(queue);
+  const auto node = staging.begin();
+  std::unique_ptr<FrameSubscription> subscription =
+      std::make_unique<FanoutSubscription>(state_, queue);
+
+  {
+    const std::lock_guard lock{state_->mutex};
+    state_->queues.splice(state_->queues.end(), staging, node);
+    queue->node = node;
+    queue->linked = true;
+  }
+  return Expected<std::unique_ptr<FrameSubscription>>{std::move(subscription)};
+}
+
+EpochStart FrameFanout::open_admission(std::uint8_t significant_bits)
+{
+  const std::lock_guard lock{state_->mutex};
+  ++current_epoch_;
+  boundary_ns_ = clock_.realtime_ns();
+  significant_bits_ = significant_bits;
+  admission_open_ = true;
+  return EpochStart{current_epoch_, boundary_ns_};
+}
+
+void FrameFanout::close_admission() noexcept
+{
+  FrameHolders holders;
+  {
+    const std::lock_guard lock{state_->mutex};
+    admission_open_ = false;
+    for (const auto& queue : state_->queues) {
+      queue->frames_cleared += clear_queue(*queue, holders);
+    }
+  }
+}
+
+FrameSourceStats FrameFanout::stats() const
+{
+  FrameSourceStats result{};
+  result.frames_received = frames_received_.load();
+  result.frames_admitted = frames_admitted_.load();
+  result.discarded_layout = discarded_layout_.load();
+  result.discarded_stamp_basis = discarded_stamp_basis_.load();
+  result.discarded_admission = discarded_admission_.load();
+  result.callback_ns_max = callback_ns_max_.load();
+  result.callback_ns_total = callback_ns_total_.load();
+  {
+    const std::lock_guard lock{state_->mutex};
+    result.transport_lost = transport_lost_;
+    result.last_admitted = last_admitted_;
+    result.current_epoch = current_epoch_;
+    result.admission_open = admission_open_;
+  }
+  return result;
+}
+
+void FrameFanout::set_transport_lost(std::optional<std::uint64_t> total)
+{
+  const std::lock_guard lock{state_->mutex};
+  transport_lost_ = total;
+}
+
+void FrameFanout::on_message(std::shared_ptr<const void> owner,
+                             ImageFrameFields fields,
+                             std::span<const std::byte> pixels)
+{
+  // Each message takes a number, also a discarded one, so a consumer gap shows the loss.
+  fields.receive_seq = frames_received_.fetch_add(1) + 1;
+  const auto started = clock_.steady_now();
+  const std::int64_t realtime = clock_.realtime_ns();
+  const std::int64_t stamp = fields.host_stamp_ns;
+
+  {
+    // These locals outlive the lock section, so each payload release happens after the unlock.
+    auto staged = ImageFrame::stage(std::move(fields), std::move(owner), pixels);
+    std::optional<ImageFrame> incoming;
+    FrameHolders holders;
+
+    if (!staged) {
+      discarded_layout_.fetch_add(1);
+    } else if (stamp_distance(stamp, realtime) > kStampBasisLimitNs) {
+      discarded_stamp_basis_.fetch_add(1);
+    } else {
+      const std::lock_guard lock{state_->mutex};
+      if (!admission_open_ || stamp <= boundary_ns_) {
+        discarded_admission_.fetch_add(1);
+      } else {
+        (*staged)->fields.stream_epoch = current_epoch_;
+        (*staged)->fields.significant_bits = significant_bits_;
+        incoming.emplace(ImageFrame{std::shared_ptr<const ImageFrame::Block>{std::move(*staged)}});
+        for (const auto& queue : state_->queues) {
+          push_frame(*queue, *incoming, holders);
+        }
+        last_admitted_ = started;
+        frames_admitted_.fetch_add(1);
+      }
+    }
+  }
+
+  record_callback_duration(started);
+}
+
+void FrameFanout::record_callback_duration(std::chrono::steady_clock::time_point started)
+{
+  const auto elapsed = std::chrono::duration_cast<std::chrono::nanoseconds>(
+      clock_.steady_now() - started);
+  const std::uint64_t elapsed_ns =
+      elapsed.count() > 0 ? static_cast<std::uint64_t>(elapsed.count()) : 0;
+  callback_ns_total_.fetch_add(elapsed_ns);
+  std::uint64_t seen = callback_ns_max_.load();
+  while (elapsed_ns > seen && !callback_ns_max_.compare_exchange_weak(seen, elapsed_ns)) {
+  }
+}
+
+}  // namespace venimapping::camera::frame_support
