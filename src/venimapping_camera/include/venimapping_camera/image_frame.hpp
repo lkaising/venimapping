@@ -36,8 +36,8 @@ struct ImageFrameFields {
 // Keep a copy alive while you use a string reference or the pixel span.
 class ImageFrame final {
  public:
-  // The frame retains owner and reads pixels without copying the bytes.
-  // Make sure the span stays valid while a frame copy holds it.
+  // owner must keep the bytes of pixels alive. Each frame copy keeps owner and does not
+  // copy the bytes.
   [[nodiscard]] static Expected<ImageFrame> create(ImageFrameFields fields,
                                                    std::shared_ptr<const void> owner,
                                                    std::span<const std::byte> pixels);

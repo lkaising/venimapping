@@ -47,7 +47,7 @@ ImageFrameFields make_fields(std::uint32_t width, std::int64_t stamp)
 void inject_at(FrameFanout& fanout, std::int64_t stamp, std::uint32_t width = kWidth)
 {
   auto payload = std::make_shared<std::vector<std::byte>>(std::size_t{kStep} * kHeight);
-  const std::span<const std::byte> pixels{payload->data(), payload->size()};
+  const std::span<const std::byte> pixels{*payload};
   fanout.on_message(std::move(payload), make_fields(width, stamp), pixels);
 }
 
@@ -207,7 +207,7 @@ TEST(Fanout, BoundaryDiscards)
   const auto subscription = subscribe(fanout, 1);
   ASSERT_NE(subscription, nullptr);
   const std::int64_t realtime_at_open = clock.realtime_ns();
-  const EpochStart epoch = fanout.open_admission(8);
+  const EpochStart epoch = fanout.open_admission(kSignificantBits);
   EXPECT_EQ(epoch.boundary_ns, realtime_at_open);
 
   inject_at(fanout, epoch.boundary_ns - 1);
@@ -233,7 +233,7 @@ TEST(Fanout, StampBasisDiscards)
   const auto subscription = subscribe(fanout, 1);
   ASSERT_NE(subscription, nullptr);
   // No advance in this case, so the boundary and each realtime read are the same value.
-  const EpochStart epoch = fanout.open_admission(8);
+  const EpochStart epoch = fanout.open_admission(kSignificantBits);
   const std::int64_t now = epoch.boundary_ns;
 
   inject_at(fanout, kCameraClockStampNs);              // number 1, stamp basis

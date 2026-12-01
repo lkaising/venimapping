@@ -43,7 +43,8 @@ class FrameHolders final {
         return;
       }
     }
-    // A full array without a match can only occur if the queue suffix rule fails.
+    // Only a broken suffix rule gets here. frame then releases under the lock, which is
+    // slow but correct.
   }
 
  private:
@@ -138,6 +139,9 @@ enum class PullFailure : std::uint8_t {
 
 using LockedPull = std::expected<std::optional<ImageFrame>, PullFailure>;
 
+// Empty for a pull that does not wait.
+using PullDeadline = std::optional<std::chrono::steady_clock::time_point>;
+
 [[nodiscard]] Error to_pull_error(PullFailure failure)
 {
   switch (failure) {
@@ -206,26 +210,25 @@ class FanoutSubscription final : public FrameSubscription {
   }
 
  private:
-  [[nodiscard]] FrameResult pull(std::optional<std::chrono::steady_clock::time_point> deadline)
+  [[nodiscard]] FrameResult pull(PullDeadline deadline)
   {
     // Error results allocate their text, so they are built after the unlock.
     return pull_under_lock(deadline).transform_error(to_pull_error);
   }
 
-  [[nodiscard]] LockedPull pull_under_lock(
-      std::optional<std::chrono::steady_clock::time_point> deadline)
+  [[nodiscard]] LockedPull pull_under_lock(PullDeadline deadline)
   {
-    const std::uint64_t self = consumer_token();
+    const std::uint64_t caller_token = consumer_token();
     std::unique_lock lock{state_->mutex};
     QueueBlock& queue = *queue_;
     if (queue.closed) {
       return std::unexpected(PullFailure::kClosed);
     }
-    if (queue.consumer != kUnboundConsumer && queue.consumer != self) {
+    if (queue.consumer != kUnboundConsumer && queue.consumer != caller_token) {
       return std::unexpected(PullFailure::kWrongThread);
     }
 
-    queue.consumer = self;
+    queue.consumer = caller_token;
     if (deadline.has_value()) {
       ++queue.waiting_pulls;
       static_cast<void>(queue.pull_cv.wait_until(
@@ -272,14 +275,15 @@ Expected<std::unique_ptr<FrameSubscription>> FrameFanout::subscribe(const Subscr
   if (options.capacity < kMinQueueCapacity || options.capacity > kMaxQueueCapacity) {
     return std::unexpected(acquisition_error(
         AcquisitionCode::kInvalidArgument,
-        std::format("subscription capacity {} is outside the range {} to {}", options.capacity,
-                    kMinQueueCapacity, kMaxQueueCapacity)));
+        std::format("subscription capacity {} is outside the range {} to {}",
+                    options.capacity,
+                    kMinQueueCapacity,
+                    kMaxQueueCapacity)));
   }
 
   // Allocate the queue, list node, and subscription before taking the fan-out lock.
   auto queue = std::make_shared<QueueBlock>(options.capacity);
-  QueueList staging;
-  staging.push_back(queue);
+  QueueList staging{queue};
   const auto node = staging.begin();
   std::unique_ptr<FrameSubscription> subscription =
       std::make_unique<FanoutSubscription>(state_, queue);

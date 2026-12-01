@@ -15,7 +15,8 @@
 namespace venimapping::camera {
 
 struct SubscribeOptions {
-  // Valid values are 1 through 4. At capacity, a push evicts the oldest pending frame.
+  // Valid values are 1 to 4. A full queue evicts its oldest frame. The default of 1
+  // keeps only the newest pending frame, because newer frames have priority.
   std::size_t capacity = 1;
 };
 
@@ -38,6 +39,7 @@ struct FrameSourceStats {
   std::uint64_t discarded_admission = 0;
   std::uint64_t callback_ns_max = 0;
   std::uint64_t callback_ns_total = 0;
+  // Empty when the RMW has no message_lost event support. Otherwise it starts at zero.
   std::optional<std::uint64_t> transport_lost;
   std::optional<std::chrono::steady_clock::time_point> last_admitted;
   std::uint32_t current_epoch = 0;

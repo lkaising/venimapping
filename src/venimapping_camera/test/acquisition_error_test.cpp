@@ -43,7 +43,7 @@ TEST(AcquisitionError, FixedNumbers)
 
 TEST(AcquisitionError, Factory)
 {
-  constexpr std::int32_t kSharedCode = 5;
+  constexpr std::int32_t kSharedCode = number(AcquisitionCode::kProfileMismatch);
   const Error error = Error::from_acquisition(kSharedCode, "x");
   EXPECT_EQ(static_cast<int>(error.domain()), 2);
   EXPECT_EQ(error.code(), kSharedCode);

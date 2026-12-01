@@ -16,7 +16,8 @@
 namespace venimapping::camera::frame_support {
 
 inline constexpr std::size_t kMinQueueCapacity = 1;
-// Four is the bound of the four frame holders that release frames after the unlock.
+// Each ring and FrameHolders have this many slots, so a push or a clear under the lock
+// never allocates and can keep each distinct frame until the unlock.
 inline constexpr std::size_t kMaxQueueCapacity = 4;
 
 // Injectable, so a test can order the epoch boundary and each stamp.
@@ -58,7 +59,8 @@ struct QueueBlock {
   // A per-thread token and not a std::thread::id, because a new thread can get the
   // ID of a finished one. kUnboundConsumer until the first pull binds the consumer thread.
   std::uint64_t consumer = kUnboundConsumer;
-  // Another thread sees a nonzero count only after a timed pull releases the mutex to wait.
+  // Timed pulls inside pull_cv.wait_until. A reader under the mutex sees a nonzero count
+  // only while a pull waits, because a pull with a ready frame never unlocks.
   std::size_t waiting_pulls = 0;
   std::uint64_t frames_delivered = 0;
   std::uint64_t queue_evictions = 0;
@@ -103,13 +105,13 @@ class FrameFanout final {
                   std::span<const std::byte> pixels);
 
  private:
-  void record_callback_duration(std::chrono::steady_clock::time_point started);
-
   // Releases local frame references outside the lock, before on_message reads the end time.
   void try_admit(std::shared_ptr<const void> owner,
                  ImageFrameFields fields,
                  std::span<const std::byte> pixels,
                  std::chrono::steady_clock::time_point received_at);
+
+  void record_callback_duration(std::chrono::steady_clock::time_point started);
 
   FrameFanoutClock& clock_;
   std::shared_ptr<SharedState> state_;

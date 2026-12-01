@@ -31,7 +31,10 @@ namespace {
     return std::unexpected(acquisition_error(
         AcquisitionCode::kInvalidArgument,
         std::format("frame layout step {} x height {} needs {} bytes, the payload has {}",
-                    fields.step, fields.height, required_bytes, payload_size)));
+                    fields.step,
+                    fields.height,
+                    required_bytes,
+                    payload_size)));
   }
 
   return {};
@@ -51,8 +54,8 @@ auto ImageFrame::stage(ImageFrameFields fields,
                        std::shared_ptr<const void> owner,
                        std::span<const std::byte> pixels) -> Expected<std::shared_ptr<Block>>
 {
-  if (auto layout = check_layout(fields, pixels.size()); !layout) {
-    return std::unexpected(std::move(layout).error());
+  if (auto layout_check = check_layout(fields, pixels.size()); !layout_check) {
+    return std::unexpected(std::move(layout_check).error());
   }
 
   return std::make_shared<Block>(Block{

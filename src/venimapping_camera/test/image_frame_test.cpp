@@ -45,7 +45,7 @@ TEST(ImageFrame, RejectsBadLayout)
     std::uint32_t height;
     std::uint32_t step;
   };
-  const std::array<Case, 3> cases{
+  const std::array cases{
       Case{.name = "zero width", .width = 0, .height = 4, .step = 4},
       Case{.name = "zero height", .width = 4, .height = 0, .step = 4},
       Case{.name = "step times height above the payload", .width = 4, .height = 5, .step = 4},
