@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites tests="2" failures="0" disabled="0" errors="0" time="0." timestamp="2026-12-01T04:03:35.533" name="AllTests">
+  <testsuite name="AcquisitionError" tests="2" failures="0" disabled="0" skipped="0" errors="0" time="0." timestamp="2026-12-01T04:03:35.533">
+    <testcase name="FixedNumbers" file="/home/labuser/workspace/projects/venimapping-image-acq-step-2-3-quality/src/venimapping_camera/test/acquisition_error_test.cpp" line="21" status="run" result="completed" time="0." timestamp="2026-12-01T04:03:35.533" classname="venimapping_camera.AcquisitionError" />
+    <testcase name="Factory" file="/home/labuser/workspace/projects/venimapping-image-acq-step-2-3-quality/src/venimapping_camera/test/acquisition_error_test.cpp" line="44" status="run" result="completed" time="0." timestamp="2026-12-01T04:03:35.533" classname="venimapping_camera.AcquisitionError" />
+  </testsuite>
+</testsuites>
