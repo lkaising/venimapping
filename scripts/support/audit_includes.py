@@ -39,6 +39,7 @@ COMPILE_MEMORY = 5 << 28
 
 CONSUMER_PREFIX = "include_audit_consumer."
 CONSUMER_PROBE = """\
+include_guard(GLOBAL)
 cmake_language(DEFER DIRECTORY "${CMAKE_SOURCE_DIR}" CALL include_audit_add_consumers)
 
 function(include_audit_targets dir out)
