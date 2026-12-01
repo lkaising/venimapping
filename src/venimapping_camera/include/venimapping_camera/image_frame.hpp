@@ -43,7 +43,8 @@ class ImageFrame final {
   [[nodiscard]] std::uint32_t width() const noexcept { return block_->fields.width; }
   [[nodiscard]] std::uint32_t height() const noexcept { return block_->fields.height; }
   [[nodiscard]] std::uint32_t step() const noexcept { return block_->fields.step; }
-  // A reference, because a string copy can throw in a noexcept accessor.
+  // encoding() and tf_frame() return references, because a string copy can throw
+  // in a noexcept accessor.
   [[nodiscard]] const std::string& encoding() const noexcept { return block_->fields.encoding; }
   [[nodiscard]] bool is_bigendian() const noexcept { return block_->fields.is_bigendian; }
   [[nodiscard]] const std::string& tf_frame() const noexcept { return block_->fields.tf_frame; }

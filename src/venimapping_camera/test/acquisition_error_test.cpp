@@ -22,6 +22,9 @@ TEST(AcquisitionError, FixedNumbers)
 {
   // Compile-time checks, so a renumbered code fails the build and not only the run.
   static_assert(static_cast<std::uint8_t>(ErrorDomain::kAcquisition) == 2);
+  static_assert(static_cast<std::uint8_t>(ErrorDomain::kDriver) == 0);
+  static_assert(static_cast<std::uint8_t>(ErrorDomain::kGateway) == 1);
+
   static_assert(number(AcquisitionCode::kFeedClosed) == 1);
   static_assert(number(AcquisitionCode::kDeadlinePassed) == 2);
   static_assert(number(AcquisitionCode::kStreamWedged) == 3);
@@ -33,9 +36,6 @@ TEST(AcquisitionError, FixedNumbers)
   static_assert(number(AcquisitionCode::kRequestBusy) == 9);
   static_assert(number(AcquisitionCode::kInvalidArgument) == 10);
   static_assert(number(AcquisitionCode::kSourceCreateFailed) == 11);
-
-  static_assert(static_cast<std::uint8_t>(ErrorDomain::kDriver) == 0);
-  static_assert(static_cast<std::uint8_t>(ErrorDomain::kGateway) == 1);
 
   EXPECT_EQ(to_string(AcquisitionCode::kFeedClosed), std::string_view{"kFeedClosed"});
   EXPECT_EQ(to_string(AcquisitionCode::kSourceCreateFailed),

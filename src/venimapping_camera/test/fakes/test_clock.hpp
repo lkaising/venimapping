@@ -41,7 +41,7 @@ class TestClock final : public frame_support::FrameFanoutClock {
   mutable std::mutex mutex_;
   mutable std::condition_variable changed_;
   std::int64_t realtime_ns_;
-  mutable std::optional<std::thread::id> hold_thread_;
+  mutable std::thread::id hold_thread_;
   mutable bool held_ = false;
   bool released_ = false;
   mutable bool hold_expired_ = false;

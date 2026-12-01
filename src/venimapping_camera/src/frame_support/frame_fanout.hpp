@@ -36,6 +36,12 @@ class FrameFanoutClock {
   FrameFanoutClock() = default;
 };
 
+struct QueueBlock;
+using QueueList = std::list<std::shared_ptr<QueueBlock>>;
+
+// The consumer token of a queue that no pull has bound.
+inline constexpr std::uint64_t kUnboundConsumer = 0;
+
 // One block per subscription. Fields are guarded by the fan-out lock in SharedState.
 struct QueueBlock {
   explicit QueueBlock(std::size_t queue_capacity) noexcept : capacity{queue_capacity} {}
@@ -47,13 +53,12 @@ struct QueueBlock {
   std::size_t count = 0;
   std::condition_variable pull_cv;
   bool closed = false;
-  bool linked = false;
-  // Valid while linked. A close splices this node out of SharedState::queues.
-  std::list<std::shared_ptr<QueueBlock>>::iterator node;
+  // Empty while the queue is not in SharedState::queues.
+  std::optional<QueueList::iterator> node;
   // A per-thread token and not a std::thread::id, because a new thread can get the
-  // ID of a finished one. Zero until the first pull binds the consumer thread.
-  std::uint64_t consumer = 0;
-  // A test closes the queue only after a pull waits, so the wake path must run.
+  // ID of a finished one. kUnboundConsumer until the first pull binds the consumer thread.
+  std::uint64_t consumer = kUnboundConsumer;
+  // Pulls that wait on pull_cv now. FrameFanout::waiting_pulls() sums them.
   std::size_t waiting_pulls = 0;
   std::uint64_t frames_delivered = 0;
   std::uint64_t queue_evictions = 0;
@@ -63,7 +68,7 @@ struct QueueBlock {
 // Subscriptions share this block with the source, so they stay valid after the source is gone.
 struct SharedState {
   std::mutex mutex;
-  std::list<std::shared_ptr<QueueBlock>> queues;
+  QueueList queues;
 };
 
 // The adapter and the test fake each hold one by value, so both share one admission path.
@@ -75,8 +80,8 @@ class FrameFanout final {
   ~FrameFanout();
 
   FrameFanout(const FrameFanout&) = delete;
-  FrameFanout& operator=(const FrameFanout&) = delete;
   FrameFanout(FrameFanout&&) = delete;
+  FrameFanout& operator=(const FrameFanout&) = delete;
   FrameFanout& operator=(FrameFanout&&) = delete;
 
   [[nodiscard]] Expected<std::unique_ptr<FrameSubscription>> subscribe(
@@ -92,13 +97,19 @@ class FrameFanout final {
   // count to close a queue or destroy the source only while a pull waits.
   [[nodiscard]] std::size_t waiting_pulls() const;
 
-  // receive_seq, stream_epoch, and significant_bits in fields arrive as zero.
+  // Overwrites receive_seq, stream_epoch, and significant_bits in fields.
   void on_message(std::shared_ptr<const void> owner,
                   ImageFrameFields fields,
                   std::span<const std::byte> pixels);
 
  private:
   void record_callback_duration(std::chrono::steady_clock::time_point started);
+
+  // Releases local frame references outside the lock, before on_message reads the end time.
+  void try_admit(std::shared_ptr<const void> owner,
+                 ImageFrameFields fields,
+                 std::span<const std::byte> pixels,
+                 std::chrono::steady_clock::time_point received_at);
 
   FrameFanoutClock& clock_;
   std::shared_ptr<SharedState> state_;

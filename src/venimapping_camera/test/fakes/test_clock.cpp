@@ -29,14 +29,16 @@ std::chrono::steady_clock::time_point TestClock::steady_now() const
   const auto now = std::chrono::steady_clock::now();
   std::unique_lock lock{mutex_};
   steady_reads_.push_back(now);
-  if (hold_thread_.has_value() && *hold_thread_ == std::this_thread::get_id()) {
-    hold_thread_.reset();
-    held_ = true;
-    changed_.notify_all();
-    // The limit lets the held thread go on if a test never releases it.
-    if (!changed_.wait_for(lock, kWaitLimit, [this] { return released_; })) {
-      hold_expired_ = true;
-    }
+  if (hold_thread_ != std::this_thread::get_id()) {
+    return now;
+  }
+
+  hold_thread_ = std::thread::id{};
+  held_ = true;
+  changed_.notify_all();
+  // The limit lets the held thread go on if a test never releases it.
+  if (!changed_.wait_for(lock, kWaitLimit, [this] { return released_; })) {
+    hold_expired_ = true;
   }
   return now;
 }

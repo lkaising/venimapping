@@ -29,6 +29,8 @@ constexpr std::uint32_t kStep = 4;
 // The camera clock read about 12673 s since its power-up when use_ros_time was false.
 constexpr std::int64_t kCameraClockStampNs = 12'673'000'000'000;
 constexpr std::int64_t kStampBasisLimitNs = 1'000'000'000;
+constexpr std::uint8_t kSignificantBits = 8;
+constexpr std::chrono::milliseconds kWakeLimit{50};
 
 ImageFrameFields make_fields(std::uint32_t width, std::int64_t stamp)
 {
@@ -56,11 +58,21 @@ void inject(FrameFanout& fanout, TestClock& clock, std::uint32_t width = kWidth)
   inject_at(fanout, clock.realtime_ns(), width);
 }
 
+// For a case that does not read the epoch start.
+void open_admission(FrameFanout& fanout)
+{
+  static_cast<void>(fanout.open_admission(kSignificantBits));
+}
+
+Expected<std::unique_ptr<FrameSubscription>> try_subscribe(FrameFanout& fanout,
+                                                           std::size_t capacity)
+{
+  return fanout.subscribe(SubscribeOptions{.capacity = capacity});
+}
+
 std::unique_ptr<FrameSubscription> subscribe(FrameFanout& fanout, std::size_t capacity)
 {
-  SubscribeOptions options;
-  options.capacity = capacity;
-  auto result = fanout.subscribe(options);
+  auto result = try_subscribe(fanout, capacity);
   if (!result.has_value()) {
     ADD_FAILURE() << "subscribe failed: " << result.error().text();
     return nullptr;
@@ -78,9 +90,14 @@ std::optional<ImageFrame> try_take_frame(FrameSubscription& subscription)
   return std::move(*result);
 }
 
+bool is_error(const FrameResult& result, AcquisitionCode code)
+{
+  return !result.has_value() && is_acquisition(result.error(), code);
+}
+
 bool is_error(const std::optional<FrameResult>& result, AcquisitionCode code)
 {
-  return result.has_value() && !result->has_value() && is_acquisition(result->error(), code);
+  return result.has_value() && is_error(*result, code);
 }
 
 // Each poll has the TestClock limit, so a broken case fails and does not hang.
@@ -103,7 +120,7 @@ TEST(Fanout, SequenceFromOne)
   FrameFanout fanout{clock};
   const auto subscription = subscribe(fanout, 4);
   ASSERT_NE(subscription, nullptr);
-  static_cast<void>(fanout.open_admission(8));
+  open_admission(fanout);
 
   inject(fanout, clock);
   inject(fanout, clock);
@@ -129,7 +146,7 @@ TEST(Fanout, SequenceFromOne)
 
   fanout.close_admission();
   inject(fanout, clock);  // admission discard, takes number 5
-  static_cast<void>(fanout.open_admission(8));
+  open_admission(fanout);
   inject(fanout, clock);
   const auto sixth = try_take_frame(*subscription);
   const auto later_sixth = try_take_frame(*later);
@@ -263,7 +280,7 @@ TEST(Fanout, DropOldest)
   FrameFanout fanout{clock};
   const auto subscription = subscribe(fanout, 2);
   ASSERT_NE(subscription, nullptr);
-  static_cast<void>(fanout.open_admission(8));
+  open_admission(fanout);
 
   inject(fanout, clock);
   inject(fanout, clock);
@@ -302,9 +319,7 @@ TEST(Fanout, CapacityRange)
   FrameFanout fanout{clock};
 
   for (const std::size_t capacity : {std::size_t{0}, std::size_t{5}}) {
-    SubscribeOptions options;
-    options.capacity = capacity;
-    const auto result = fanout.subscribe(options);
+    const auto result = try_subscribe(fanout, capacity);
     ASSERT_FALSE(result.has_value()) << "capacity " << capacity;
     EXPECT_TRUE(is_acquisition(result.error(), AcquisitionCode::kInvalidArgument))
         << "capacity " << capacity;
@@ -312,9 +327,7 @@ TEST(Fanout, CapacityRange)
     EXPECT_NE(result.error().text().find(supplied), std::string::npos) << result.error().text();
   }
   for (std::size_t capacity = 1; capacity <= 4; ++capacity) {
-    SubscribeOptions options;
-    options.capacity = capacity;
-    const auto result = fanout.subscribe(options);
+    const auto result = try_subscribe(fanout, capacity);
     EXPECT_TRUE(result.has_value()) << "capacity " << capacity;
   }
 }
@@ -345,7 +358,7 @@ TEST(Fanout, CloseWakesTake)
   ASSERT_TRUE(waiting) << "the take did not start to wait";
   EXPECT_TRUE(is_error(result, AcquisitionCode::kFeedClosed));
   const auto wake = std::chrono::duration_cast<std::chrono::milliseconds>(returned_at - close_at);
-  EXPECT_LT(wake.count(), 50);
+  EXPECT_LT(wake.count(), kWakeLimit.count());
 }
 
 TEST(Fanout, CloseAdmissionClears)
@@ -354,7 +367,7 @@ TEST(Fanout, CloseAdmissionClears)
   FrameFanout fanout{clock};
   const auto subscription = subscribe(fanout, 2);
   ASSERT_NE(subscription, nullptr);
-  static_cast<void>(fanout.open_admission(8));
+  open_admission(fanout);
 
   inject(fanout, clock);
   inject(fanout, clock);
@@ -365,7 +378,7 @@ TEST(Fanout, CloseAdmissionClears)
   EXPECT_FALSE(fanout.stats().admission_open);
 
   // The subscription stays open and gets frames of the next epoch.
-  static_cast<void>(fanout.open_admission(8));
+  open_admission(fanout);
   inject(fanout, clock);
   const auto frame = try_take_frame(*subscription);
   ASSERT_TRUE(frame.has_value());
@@ -378,7 +391,7 @@ TEST(Fanout, WrongThread)
   FrameFanout fanout{clock};
   const auto subscription = subscribe(fanout, 1);
   ASSERT_NE(subscription, nullptr);
-  static_cast<void>(fanout.open_admission(8));
+  open_admission(fanout);
   inject(fanout, clock);
 
   const auto own = subscription->try_take();
@@ -424,7 +437,7 @@ TEST(Fanout, SubscribeAfterPush)
 {
   TestClock clock;
   FrameFanout fanout{clock};
-  static_cast<void>(fanout.open_admission(8));
+  open_admission(fanout);
 
   inject(fanout, clock);
   const auto subscription = subscribe(fanout, 1);
@@ -443,7 +456,7 @@ TEST(Fanout, InFlightPushAfterLink)
 {
   TestClock clock;
   FrameFanout fanout{clock};
-  static_cast<void>(fanout.open_admission(8));
+  open_admission(fanout);
 
   // The helper arms its own thread, so the hold cannot miss its first steady_now() call.
   std::jthread helper{[&] {
@@ -472,7 +485,7 @@ TEST(Fanout, CallbackDuration)
   FrameFanout fanout{clock};
   const auto subscription = subscribe(fanout, 1);
   ASSERT_NE(subscription, nullptr);
-  static_cast<void>(fanout.open_admission(8));
+  open_admission(fanout);
 
   for (int i = 0; i < 10; ++i) {
     inject(fanout, clock);
@@ -507,7 +520,7 @@ TEST(Fanout, SourceGone)
   auto fanout = std::make_unique<FrameFanout>(clock);
   const auto subscription = subscribe(*fanout, 2);
   ASSERT_NE(subscription, nullptr);
-  static_cast<void>(fanout->open_admission(8));
+  open_admission(*fanout);
   inject(*fanout, clock);
 
   // Linked after the push, so its queue is empty and its pull waits at teardown.
@@ -531,14 +544,10 @@ TEST(Fanout, SourceGone)
   EXPECT_TRUE(is_error(waited, AcquisitionCode::kFeedClosed));
   const auto wake =
       std::chrono::duration_cast<std::chrono::milliseconds>(returned_at - teardown_at);
-  EXPECT_LT(wake.count(), 50);
+  EXPECT_LT(wake.count(), kWakeLimit.count());
 
-  std::optional<FrameResult> taken;
-  taken.emplace(subscription->take(100ms));
-  EXPECT_TRUE(is_error(taken, AcquisitionCode::kFeedClosed));
-  std::optional<FrameResult> try_taken;
-  try_taken.emplace(subscription->try_take());
-  EXPECT_TRUE(is_error(try_taken, AcquisitionCode::kFeedClosed));
+  EXPECT_TRUE(is_error(subscription->take(100ms), AcquisitionCode::kFeedClosed));
+  EXPECT_TRUE(is_error(subscription->try_take(), AcquisitionCode::kFeedClosed));
 
   subscription->close();
 

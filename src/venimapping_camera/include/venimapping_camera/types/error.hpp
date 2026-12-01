@@ -34,7 +34,8 @@ class [[nodiscard]] Error final {
     return Error{ErrorDomain::kGateway, code, std::move(text)};
   }
 
-  [[nodiscard]] static constexpr Error from_acquisition(std::int32_t code, std::string text) noexcept
+  [[nodiscard]] static constexpr Error from_acquisition(std::int32_t code,
+                                                        std::string text) noexcept
   {
     assert(code != 0 && "an acquisition error code must be nonzero");
     return Error{ErrorDomain::kAcquisition, code, std::move(text)};

@@ -35,11 +35,6 @@ std::shared_ptr<std::vector<std::byte>> make_payload(std::size_t size)
   return payload;
 }
 
-std::span<const std::byte> view(const std::vector<std::byte>& payload)
-{
-  return std::span<const std::byte>{payload.data(), payload.size()};
-}
-
 TEST(ImageFrame, RejectsBadLayout)
 {
   const auto payload = make_payload(16);
@@ -57,25 +52,25 @@ TEST(ImageFrame, RejectsBadLayout)
   };
   for (const Case& c : cases) {
     const auto result = ImageFrame::create(make_fields(c.width, c.height, c.step), payload,
-                                           view(*payload));
+                                           *payload);
     ASSERT_FALSE(result.has_value()) << c.name;
     EXPECT_TRUE(is_acquisition(result.error(), AcquisitionCode::kInvalidArgument)) << c.name;
   }
 
   // 65536 * 65537 wraps to 65536 in 32 bits, which this payload would satisfy.
   const auto wide = make_payload(65536);
-  const auto overflow = ImageFrame::create(make_fields(1, 65537, 65536), wide, view(*wide));
+  const auto overflow = ImageFrame::create(make_fields(1, 65537, 65536), wide, *wide);
   ASSERT_FALSE(overflow.has_value());
   EXPECT_TRUE(is_acquisition(overflow.error(), AcquisitionCode::kInvalidArgument));
 
-  const auto exact = ImageFrame::create(make_fields(4, 4, 4), payload, view(*payload));
+  const auto exact = ImageFrame::create(make_fields(4, 4, 4), payload, *payload);
   EXPECT_TRUE(exact.has_value());
 }
 
 TEST(ImageFrame, CopySharesOwner)
 {
   const auto payload = make_payload(16);
-  const auto created = ImageFrame::create(make_fields(4, 4, 4), payload, view(*payload));
+  const auto created = ImageFrame::create(make_fields(4, 4, 4), payload, *payload);
   ASSERT_TRUE(created.has_value());
   const ImageFrame& frame = *created;
 
@@ -97,7 +92,7 @@ TEST(ImageFrame, OutlivesOwnerHandle)
 {
   auto payload = make_payload(16);
   const std::weak_ptr<std::vector<std::byte>> watch = payload;
-  const auto created = ImageFrame::create(make_fields(4, 4, 4), payload, view(*payload));
+  const auto created = ImageFrame::create(make_fields(4, 4, 4), payload, *payload);
   ASSERT_TRUE(created.has_value());
 
   payload.reset();
