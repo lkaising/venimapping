@@ -8,8 +8,6 @@
 
 #include "test_clock.hpp"
 
-#include <stdexcept>
-
 namespace venimapping::camera::fakes {
 
 TestClock::TestClock()

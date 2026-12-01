@@ -8,11 +8,7 @@
 
 #include <gtest/gtest.h>
 
-#include <cstdint>
-#include <string_view>
-
 #include "venimapping_camera/types/acquisition_error.hpp"
-#include "venimapping_camera/types/error.hpp"
 
 namespace venimapping::camera {
 namespace {

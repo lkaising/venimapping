@@ -8,13 +8,6 @@
 
 #include <gtest/gtest.h>
 
-#include <array>
-#include <cstddef>
-#include <cstdint>
-#include <memory>
-#include <span>
-#include <vector>
-
 #include "venimapping_camera/image_frame.hpp"
 #include "venimapping_camera/types/acquisition_error.hpp"
 

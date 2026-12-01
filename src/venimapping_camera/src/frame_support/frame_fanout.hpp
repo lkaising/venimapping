@@ -8,21 +8,10 @@
 
 #pragma once
 
-#include <array>
-#include <atomic>
-#include <chrono>
 #include <condition_variable>
-#include <cstddef>
-#include <cstdint>
 #include <list>
-#include <memory>
-#include <mutex>
-#include <optional>
-#include <span>
 
 #include "venimapping_camera/frame_source.hpp"
-#include "venimapping_camera/image_frame.hpp"
-#include "venimapping_camera/types/expected.hpp"
 
 namespace venimapping::camera::frame_support {
 

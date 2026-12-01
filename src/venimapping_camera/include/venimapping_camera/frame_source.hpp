@@ -9,13 +9,8 @@
 #pragma once
 
 #include <chrono>
-#include <cstddef>
-#include <cstdint>
-#include <memory>
-#include <optional>
 
 #include "venimapping_camera/image_frame.hpp"
-#include "venimapping_camera/types/expected.hpp"
 
 namespace venimapping::camera {
 

@@ -8,8 +8,6 @@
 
 #include "frame_support/frame_fanout.hpp"
 
-#include <atomic>
-#include <format>
 #include <utility>
 
 #include "venimapping_camera/types/acquisition_error.hpp"

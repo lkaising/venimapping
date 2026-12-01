@@ -8,14 +8,6 @@
 
 #pragma once
 
-#include <chrono>
-#include <condition_variable>
-#include <cstdint>
-#include <mutex>
-#include <optional>
-#include <thread>
-#include <vector>
-
 #include "frame_support/frame_fanout.hpp"
 
 namespace venimapping::camera::fakes {

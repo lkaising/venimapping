@@ -9,23 +9,9 @@
 
 #include <gtest/gtest.h>
 
-#include <algorithm>
-#include <atomic>
-#include <chrono>
-#include <cstddef>
-#include <cstdint>
-#include <memory>
-#include <optional>
-#include <span>
-#include <string>
 #include <thread>
-#include <utility>
-#include <vector>
 
 #include "fakes/test_clock.hpp"
-#include "frame_support/frame_fanout.hpp"
-#include "venimapping_camera/frame_source.hpp"
-#include "venimapping_camera/image_frame.hpp"
 #include "venimapping_camera/types/acquisition_error.hpp"
 
 namespace venimapping::camera {
