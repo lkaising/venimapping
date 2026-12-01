@@ -16,14 +16,14 @@ namespace {
 
 ImageFrameFields make_fields(std::uint32_t width, std::uint32_t height, std::uint32_t step)
 {
-  ImageFrameFields fields;
-  fields.width = width;
-  fields.height = height;
-  fields.step = step;
-  fields.encoding = "mono8";
-  fields.tf_frame = "camera_optical_frame";
-  fields.host_stamp_ns = 1'000'000'000;
-  return fields;
+  return ImageFrameFields{
+      .width = width,
+      .height = height,
+      .step = step,
+      .encoding = "mono8",
+      .tf_frame = "camera_optical_frame",
+      .host_stamp_ns = 1'000'000'000,
+  };
 }
 
 std::shared_ptr<std::vector<std::byte>> make_payload(std::size_t size)
@@ -33,11 +33,6 @@ std::shared_ptr<std::vector<std::byte>> make_payload(std::size_t size)
     (*payload)[i] = static_cast<std::byte>(i & 0xFFU);
   }
   return payload;
-}
-
-std::span<const std::byte> view(const std::vector<std::byte>& payload)
-{
-  return std::span<const std::byte>{payload.data(), payload.size()};
 }
 
 TEST(ImageFrame, RejectsBadLayout)
@@ -50,32 +45,35 @@ TEST(ImageFrame, RejectsBadLayout)
     std::uint32_t height;
     std::uint32_t step;
   };
-  const std::array<Case, 3> cases{
+  const std::array cases{
       Case{.name = "zero width", .width = 0, .height = 4, .step = 4},
       Case{.name = "zero height", .width = 4, .height = 0, .step = 4},
       Case{.name = "step times height above the payload", .width = 4, .height = 5, .step = 4},
   };
-  for (const Case& c : cases) {
-    const auto result = ImageFrame::create(make_fields(c.width, c.height, c.step), payload,
-                                           view(*payload));
-    ASSERT_FALSE(result.has_value()) << c.name;
-    EXPECT_TRUE(is_acquisition(result.error(), AcquisitionCode::kInvalidArgument)) << c.name;
+  for (const Case& layout_case : cases) {
+    const auto result = ImageFrame::create(
+        make_fields(layout_case.width, layout_case.height, layout_case.step),
+        payload,
+        *payload);
+    ASSERT_FALSE(result.has_value()) << layout_case.name;
+    EXPECT_TRUE(is_acquisition(result.error(), AcquisitionCode::kInvalidArgument))
+        << layout_case.name;
   }
 
   // 65536 * 65537 wraps to 65536 in 32 bits, which this payload would satisfy.
   const auto wide = make_payload(65536);
-  const auto overflow = ImageFrame::create(make_fields(1, 65537, 65536), wide, view(*wide));
+  const auto overflow = ImageFrame::create(make_fields(1, 65537, 65536), wide, *wide);
   ASSERT_FALSE(overflow.has_value());
   EXPECT_TRUE(is_acquisition(overflow.error(), AcquisitionCode::kInvalidArgument));
 
-  const auto exact = ImageFrame::create(make_fields(4, 4, 4), payload, view(*payload));
+  const auto exact = ImageFrame::create(make_fields(4, 4, 4), payload, *payload);
   EXPECT_TRUE(exact.has_value());
 }
 
 TEST(ImageFrame, CopySharesOwner)
 {
   const auto payload = make_payload(16);
-  const auto created = ImageFrame::create(make_fields(4, 4, 4), payload, view(*payload));
+  const auto created = ImageFrame::create(make_fields(4, 4, 4), payload, *payload);
   ASSERT_TRUE(created.has_value());
   const ImageFrame& frame = *created;
 
@@ -97,7 +95,7 @@ TEST(ImageFrame, OutlivesOwnerHandle)
 {
   auto payload = make_payload(16);
   const std::weak_ptr<std::vector<std::byte>> watch = payload;
-  const auto created = ImageFrame::create(make_fields(4, 4, 4), payload, view(*payload));
+  const auto created = ImageFrame::create(make_fields(4, 4, 4), payload, *payload);
   ASSERT_TRUE(created.has_value());
 
   payload.reset();

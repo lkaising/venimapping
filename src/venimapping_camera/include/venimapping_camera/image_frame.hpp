@@ -36,6 +36,8 @@ struct ImageFrameFields {
 // Keep a copy alive while you use a string reference or the pixel span.
 class ImageFrame final {
  public:
+  // owner must keep the bytes of pixels alive. Each frame copy keeps owner and does not
+  // copy the bytes.
   [[nodiscard]] static Expected<ImageFrame> create(ImageFrameFields fields,
                                                    std::shared_ptr<const void> owner,
                                                    std::span<const std::byte> pixels);
@@ -43,7 +45,8 @@ class ImageFrame final {
   [[nodiscard]] std::uint32_t width() const noexcept { return block_->fields.width; }
   [[nodiscard]] std::uint32_t height() const noexcept { return block_->fields.height; }
   [[nodiscard]] std::uint32_t step() const noexcept { return block_->fields.step; }
-  // A reference, because a string copy can throw in a noexcept accessor.
+  // encoding() and tf_frame() return references, because a string copy can throw
+  // in a noexcept accessor.
   [[nodiscard]] const std::string& encoding() const noexcept { return block_->fields.encoding; }
   [[nodiscard]] bool is_bigendian() const noexcept { return block_->fields.is_bigendian; }
   [[nodiscard]] const std::string& tf_frame() const noexcept { return block_->fields.tf_frame; }

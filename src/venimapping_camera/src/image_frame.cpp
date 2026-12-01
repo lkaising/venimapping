@@ -14,20 +14,10 @@
 
 namespace venimapping::camera {
 
-Expected<ImageFrame> ImageFrame::create(ImageFrameFields fields,
-                                        std::shared_ptr<const void> owner,
-                                        std::span<const std::byte> pixels)
-{
-  auto staged = stage(std::move(fields), std::move(owner), pixels);
-  if (!staged) {
-    return std::unexpected(std::move(staged).error());
-  }
-  return ImageFrame{std::shared_ptr<const Block>{std::move(*staged)}};
-}
+namespace {
 
-auto ImageFrame::stage(ImageFrameFields fields,
-                       std::shared_ptr<const void> owner,
-                       std::span<const std::byte> pixels) -> Expected<std::shared_ptr<Block>>
+[[nodiscard]] Expected<void> check_layout(const ImageFrameFields& fields,
+                                          std::size_t payload_size)
 {
   if (fields.width == 0 || fields.height == 0) {
     return std::unexpected(acquisition_error(
@@ -36,16 +26,43 @@ auto ImageFrame::stage(ImageFrameFields fields,
   }
 
   // A 32-bit product wraps for large layouts and would hide a short payload.
-  const std::uint64_t required = static_cast<std::uint64_t>(fields.step) * fields.height;
-  if (required > pixels.size()) {
+  const std::uint64_t required_bytes = static_cast<std::uint64_t>(fields.step) * fields.height;
+  if (required_bytes > payload_size) {
     return std::unexpected(acquisition_error(
         AcquisitionCode::kInvalidArgument,
         std::format("frame layout step {} x height {} needs {} bytes, the payload has {}",
-                    fields.step, fields.height, required, pixels.size())));
+                    fields.step,
+                    fields.height,
+                    required_bytes,
+                    payload_size)));
+  }
+
+  return {};
+}
+
+}  // namespace
+
+Expected<ImageFrame> ImageFrame::create(ImageFrameFields fields,
+                                        std::shared_ptr<const void> owner,
+                                        std::span<const std::byte> pixels)
+{
+  return stage(std::move(fields), std::move(owner), pixels)
+      .transform([](std::shared_ptr<Block> block) { return ImageFrame{std::move(block)}; });
+}
+
+auto ImageFrame::stage(ImageFrameFields fields,
+                       std::shared_ptr<const void> owner,
+                       std::span<const std::byte> pixels) -> Expected<std::shared_ptr<Block>>
+{
+  if (auto layout_check = check_layout(fields, pixels.size()); !layout_check) {
+    return std::unexpected(std::move(layout_check).error());
   }
 
   return std::make_shared<Block>(Block{
-      .fields = std::move(fields), .owner = std::move(owner), .pixels = pixels});
+      .fields = std::move(fields),
+      .owner = std::move(owner),
+      .pixels = pixels,
+  });
 }
 
 }  // namespace venimapping::camera

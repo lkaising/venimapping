@@ -1,0 +1,427 @@
+{
+  "round": 2,
+  "findings": [
+    {
+      "id": "r2-1",
+      "file": "src/venimapping_camera/include/venimapping_camera/types/acquisition_error.hpp",
+      "line": 17,
+      "function": "AcquisitionCode",
+      "category": "comments",
+      "problem": "The enum declaration is 126 columns. The suppression reason repeats the enum base.",
+      "change": "Replace line 17 with the declaration below.\n\n```cpp\nenum class AcquisitionCode : std::int32_t {  // NOLINT(performance-enum-size): matches Error::code()\n```",
+      "why_safe": "The new line has 100 columns. The same check stays suppressed on the same declaration. The reason still links the enum base to `Error::code()`.",
+      "reference": "src/venimapping_camera/src/gateway_support/gateway_errors.hpp, GatewayDiagnostic",
+      "conflict": "The reference uses a longer reason on its enum line. Keep its same-line suppression and retain its reason in fewer words."
+    },
+    {
+      "id": "r2-2",
+      "file": "src/venimapping_camera/include/venimapping_camera/image_frame.hpp",
+      "line": 39,
+      "function": "ImageFrame::create",
+      "category": "comments",
+      "problem": "The declaration leaves the relation between `owner` and `pixels` implicit. The span alone cannot keep the bytes alive.",
+      "change": "Add these two lines above line 39.\n\n```cpp\n  // The frame retains owner and reads pixels without copying the bytes.\n  // Make sure the span stays valid while a frame copy holds it.\n```",
+      "why_safe": "The comment describes the existing shared block. The factory still checks the same layout and stores the same owner and span."
+    },
+    {
+      "id": "r2-3",
+      "file": "src/venimapping_camera/include/venimapping_camera/frame_source.hpp",
+      "line": 18,
+      "function": "SubscribeOptions::capacity",
+      "category": "comments",
+      "problem": "The capacity comment explains the default but omits the valid range. Callers must look up why a larger queue fails.",
+      "change": "Replace line 18 with the comment below.\n\n```cpp\n  // Valid values are 1 through 4. At capacity, a push evicts the oldest pending frame.\n```",
+      "why_safe": "Section 7 and `FrameFanout::subscribe` give the same limits. `push_frame` already evicts the oldest entry. The field, default, and validation stay the same."
+    },
+    {
+      "id": "r2-4",
+      "file": "src/venimapping_camera/include/venimapping_camera/frame_source.hpp",
+      "line": 47,
+      "function": "FrameSubscription::take and FrameSubscription::try_take",
+      "category": "comments",
+      "problem": "The class comment promises `kWrongThread` for a pull from another thread. A closed subscription returns `kFeedClosed` before it checks the thread.",
+      "change": "Replace line 47 with these three lines.\n\n```cpp\n// A pull on a closed subscription returns kFeedClosed.\n// The first pull on an open subscription binds the consumer thread.\n// A pull on an open subscription from another thread returns kWrongThread.\n```",
+      "why_safe": "The comment follows the closed and binding checks in `pull_under_lock`. The declarations and the comment about empty results stay the same."
+    },
+    {
+      "id": "r2-5",
+      "file": "src/venimapping_camera/src/frame_support/frame_fanout.hpp",
+      "line": 53,
+      "function": "QueueBlock::count",
+      "category": "naming",
+      "problem": "The name `count` does not identify which frames it counts. The queue also counts delivered, cleared, and evicted frames.",
+      "change": "1. Rename `count` to `pending_frames` at line 53.\n2. Replace `queue.count` at lines 68, 81, 85, 86, 93, 236, and 243 in `frame_fanout.cpp`.",
+      "why_safe": "The field stays zero-initialized. Each pop subtracts one and each push adds one. The full check, append index, clear loop, and pull checks use the same value under the fan-out lock."
+    },
+    {
+      "id": "r2-6",
+      "file": "src/venimapping_camera/src/frame_support/frame_fanout.hpp",
+      "line": 57,
+      "function": "QueueBlock::node",
+      "category": "naming",
+      "problem": "The field named `node` stores an iterator, and the detached list can also hold the node. The name can identify which list the iterator is for.",
+      "change": "1. Rename `node` to `open_queue_position` at line 57.\n2. Update the three uses at lines 194 to 196 in `frame_fanout.cpp`.\n3. Update the reset at line 267 and the assignment at line 294 in `frame_fanout.cpp`.\n4. Replace line 56 with `// Points into SharedState::queues while the queue is linked.`",
+      "why_safe": "The optional iterator keeps its type. Each assignment, test, dereference, and reset stays under the same fan-out lock."
+    },
+    {
+      "id": "r2-7",
+      "file": "src/venimapping_camera/src/frame_support/frame_fanout.hpp",
+      "line": 61,
+      "function": "QueueBlock::waiting_pulls",
+      "category": "comments",
+      "problem": "The comment calls every increment a blocked pull. A timed pull with a ready frame can return from the predicate wait without unlocking.",
+      "change": "Replace line 61 with the comment below.\n\n```cpp\n  // Another thread sees a nonzero count only after a timed pull releases the mutex to wait.\n```",
+      "why_safe": "A ready pull holds the mutex through the decrement. The test observes the count under that mutex, so its deterministic waiting check stays the same."
+    },
+    {
+      "id": "r2-8",
+      "file": "src/venimapping_camera/src/frame_support/frame_fanout.cpp",
+      "line": 31,
+      "function": "FrameHolders::take and drop_oldest",
+      "category": "structure",
+      "problem": "`drop_oldest` creates a local optional so `take` can consume it by reference. `take` must reset that optional on each nonempty path.",
+      "change": "1. Replace lines 31 to 48 with this function.\n\n   ```cpp\n     void take(std::optional<ImageFrame> frame) noexcept\n     {\n       if (!frame) {\n         return;\n       }\n       // Occupied holders come first, so no duplicate can follow an empty holder.\n       for (auto& holder : holders_) {\n         if (!holder) {\n           holder = std::move(frame);\n           return;\n         }\n         if (holder->receive_seq() == frame->receive_seq()) {\n           return;\n         }\n       }\n       // A full array without a match can only occur if the queue suffix rule fails.\n     }\n   ```\n\n2. Replace lines 74 and 75 with `holders.take(pop_oldest(queue));`.",
+      "why_safe": "An empty argument still returns at once. The first free holder still takes the reference. The argument releases a duplicate before the caller unlocks. The full-array fallback also releases its reference under the lock. The holders still release retained references after the unlock. Both functions are internal.",
+      "reference": "src/venimapping_camera/src/vimbax_camera_gateway.cpp, VimbaXCameraGateway::call and VimbaXCameraGateway::call_checking_driver_error"
+    },
+    {
+      "id": "r2-9",
+      "file": "src/venimapping_camera/src/frame_support/frame_fanout.cpp",
+      "line": 56,
+      "function": "ring_slot",
+      "category": "readability",
+      "problem": "The index wraps at `kMaxQueueCapacity`, which also limits the capacity a subscription can request. The modulus is the physical size of the ring.",
+      "change": "Replace line 56 with `return (queue.head + offset) % queue.ring.size();`.",
+      "why_safe": "The ring has `kMaxQueueCapacity` slots. The expression gives the same index at every accepted capacity, including when a short queue crosses the end."
+    },
+    {
+      "id": "r2-10",
+      "file": "src/venimapping_camera/src/frame_support/frame_fanout.cpp",
+      "line": 129,
+      "function": "consumer_token",
+      "category": "comments",
+      "problem": "The comment says the counter never repeats, but the unsigned counter wraps. `QueueBlock::consumer` already explains why the code uses tokens.",
+      "change": "Delete lines 129 and 130. Keep the thread ID reuse comment on `QueueBlock::consumer`.",
+      "why_safe": "The counter still starts at `kUnboundConsumer + 1` and uses the same atomic increment. Per-thread initialization and queue binding keep the same behavior."
+    },
+    {
+      "id": "r2-11",
+      "file": "src/venimapping_camera/src/frame_support/frame_fanout.cpp",
+      "line": 240,
+      "function": "FanoutSubscription::pull_under_lock",
+      "category": "logic",
+      "problem": "The pull checks for close a second time even when it has no deadline. The mutex can only be released at the wait.",
+      "change": "Move lines 240 to 242 into the deadline branch. Put them directly after `--queue.waiting_pulls;` and before the closing brace on line 238.",
+      "why_safe": "A pull without a deadline keeps the mutex from the first check to the pop. A timed pull checks for close after the wait. Both errors still reach `transform_error` after unlock. The wait, counter, and both success results stay the same."
+    },
+    {
+      "id": "r2-12",
+      "file": "src/venimapping_camera/src/frame_support/frame_fanout.cpp",
+      "line": 283,
+      "function": "FrameFanout::subscribe",
+      "category": "comments",
+      "problem": "The comment says the locked section only splices the node. It also saves the iterator so a later close can detach the queue.",
+      "change": "Replace line 283 with the comment below.\n\n```cpp\n  // Allocate the queue, list node, and subscription before taking the fan-out lock.\n```",
+      "why_safe": "The comment names the allocations outside the lock. Splice and iterator assignment keep their current order under the lock."
+    },
+    {
+      "id": "r2-13",
+      "file": "src/venimapping_camera/src/frame_support/frame_fanout.cpp",
+      "line": 396,
+      "function": "FrameFanout::try_admit",
+      "category": "readability",
+      "problem": "The success path dereferences the expected block three times and spells out the shared pointer conversion. Both field writes and the move use the same staged handle.",
+      "change": "Replace lines 396 to 398 with these four lines.\n\n```cpp\n  auto& block = *staged;\n  block->fields.stream_epoch = current_epoch_;\n  block->fields.significant_bits = significant_bits_;\n  incoming.emplace(ImageFrame{std::move(block)});\n```",
+      "why_safe": "The reference adds no owner. The private constructor accepts the same rvalue conversion to a const block that `ImageFrame::create` uses. Keep `incoming` and `holders` above the lock so both still release their references after unlocking."
+    },
+    {
+      "id": "r2-14",
+      "file": "src/venimapping_camera/src/frame_support/frame_fanout.cpp",
+      "line": 413,
+      "function": "FrameFanout::record_callback_duration",
+      "category": "naming",
+      "problem": "The name `seen` gives no indication that it holds the observed maximum. The empty loop leaves the update of that value implicit.",
+      "change": "Replace lines 413 to 415 with this code.\n\n```cpp\n  std::uint64_t observed_max = callback_ns_max_.load();\n  while (elapsed_ns > observed_max &&\n         !callback_ns_max_.compare_exchange_weak(observed_max, elapsed_ns)) {\n    // A failed exchange refreshes observed_max before the next comparison.\n  }\n```",
+      "why_safe": "The loop still stops after a successful update or after it observes a maximum at least as large as the sample. The atomic operations and their memory ordering stay the same."
+    },
+    {
+      "id": "r2-15",
+      "file": "src/venimapping_camera/test/fakes/test_clock.hpp",
+      "line": 35,
+      "function": "TestClock::steady_reads",
+      "category": "comments",
+      "problem": "The comment promises call order. `steady_now` reads the clock before it locks, so concurrent calls can append in a different order.",
+      "change": "Replace lines 35 and 36 with these two lines.\n\n```cpp\n  // Samples in the order they were appended under the mutex.\n  // Serial calls preserve sample order for duration checks.\n```",
+      "why_safe": "The accessor still returns the same vector copy under the mutex. `Fanout.CallbackDuration` injects frames on one thread and pairs the same two samples per callback."
+    },
+    {
+      "id": "r2-16",
+      "file": "src/venimapping_camera/test/acquisition_error_test.cpp",
+      "line": 23,
+      "function": "AcquisitionError.FixedNumbers",
+      "category": "comments",
+      "problem": "The comment explains that a failed `static_assert` fails the build. The assertions already show the compile-time checks.",
+      "change": "Delete line 23. Keep the domain and acquisition code assertions in their current groups.",
+      "why_safe": "The test keeps all 14 static assertions and both string comparisons. Their operands and expected values stay the same."
+    },
+    {
+      "id": "r2-17",
+      "file": "src/venimapping_camera/test/acquisition_error_test.cpp",
+      "line": 47,
+      "function": "AcquisitionError.Factory",
+      "category": "tests",
+      "problem": "Four literals use the number 5. The test relies on those values remaining equal across all three error domains.",
+      "change": "1. Add `constexpr std::int32_t kSharedCode = 5;` before line 47.\n2. Use `kSharedCode` in the calls to `from_acquisition`, `from_driver`, and `from_gateway`.\n3. Use `kSharedCode` as the expected operand of `EXPECT_EQ(error.code(), 5)`.",
+      "why_safe": "The literal 5 still supplies all three factory codes and the expected code. The domain checks, messages, and both same-number rejection assertions keep their inputs."
+    },
+    {
+      "id": "r2-18",
+      "file": "src/venimapping_camera/test/image_frame_test.cpp",
+      "line": 19,
+      "function": "make_fields",
+      "category": "tests",
+      "problem": "The test helper assigns six fields after default construction. A designated initializer shows the field values in one expression.",
+      "change": "Replace lines 19 to 26 with this return statement.\n\n```cpp\n  return ImageFrameFields{\n      .width = width,\n      .height = height,\n      .step = step,\n      .encoding = \"mono8\",\n      .tf_frame = \"camera_optical_frame\",\n      .host_stamp_ns = 1'000'000'000,\n  };\n```",
+      "why_safe": "All six field values and the defaults of the other fields stay the same. Layout, pointer, owner count, encoding, and lifetime assertions still get the same inputs.",
+      "reference": "src/venimapping_camera/src/gateway_support/vimbax_response_conversion.cpp, to_camera_status"
+    },
+    {
+      "id": "r2-19",
+      "file": "src/venimapping_camera/test/image_frame_test.cpp",
+      "line": 53,
+      "function": "ImageFrame.RejectsBadLayout",
+      "category": "naming",
+      "problem": "The loop uses `c` for each layout case. The short name makes the field reads and failure messages harder to scan.",
+      "change": "Rename `c` to `layout_case` on lines 53 to 57. Wrap the `ImageFrame::create` arguments on separate lines, starting after the opening parenthesis.",
+      "why_safe": "The same layout values, owner, and span go to `create`. Each assertion keeps its expected result and the same case name on failure."
+    },
+    {
+      "id": "r2-20",
+      "file": "src/venimapping_camera/test/frame_fanout_test.cpp",
+      "line": 37,
+      "function": "make_fields",
+      "category": "tests",
+      "problem": "The test helper assigns six fields after default construction. A designated initializer shows the field values in one expression.",
+      "change": "Replace lines 37 to 44 with this return statement.\n\n```cpp\n  return ImageFrameFields{\n      .width = width,\n      .height = kHeight,\n      .step = kStep,\n      .encoding = \"mono8\",\n      .tf_frame = \"camera_optical_frame\",\n      .host_stamp_ns = stamp,\n  };\n```",
+      "why_safe": "All six field values and the defaults of the other fields stay the same. Assertions on layout discards, stamps, sequence, epoch, and bit depth still receive the same frames.",
+      "reference": "src/venimapping_camera/src/gateway_support/vimbax_response_conversion.cpp, to_camera_status"
+    },
+    {
+      "id": "r2-21",
+      "file": "src/venimapping_camera/test/frame_fanout_test.cpp",
+      "line": 103,
+      "function": "wait_for",
+      "category": "comments",
+      "problem": "The comment gives each poll the TestClock limit. The helper sets one deadline per call and sleeps 1 ms between unsuccessful checks.",
+      "change": "Replace line 103 with the comment below.\n\n```cpp\n// Uses one TestClock wait limit per call. Sleeps 1 ms between unsuccessful checks.\n```",
+      "why_safe": "The helper still checks readiness before the deadline test. Each test keeps its polling predicate, deadline, and failure condition."
+    },
+    {
+      "id": "r2-22",
+      "file": "src/venimapping_camera/test/frame_fanout_test.cpp",
+      "line": 134,
+      "function": "Fanout.SequenceFromOne",
+      "category": "comments",
+      "problem": "The comment says the later queue shows a per-subscription sequence. The assertions check that both queues see the source sequence.",
+      "change": "Replace line 134 with the comment below.\n\n```cpp\n  // This queue links after frame 2. A per-subscription counter would restart at 1.\n```",
+      "why_safe": "Both queue links and all pushes and pulls stay in place. Both first reads after the layout discard must still give sequence 4."
+    },
+    {
+      "id": "r2-23",
+      "file": "src/venimapping_camera/test/frame_fanout_test.cpp",
+      "line": 342,
+      "function": "Fanout.CloseWakesTake and Fanout.SourceGone",
+      "category": "duplication",
+      "problem": "Both tests implement the same timed pull and record its return time before storing its result. The read order matters to the wake measurement.",
+      "change": "1. Add this helper below `wait_for`.\n\n   ```cpp\n   struct TimedPull {\n     std::optional<FrameResult> result;\n     std::chrono::steady_clock::time_point returned_at;\n\n     void run(FrameSubscription& subscription)\n     {\n       auto taken = subscription.take(10s);\n       returned_at = std::chrono::steady_clock::now();\n       result.emplace(std::move(taken));\n     }\n   };\n   ```\n\n2. Replace lines 342 to 348 with `TimedPull pull;` and\n   `std::jthread consumer{[&] { pull.run(*subscription); }};`.\n3. Replace lines 529 to 535 with `TimedPull pull;` and\n   `std::jthread consumer{[&] { pull.run(*waiting_subscription); }};`.\n4. In lines 359 and 544, check `is_error(pull.result, AcquisitionCode::kFeedClosed)`.\n5. In lines 360 and 546, use `pull.returned_at` as the left operand of the subtraction.",
+      "why_safe": "Both threads still take with a 10 s timeout and record the clock before moving the result. Both tests wait for one blocked pull before close or teardown. Each join still precedes the reads. Both error checks and both strict 50 ms comparisons read the same values."
+    },
+    {
+      "id": "r2-24",
+      "file": "src/venimapping_camera/test/frame_fanout_test.cpp",
+      "line": 490,
+      "function": "Fanout.CallbackDuration",
+      "category": "tests",
+      "problem": "The loop and its two count assertions use separate literals for the callback count and the clock reads. Each callback must give two reads.",
+      "change": "1. Add `constexpr std::size_t kCallbackCount = 10;` before line 490.\n2. Replace the loop header with `for (std::size_t i = 0; i < kCallbackCount; ++i) {`.\n3. Use `kCallbackCount` as the expected value at line 495.\n4. Use `2 * kCallbackCount` as the expected value at line 503.",
+      "why_safe": "The test still injects 10 callbacks and checks for 10 receipts and 20 reads. The sum, maximum, interval order, and positive duration checks stay the same."
+    },
+    {
+      "id": "r2-25",
+      "file": "src/venimapping_camera/CMakeLists.txt",
+      "line": 98,
+      "function": "test_frame_fanout private include directories",
+      "category": "dead-code",
+      "problem": "The test directory is on the target include path even though each test source quotes its local header. The source directory is the only cross-directory include path these test sources need.",
+      "change": "Delete line 98. Move the closing parenthesis to the end of the source directory argument on line 97.",
+      "why_safe": "`frame_fanout_test.cpp` finds `fakes/test_clock.hpp` beside the test source. `test_clock.cpp` finds `test_clock.hpp` in its own directory. The remaining path resolves `frame_support/frame_fanout.hpp`. Test sources, links, and consumer properties stay the same."
+    }
+  ],
+  "earlier_fixes": [
+    {
+      "id": "r1-1",
+      "verdict": "kept",
+      "evidence": "The new line wraps the same parameter list. The nonzero assertion, acquisition domain, code, and moved text are identical."
+    },
+    {
+      "id": "r1-2",
+      "verdict": "kept",
+      "evidence": "The comment adds the gateway example. `is_acquisition` still checks the acquisition domain before comparing the same numeric code."
+    },
+    {
+      "id": "r1-3",
+      "verdict": "kept",
+      "evidence": "The comment names both string accessors. Both still return the same const references and every accessor keeps its declaration."
+    },
+    {
+      "id": "r1-4",
+      "verdict": "kept",
+      "evidence": "The rvalue transform forwards the same staged error. On success it moves the same shared pointer into the const block of the returned frame."
+    },
+    {
+      "id": "r1-5",
+      "verdict": "kept",
+      "evidence": "The helper rejects either zero dimension before testing the 64-bit product against the same span length. Both failures keep the same code and text. Only a successful check reaches the allocation."
+    },
+    {
+      "id": "r1-6",
+      "verdict": "kept",
+      "evidence": "The name now includes the unit. The multiplication, comparison, and formatted value still use the same 64-bit byte count."
+    },
+    {
+      "id": "r1-7",
+      "verdict": "kept",
+      "evidence": "The layout keeps the same three initializers and order. The block still takes both moved arguments and the same pixel span."
+    },
+    {
+      "id": "r1-8",
+      "verdict": "kept",
+      "evidence": "The alias names the same list of shared queue blocks. Staging, detaching, and queue iteration use the same node and iterator types."
+    },
+    {
+      "id": "r1-9",
+      "verdict": "kept",
+      "evidence": "The iterator engages at splice under the mutex. Close and teardown reset it under that mutex. The unlinked case still skips the splice and the already closed case still returns."
+    },
+    {
+      "id": "r1-10",
+      "verdict": "kept",
+      "evidence": "Starting the atomic at 1 gives the same token sequence as adding 1 after the fetch, including unsigned wrap. The unbound check still compares with 0."
+    },
+    {
+      "id": "r1-11",
+      "verdict": "kept",
+      "evidence": "Only the comment changes. The increment and decrement still surround the predicate wait under the same mutex."
+    },
+    {
+      "id": "r1-12",
+      "verdict": "kept",
+      "evidence": "The deleted copy and move declarations only change order. The constructor, destructor, and design-named functions keep their types and qualifiers."
+    },
+    {
+      "id": "r1-13",
+      "verdict": "kept",
+      "evidence": "The comment describes the overwrites. Sequence assignment still happens for every message. Epoch and bit depth are still written only on admission."
+    },
+    {
+      "id": "r1-14",
+      "verdict": "kept",
+      "evidence": "Occupied holders form a prefix and never clear during the operation. The loop finds the same duplicate or first free holder. Empty input still returns. A full array with no match still resets the input under the lock."
+    },
+    {
+      "id": "r1-15",
+      "verdict": "kept",
+      "evidence": "The six attributes and the constexpr stamp helper keep the same runtime expressions. Every caller uses the returned value. All affected functions are internal."
+    },
+    {
+      "id": "r1-16",
+      "verdict": "kept",
+      "evidence": "The pop removes the same oldest reference and advances the same head and count. It now advances before transferring the reference under the same mutex. Empty, duplicate, retained, and fallback paths keep their release location relative to unlock."
+    },
+    {
+      "id": "r1-17",
+      "verdict": "kept",
+      "evidence": "An empty queue adds zero. Each removed frame adds one to the same counter before the same unlock. All three callers keep the same mutex and final counter value."
+    },
+    {
+      "id": "r1-18",
+      "verdict": "kept",
+      "evidence": "Close still returns immediately if already closed. Iterator handling, the closed flag, clear, and wake all happen under the same mutex. Detached nodes and holders still die after unlock."
+    },
+    {
+      "id": "r1-19",
+      "verdict": "kept",
+      "evidence": "The concrete subscription changes the order of four deleted declarations. It forbids the same copy and move operations. Its virtual overrides keep their order."
+    },
+    {
+      "id": "r1-20",
+      "verdict": "kept",
+      "evidence": "Zero and negative timeouts call `try_take`, which still calls `pull(std::nullopt)`. Positive timeouts still compute a deadline and pass it to `pull`."
+    },
+    {
+      "id": "r1-21",
+      "verdict": "kept",
+      "evidence": "The order stays closed, wrong thread, bind, optional wait, closed again, then empty or pop. The wait predicate and counter brackets stay under the same mutex. Both failures map to the same error text after unlock. Success still moves out the same frame."
+    },
+    {
+      "id": "r1-22",
+      "verdict": "kept",
+      "evidence": "Subscription stats still read the delivered, evicted, and cleared counts under the same mutex. The initializer changes only its layout."
+    },
+    {
+      "id": "r1-23",
+      "verdict": "kept",
+      "evidence": "The returned local moves into the same expected success result. Invalid capacity still returns the same error before allocation. The node links under the lock before success returns."
+    },
+    {
+      "id": "r1-24",
+      "verdict": "kept",
+      "evidence": "Receipt still assigns sequence, reads steady time, reads realtime, and stages in that order. Layout, stamp basis, and admission count the first failure only. Success writes the same metadata, queues, and counters. The lock releases before the local frame references and the final time sample."
+    },
+    {
+      "id": "r1-25",
+      "verdict": "kept",
+      "evidence": "Both forms convert to nanoseconds before clamping. A positive count survives and a negative or zero count gives zero. The total increment and maximum loop keep the same sample."
+    },
+    {
+      "id": "r1-26",
+      "verdict": "kept",
+      "evidence": "An empty optional and a default thread ID both miss every running thread. Arming with a real ID and clearing the hold still select the same next call under the same mutex."
+    },
+    {
+      "id": "r1-27",
+      "verdict": "kept",
+      "evidence": "Each call still logs its sample before testing the armed thread. Other threads return the same sample. The armed call clears the hold, notifies, waits for release, and records expiration through the same predicate and deadline."
+    },
+    {
+      "id": "r1-28",
+      "verdict": "kept",
+      "evidence": "The same three domain and eleven code assertions compare the same numbers. Both string comparisons and the case name stay the same."
+    },
+    {
+      "id": "r1-29",
+      "verdict": "kept",
+      "evidence": "The implicit const span uses the same vector data and size as the removed helper. The invalid, overflow, and exact layouts still use the same bytes. The owner count, pointer, encoding, lifetime, and byte checks keep their operands."
+    },
+    {
+      "id": "r1-30",
+      "verdict": "kept",
+      "evidence": "The initializer sets the same capacity field. The helper and test submit the same capacities. The case still checks the rejection, code, and capacity text for 0 and 5. It still expects success for 1 through 4."
+    },
+    {
+      "id": "r1-31",
+      "verdict": "kept",
+      "evidence": "The optional helper still requires an engaged optional and an acquisition error with the expected code. The two later pulls in SourceGone had engaged wrappers. The direct overload checks the same errors in the same order."
+    },
+    {
+      "id": "r1-32",
+      "verdict": "kept",
+      "evidence": "All ten replacements still open admission with 8 bits at the same point and discard the epoch result. The four calls that read the epoch remain direct. Their assertions stay intact."
+    },
+    {
+      "id": "r1-33",
+      "verdict": "kept",
+      "evidence": "Both wake tests still truncate elapsed time to milliseconds before comparing its count with 50. Both comparisons remain strict and keep the same failure operands."
+    }
+  ]
+}

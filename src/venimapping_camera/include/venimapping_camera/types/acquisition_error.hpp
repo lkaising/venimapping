@@ -14,7 +14,7 @@ namespace venimapping::camera {
 
 // Callers act on these numbers, so a code is never reused or renumbered.
 // A new code takes the next free number.
-enum class AcquisitionCode : std::int32_t {  // NOLINT(performance-enum-size): int32_t base matches the Error::code() contract
+enum class AcquisitionCode : std::int32_t {  // NOLINT(performance-enum-size): matches Error::code()
   kFeedClosed = 1,
   kDeadlinePassed = 2,
   kStreamWedged = 3,
@@ -33,7 +33,7 @@ enum class AcquisitionCode : std::int32_t {  // NOLINT(performance-enum-size): i
   return Error::from_acquisition(static_cast<std::int32_t>(code), std::move(text));
 }
 
-// The domain check comes first, because a driver code can have the same number.
+// A driver or gateway code can have the same number, so the domain must match too.
 [[nodiscard]] constexpr bool is_acquisition(const Error& error, AcquisitionCode code) noexcept
 {
   return error.domain() == ErrorDomain::kAcquisition &&

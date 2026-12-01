@@ -1,0 +1,170 @@
+{
+  "round": 1,
+  "fixes": [
+    {
+      "id": "r1-1",
+      "status": "applied",
+      "reason": "Wrapped the `Error::from_acquisition` parameter list and aligned the second parameter."
+    },
+    {
+      "id": "r1-2",
+      "status": "applied",
+      "reason": "Updated the `is_acquisition` comment to explain why the domain must match when two codes share a number."
+    },
+    {
+      "id": "r1-3",
+      "status": "applied",
+      "reason": "Updated the comment to explain why both `encoding()` and `tf_frame()` return references."
+    },
+    {
+      "id": "r1-4",
+      "status": "applied",
+      "reason": "Used `.transform` to move the staged block into an immutable `ImageFrame` and propagate layout errors."
+    },
+    {
+      "id": "r1-5",
+      "status": "applied",
+      "reason": "Moved both layout checks into `check_layout`. The helper keeps the check order and error text."
+    },
+    {
+      "id": "r1-6",
+      "status": "applied",
+      "reason": "Renamed `required` to `required_bytes` in `check_layout`."
+    },
+    {
+      "id": "r1-7",
+      "status": "applied",
+      "reason": "Put each `Block` field on its own line and added a trailing comma."
+    },
+    {
+      "id": "r1-8",
+      "status": "applied",
+      "reason": "Used `QueueList` to name the shared queue list, its iterator type, and the staging and detached lists."
+    },
+    {
+      "id": "r1-9",
+      "status": "applied",
+      "reason": "Replaced `linked` and the bare iterator with an optional iterator. Subscription close and source teardown reset it under the lock."
+    },
+    {
+      "id": "r1-10",
+      "status": "applied",
+      "reason": "Named token zero `kUnboundConsumer` and initialized the atomic token counter so the first thread still gets token 1."
+    },
+    {
+      "id": "r1-11",
+      "status": "applied",
+      "reason": "Updated the `QueueBlock::waiting_pulls` comment to say it counts pulls waiting on `pull_cv`."
+    },
+    {
+      "id": "r1-12",
+      "status": "applied",
+      "reason": "Ordered the deleted `FrameFanout` constructors before its deleted assignment operators, as in `camera_gateway.hpp`, `CameraGateway`."
+    },
+    {
+      "id": "r1-13",
+      "status": "applied",
+      "reason": "Updated the `on_message` comment to say which fields it overwrites."
+    },
+    {
+      "id": "r1-14",
+      "status": "applied",
+      "reason": "Combined the holder search into one pass. The fallback comment now accounts for a full holder array that contains a matching frame."
+    },
+    {
+      "id": "r1-15",
+      "status": "applied",
+      "reason": "Added `[[nodiscard]]` to six helpers and made `stamp_distance` `constexpr`. Wrapped its declaration to stay within 100 columns."
+    },
+    {
+      "id": "r1-16",
+      "status": "applied",
+      "reason": "Made `drop_oldest` use `pop_oldest` to remove the ring entry and advance the head before passing the frame to the holders."
+    },
+    {
+      "id": "r1-17",
+      "status": "applied",
+      "reason": "Moved each `frames_cleared` increment into `clear_queue`, beside the removal it counts."
+    },
+    {
+      "id": "r1-18",
+      "status": "applied",
+      "reason": "Shared the closed flag update, queue clear, and wake in `close_queue`. Both callers hold the fan-out lock."
+    },
+    {
+      "id": "r1-19",
+      "status": "applied",
+      "reason": "Ordered the deleted `FanoutSubscription` constructors before its deleted assignment operators, as in `camera_gateway.hpp`, `CameraGateway`."
+    },
+    {
+      "id": "r1-20",
+      "status": "applied",
+      "reason": "Made `take` call `try_take` for a timeout of zero or less."
+    },
+    {
+      "id": "r1-21",
+      "status": "applied",
+      "reason": "Made `pull_under_lock` return the frame, an empty optional, or a failure code. `pull` builds the same error text after unlocking."
+    },
+    {
+      "id": "r1-22",
+      "status": "applied",
+      "reason": "Put the closing brace of the subscription stats initializer on its own line and added a trailing comma."
+    },
+    {
+      "id": "r1-23",
+      "status": "applied",
+      "reason": "Returned the local subscription directly. The return statement moves it into `Expected`."
+    },
+    {
+      "id": "r1-24",
+      "status": "applied",
+      "reason": "Moved admission into `try_admit` with an early return for each discard. The helper comment describes reference release before the duration sample."
+    },
+    {
+      "id": "r1-25",
+      "status": "applied",
+      "reason": "Used `std::max` to clamp negative callback durations to zero after the nanosecond conversion."
+    },
+    {
+      "id": "r1-26",
+      "status": "applied",
+      "reason": "Used a default `std::thread::id` for the unarmed `TestClock` hold."
+    },
+    {
+      "id": "r1-27",
+      "status": "applied",
+      "reason": "Made `steady_now` return early for other threads. The armed thread still clears the hold and waits under the same mutex."
+    },
+    {
+      "id": "r1-28",
+      "status": "applied",
+      "reason": "Grouped all three domain assertions before the eleven acquisition code assertions."
+    },
+    {
+      "id": "r1-29",
+      "status": "applied",
+      "reason": "Removed `view` and passed each payload vector directly to the span parameter in `ImageFrame::create`."
+    },
+    {
+      "id": "r1-30",
+      "status": "applied",
+      "reason": "Shared `SubscribeOptions` construction in `try_subscribe` for the helper and both `CapacityRange` loops."
+    },
+    {
+      "id": "r1-31",
+      "status": "applied",
+      "reason": "Added a direct `FrameResult` error check and used it for both pulls after teardown in `SourceGone`."
+    },
+    {
+      "id": "r1-32",
+      "status": "applied",
+      "reason": "Used a test helper for the ten calls that open admission at 8 bits and discard the epoch result."
+    },
+    {
+      "id": "r1-33",
+      "status": "applied",
+      "reason": "Used `kWakeLimit` for the two assertions that require a wake in less than 50 ms."
+    }
+  ]
+}
