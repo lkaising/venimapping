@@ -118,7 +118,7 @@ def audit(
     write(root, f"{folder}/findings.md", f"# Round {number} findings\n\n{sections}")
 
 
-def add_bugs(root: Path, bugs: list[str]) -> None:
+def add_bugs(root: Path, bugs: list[str], tag: str = "") -> None:
     for bug in bugs:
         if bug == "frozen":
             edit(
@@ -141,7 +141,7 @@ def add_bugs(root: Path, bugs: list[str]) -> None:
             edit(root, FANOUT_TEST, "#include <thread>\n", "#include <thread>\n" + BUG)
         elif bug == "build_error":
             (root / FANOUT_CPP).write_text(
-                (root / FANOUT_CPP).read_text() + "BUILD_ERROR\n"
+                (root / FANOUT_CPP).read_text() + f"BUILD_ERROR {tag}\n"
             )
         elif bug == "tidy":
             (root / FANOUT_CPP).write_text(
@@ -254,6 +254,8 @@ def write_outputs(prompt: str, stage: str, plan: dict, behavior: str) -> None:
         static(root, files, behavior)
     elif kind.endswith("-repair") and behavior != "nochange":
         repair(root, worktree, base, files)
+        # A repair that the scenario gives bugs fails to fix the check.
+        add_bugs(root, plan.get("bugs", []), stage)
     for rel in required:
         if not (root / rel).exists():
             write(root, rel, f"# Notes of {stage}\n\nBehavior: {behavior}\n")

@@ -138,10 +138,52 @@ def finish(run, stage: dict, attempt: dict, found: list[dict], extra: dict) -> N
     }
     result.update(extra)
     attempt["result"] = result
+    mark_last_passing(run, stage, result)
     run.event(
         f"{stage['id']} {'passed' if result['passed'] else 'failed'}: "
         f"{excerpt(result['detail'], 300)}"
     )
+
+
+def mark_last_passing(run, stage: dict, result: dict) -> None:
+    """Adds the last passing commit and the start commit of the round to a
+    failed result. The detail ends with them, so the stop reason keeps them
+    when the repairs run out."""
+    if result.get("passed") is not False or stage["kind"] == "baseline":
+        return
+    last = None
+    for s in run.stages():
+        if s["id"] == stage["id"]:
+            break
+        if (
+            s["status"] == "done"
+            and s.get("commit")
+            and s["kind"].endswith(CHECK_FAMILY + ("-tsan",))
+            and (s.get("result") or {}).get("passed")
+        ):
+            last = s
+    audit = run.state["stages"].get(f"r{round_of(stage)}-audit") or {}
+    start = (audit.get("attempts") or [{}])[-1].get("start_commit")
+    result["last_passing_commit"] = last["commit"] if last else None
+    result["round_start_commit"] = start
+    if last:
+        result["detail"] += (
+            f"; last passing check: {last['id']} at {last['commit'][:11]}"
+        )
+    if start:
+        result["detail"] += f"; round {round_of(stage)} started at {start[:11]}"
+
+
+def tidy_stage(run, stage: dict, attempt: dict, out_dir: Path) -> None:
+    """The core clang-tidy handler, with the last passing commit on a failure."""
+    statics.tidy_stage(run, stage, attempt, out_dir)
+    mark_last_passing(run, stage, attempt["result"])
+
+
+def includes_stage(run, stage: dict, attempt: dict, out_dir: Path) -> None:
+    """The core include audit handler, with the last passing commit on a failure."""
+    statics.includes_stage(run, stage, attempt, out_dir)
+    mark_last_passing(run, stage, attempt["result"])
 
 
 def missing_tool(
@@ -422,7 +464,7 @@ def round_kinds(number: int) -> tuple[dict, dict]:
             "tool": "harness",
             "numbered": True,
             "logs": "tidy",
-            "run": statics.tidy_stage,
+            "run": tidy_stage,
             "summary": f"{folder}/tidy-findings.md",
             "skip": unchanged_since(
                 ("-tidy", "-tidy-gate"), no_findings, "reported no finding"
@@ -433,7 +475,7 @@ def round_kinds(number: int) -> tuple[dict, dict]:
             "tool": "harness",
             "numbered": True,
             "logs": "includes",
-            "run": statics.includes_stage,
+            "run": includes_stage,
             "summary": f"{folder}/include-findings.md",
             "skip": unchanged_since(
                 ("-includes", "-includes-gate"), no_findings, "reported no finding"
@@ -464,7 +506,7 @@ def round_kinds(number: int) -> tuple[dict, dict]:
             "tool": "harness",
             "numbered": True,
             "logs": "tidy",
-            "run": statics.tidy_stage,
+            "run": tidy_stage,
             "gate": True,
             "summary": f"{folder}/tidy-findings.md",
             "skip": unchanged_since(
@@ -478,7 +520,7 @@ def round_kinds(number: int) -> tuple[dict, dict]:
             "tool": "harness",
             "numbered": True,
             "logs": "includes",
-            "run": statics.includes_stage,
+            "run": includes_stage,
             "gate": True,
             "summary": f"{folder}/include-findings.md",
             "skip": unchanged_since(
@@ -617,10 +659,12 @@ FAILURE_HINTS = [
         ),
     ),
     (
-        "the 3 repair rounds are used",
+        "last passing check:",
         (
-            "Read the repair notes of the round. Fix the files by hand, or decide on more "
-            "repair rounds in settings.json."
+            "The stop reason names the last passing check and the commit where the round "
+            "started. Read the repair notes of the round, and compare the code with "
+            "git diff <commit> HEAD -- src. Then decide: fix the files by hand, allow more "
+            "repair rounds in settings.json, or drop the round."
         ),
     ),
 ]

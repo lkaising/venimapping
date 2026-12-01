@@ -466,7 +466,8 @@ def success_scenario(root: Path, c: Checks) -> None:
         and "Total diff stat" in report
         and "| comments | 2 |" in report
         and "applied 2 findings" in report
-        and "image_frame.cpp" in report,
+        and "image_frame.cpp" in report
+        and "- Time: r1-tsan-1 attempt 1:" in report,
         "success: the report has each round, the findings by category, the fix "
         "counts, the files changed, and the final state",
     )
@@ -566,7 +567,7 @@ def interface_scenario(root: Path, c: Checks) -> None:
         ["interface"],
         "r1-check-1",
         ["Q5"],
-        ["image_frame.hpp", "ImageFrame::width", "std::uint64_t"],
+        ["image_frame.hpp", "ImageFrame::width", "unsigned long"],
     )
 
 
@@ -809,6 +810,48 @@ def race_scenario(root: Path, c: Checks) -> None:
     common_end_checks(c, ctx, name)
 
 
+def exhaust_scenario(root: Path, c: Checks) -> None:
+    bugs = {"bugs": ["build_error"]}
+    ctx = setup(
+        root,
+        {
+            "stages": {
+                "r2-fix": bugs,
+                "r2-fix-repair-1": bugs,
+                "r2-fix-repair-2": bugs,
+                "r2-fix-repair-3": bugs,
+            }
+        },
+    )
+    name = "exhaust"
+    code = run_once(ctx, "run1 (each round 2 build fails)")
+    state = state_of(ctx)
+    start = state["stages"]["r2-audit"]["attempts"][-1]["start_commit"]
+    result = state["stages"]["r2-check-4"]["result"]
+    c.check(
+        code == 2
+        and state["repairs"]["r2-fix"] == 3
+        and state["stages"]["r2-check-4"]["status"] == "failed"
+        and "the 3 repair rounds are used" in state["stop_reason"],
+        "exhaust: three round 2 repairs run, then the fourth failure stops the run",
+        " ".join(state["order"][12:22]),
+    )
+    c.check(
+        f"round 2 started at {start[:11]}" in state["stop_reason"]
+        and "last passing check: r1-tsan-1 at" in state["stop_reason"]
+        and result["round_start_commit"] == start
+        and result["last_passing_commit"] == state["stages"]["r1-tsan-1"]["commit"],
+        "exhaust: the stop names the last passing check and the round start commit",
+        state["stop_reason"][-200:],
+    )
+    c.check(
+        "drop the round" in state["stop_action"],
+        "exhaust: the stop action says how to decide",
+        state["stop_action"][:200],
+    )
+    common_end_checks(c, ctx, name)
+
+
 def records_scenario(root: Path, c: Checks) -> None:
     ctx = setup(root, {"stages": {"r1-audit": {"attempts": ["shallow", "ok"]}}})
     name = "records"
@@ -870,6 +913,7 @@ SCENARIOS = {
     "repair": repair_scenario,
     "race": race_scenario,
     "records": records_scenario,
+    "exhaust": exhaust_scenario,
     "resume": resume_scenario,
 }
 

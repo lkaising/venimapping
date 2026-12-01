@@ -65,45 +65,62 @@ CMAKE = f"{PKG}/CMakeLists.txt"
 PARTIAL_FILES = [ERROR_HPP, CMAKE]
 
 # The files of the frozen interface and what the check compares in each.
-# "all" compares each declaration, except a private member alias. A list
-# compares only the named records and variables. For a record named with a
-# trailing ":public", only its members outside the private part count.
+# "all" compares each declaration of a public header, with the exceptions
+# that Logan accepted on 2026-12-01: a private member may change, except
+# the layout of the private fields and the members in DESIGN_PRIVATE, and
+# a private member alias may change. A dict names records and the members
+# of each that count, or "all" for each member outside the private part.
 PUBLIC_HEADERS = [
     f"{INCLUDE}/types/error.hpp",
     f"{INCLUDE}/types/acquisition_error.hpp",
     f"{INCLUDE}/image_frame.hpp",
     f"{INCLUDE}/frame_source.hpp",
 ]
+FANOUT = "venimapping::camera::frame_support::FrameFanout"
 INTERFACE = {
     **{rel: "all" for rel in PUBLIC_HEADERS},
-    f"{PKG}/src/frame_support/frame_fanout.hpp": [
-        "venimapping::camera::frame_support::kMinQueueCapacity",
-        "venimapping::camera::frame_support::kMaxQueueCapacity",
-        "venimapping::camera::frame_support::FrameFanoutClock",
-        "venimapping::camera::frame_support::FrameFanout:public",
-    ],
-    f"{PKG}/test/fakes/test_clock.hpp": [
-        "venimapping::camera::fakes::TestClock:design",
-    ],
+    # Design section 7 names these members. waiting_pulls() and the queue
+    # capacity constants may change. The Fanout tests guard the range 1 to 4.
+    f"{PKG}/src/frame_support/frame_fanout.hpp": {
+        "venimapping::camera::frame_support::FrameFanoutClock": "all",
+        FANOUT: {
+            "FrameFanout",
+            "~FrameFanout",
+            "operator=",
+            "subscribe",
+            "open_admission",
+            "close_admission",
+            "stats",
+            "set_transport_lost",
+            "on_message",
+        },
+    },
+    # Design section 11 names these TestClock members. The other helpers
+    # may change.
+    f"{PKG}/test/fakes/test_clock.hpp": {
+        "venimapping::camera::fakes::TestClock": {
+            "realtime_ns",
+            "steady_now",
+            "advance",
+            "arm_hold",
+            "wait_until_held",
+            "release_hold",
+        },
+    },
 }
-# Design section 11 names these TestClock members.
-TEST_CLOCK_MEMBERS = {
-    "realtime_ns",
-    "steady_now",
-    "advance",
-    "arm_hold",
-    "wait_until_held",
-    "release_hold",
-}
+# Design section 7 names the private stage factory, and FrameFanout calls it
+# as a friend, so its signature stays frozen.
+DESIGN_PRIVATE = {"venimapping::camera::ImageFrame::stage"}
+# A new [[nodiscard]] is allowed. A removed one fails.
+NODISCARD = "WarnUnusedResultAttr"
 # The include path of each interface file, relative to the package.
 INCLUDE_DIRS = ["include", "src", "test"]
 
-# The CMake commands that name a target, an install, or an export. The
-# other commands may change if the build and the tests still pass.
+# The CMake commands that a consumer of the package sees. The sources of a
+# target compare as a set. For a library target, each link library counts,
+# and the PUBLIC and INTERFACE parts of its other properties count. Test
+# wiring and PRIVATE properties may change if the build and the tests pass.
 FROZEN_CMAKE = {
-    "add_library",
-    "add_executable",
-    "ament_add_gtest",
     "install",
     "ament_export_targets",
     "ament_export_dependencies",
@@ -113,6 +130,15 @@ FROZEN_CMAKE = {
     "project",
     "ament_package",
 }
+TARGET_COMMANDS = {"add_library", "add_executable", "ament_add_gtest"}
+LIBRARY_PROPERTIES = {
+    "target_include_directories",
+    "target_compile_features",
+    "target_compile_definitions",
+    "target_compile_options",
+    "target_link_options",
+}
+VISIBILITY = {"PUBLIC", "PRIVATE", "INTERFACE"}
 
 # A change may not add one of these. Each pattern gives the text that counts
 # as one suppression.
@@ -276,122 +302,188 @@ def split_function_type(text: str) -> tuple[str, str]:
     return text, ""
 
 
-def function_line(node: dict, name: str, access: str) -> str:
-    """Describes a function by its return type as written, its parameter
-    types without sugar, its qualifiers, flags, and attributes. A parameter
-    name is not part of the interface."""
+FUNCTIONS = (
+    "FunctionDecl",
+    "CXXMethodDecl",
+    "CXXConstructorDecl",
+    "CXXDestructorDecl",
+    "CXXConversionDecl",
+)
+TYPE_KINDS = ("CXXRecordDecl", "TypeAliasDecl", "TypedefDecl", "EnumDecl")
+
+
+def function_entry(node: dict, base: dict) -> dict:
+    """Describes a function. Its types get resolved later, so an alias and
+    the type that it names compare the same. A parameter name does not
+    count."""
     returns, qualifiers = split_function_type(
         (node.get("type") or {}).get("qualType", "")
     )
     params = [
-        type_of(p) for p in node.get("inner", []) if p.get("kind") == "ParmVarDecl"
+        (p.get("type") or {}).get("qualType", "")
+        for p in node.get("inner", [])
+        if p.get("kind") == "ParmVarDecl"
     ]
     flags = [
-        flag
-        for flag in ("inline", "constexpr", "virtual", "pure", "explicit", "isImplicit")
-        if node.get(flag)
+        f for f in ("inline", "constexpr", "virtual", "pure", "explicit") if node.get(f)
     ]
     for key in ("storageClass", "explicitlyDeleted", "explicitlyDefaulted"):
         if node.get(key):
             flags.append(f"{key}={node[key]}")
+    attrs = attributes(node)
     defaults = [
         print_json(p.get("inner", []))
         for p in node.get("inner", [])
         if p.get("kind") == "ParmVarDecl" and p.get("init")
     ]
-    return (
-        f"{node['kind']} {name} : {returns} ({', '.join(params)}) {qualifiers} access={access} "
-        f"flags={','.join(flags)} attrs={','.join(attributes(node))} "
-        f"defaults={defaults}"
-    )
+    return {
+        **base,
+        "what": "function",
+        "kind": node["kind"],
+        "types": [returns, *params],
+        "qualifiers": qualifiers,
+        "flags": flags,
+        "attrs": [a for a in attrs if a != NODISCARD],
+        "nodiscard": NODISCARD in attrs,
+        "defaults": defaults,
+        # An override without the virtual keyword is still virtual.
+        "virtual": bool(
+            node.get("virtual")
+            or node.get("pure")
+            or {"OverrideAttr", "FinalAttr"} & set(attrs)
+        ),
+    }
 
 
-def walk(node: dict, scope: str, access: str, out: list[tuple[str, str, str]]) -> None:
-    """Appends (qualified name, access, line) for each declaration in node."""
+def walk(
+    node: dict,
+    namespace: str,
+    record: str,
+    hidden: bool,
+    access: str,
+    out: list[dict],
+    member_types: dict[str, list[str]],
+) -> None:
+    """Appends an entry for each declaration in node, in source order.
+
+    hidden is true inside the private part of a record, also in a nested
+    record there.
+    """
     kind = node.get("kind", "")
     name = node.get("name", "")
-    qual = f"{scope}::{name}" if scope and name else (name or scope)
     if node.get("isImplicit") or kind in AST_SKIP_KINDS or kind.endswith("Attr"):
         return
+    scope = record or namespace
+    qual = f"{scope}::{name}" if scope and name else (name or scope)
+    base = {
+        "qual": qual,
+        "name": name,
+        "record": record,
+        "namespace": namespace,
+        "access": access,
+        "hidden": hidden,
+        "nodiscard": False,
+        "virtual": False,
+    }
     if kind == "NamespaceDecl":
+        inner = qual if name else f"{namespace}::(anonymous)"
         for child in node.get("inner", []):
-            walk(child, qual if name else f"{scope}::(anonymous)", "public", out)
+            walk(child, inner, "", False, "public", out, member_types)
     elif kind == "CXXRecordDecl":
         if not node.get("completeDefinition"):
-            out.append((qual, access, f"declaration {node.get('tagUsed')} {qual}"))
+            out.append(
+                {
+                    **base,
+                    "what": "declaration",
+                    "text": f"declaration {node.get('tagUsed')} {qual}",
+                }
+            )
             return
+        member_types[qual] = [
+            c["name"]
+            for c in node.get("inner", [])
+            if c.get("kind") in TYPE_KINDS and c.get("name") and not c.get("isImplicit")
+        ]
+        attrs = attributes(node)
         bases = [
             f"{b.get('access')} {'virtual ' if b.get('isVirtual') else ''}{type_of(b)}"
             for b in node.get("bases", [])
         ]
         out.append(
-            (
-                qual,
-                access,
-                (
-                    f"record {node.get('tagUsed')} {qual} access={access} bases={bases} "
-                    f"attrs={','.join(attributes(node))}"
-                ),
-            )
+            {
+                **base,
+                "what": "record",
+                "nodiscard": NODISCARD in attrs,
+                "text": f"{node.get('tagUsed')} access={access} bases={bases} "
+                f"attrs={','.join(a for a in attrs if a != NODISCARD)}",
+            }
         )
-        # The copy, move, and layout facts of the class. Only a file whose
-        # rule is "all" compares them, because private members change them.
-        data = print_json(node.get("definitionData", {}))
-        out.append((qual, access, f"recorddata {qual} {data}"))
+        # The copy, move, and layout facts of the class.
+        out.append(
+            {**base, "what": "data", "text": print_json(node.get("definitionData", {}))}
+        )
         inner_access = "public" if node.get("tagUsed") == "struct" else "private"
         for child in node.get("inner", []):
             if child.get("kind") == "AccessSpecDecl":
                 inner_access = child["access"]
                 continue
-            walk(child, qual, inner_access, out)
-    elif kind in (
-        "FunctionDecl",
-        "CXXMethodDecl",
-        "CXXConstructorDecl",
-        "CXXDestructorDecl",
-        "CXXConversionDecl",
-    ):
-        out.append((qual, access, function_line(node, qual, access)))
+            walk(
+                child,
+                namespace,
+                qual,
+                hidden or inner_access == "private",
+                inner_access,
+                out,
+                member_types,
+            )
+    elif kind in FUNCTIONS:
+        out.append(function_entry(node, base))
     elif kind in ("FieldDecl", "VarDecl"):
         flags = [
             f for f in ("constexpr", "inline", "mutable", "storageClass") if node.get(f)
         ]
-        init = print_json(node.get("inner", []))
         out.append(
-            (
-                qual,
-                access,
-                f"{kind} {qual} : {type_of(node)} access={access} flags={flags} init={init}",
-            )
+            {
+                **base,
+                "what": "field" if kind == "FieldDecl" else "var",
+                "text": f"{kind} : {type_of(node)} access={access} flags={flags} "
+                f"init={print_json(node.get('inner', []))}",
+            }
         )
     elif kind == "EnumDecl":
+        base_type = (node.get("fixedUnderlyingType") or {}).get("qualType", "")
         out.append(
-            (
-                qual,
-                access,
-                (
-                    f"enum {qual} scoped={node.get('scopedEnumTag', '')} "
-                    f"base={(node.get('fixedUnderlyingType') or {}).get('qualType', '')} access={access}"
-                ),
-            )
+            {
+                **base,
+                "what": "enum",
+                "text": f"enum scoped={node.get('scopedEnumTag', '')} base={base_type}",
+            }
         )
         for child in node.get("inner", []):
             if child.get("kind") == "EnumConstantDecl":
                 out.append(
-                    (
-                        qual,
-                        access,
-                        f"enumerator {qual}::{child['name']} = {print_json(child.get('inner', []))}",
-                    )
+                    {
+                        **base,
+                        "what": "enumerator",
+                        "qual": f"{qual}::{child['name']}",
+                        "text": f"= {print_json(child.get('inner', []))}",
+                    }
                 )
     elif kind in ("TypeAliasDecl", "TypedefDecl"):
-        out.append((qual, access, f"alias {qual} = {type_of(node)} access={access}"))
+        out.append(
+            {**base, "what": "alias", "text": f"= {type_of(node)} access={access}"}
+        )
     elif kind == "FriendDecl":
         out.append(
-            (scope, access, f"friend of {scope}: {type_of(node) or print_json(node)}")
+            {
+                **base,
+                "what": "friend",
+                "qual": f"{scope}::(friend)",
+                "text": f"{type_of(node) or print_json(node)}",
+            }
         )
     else:
-        out.append((qual, access, f"{kind} {qual} access={access} {print_json(node)}"))
+        out.append({**base, "what": "other", "text": f"{kind} {print_json(node)}"})
 
 
 def decode_stream(text: str) -> list[dict]:
@@ -407,22 +499,17 @@ def decode_stream(text: str) -> list[dict]:
         objects.append(found)
 
 
-def header_declarations(
-    ctx: Context, rel: str
-) -> tuple[list[tuple[str, str, str]], str]:
-    """Dumps the AST of one header and returns its own declarations.
-
-    The translation unit includes only the header. A top-level namespace
-    belongs to the header when the header includes it directly from the
-    translation unit.
-    """
-    package = ctx.worktree / PKG
+def include_path(rel: str) -> str:
+    """Returns the include spelling of a header: its path below include/,
+    src/, or test/ of the package."""
     inside = Path(rel).relative_to(PKG)
-    include = str(inside.relative_to(inside.parts[0]))
-    folder = ctx.log_dir / "interface"
-    folder.mkdir(parents=True, exist_ok=True)
-    unit = folder / "unit.cpp"
-    unit.write_text(f'#include "{include}"\n')
+    return str(inside.relative_to(inside.parts[0]))
+
+
+def run_clang(
+    ctx: Context, folder: Path, unit: str, extra: list[str]
+) -> tuple[str, str]:
+    package = ctx.worktree / PKG
     argv = [
         *ctx.clang,
         "-x",
@@ -430,11 +517,8 @@ def header_declarations(
         "-std=c++23",
         "-fsyntax-only",
         *[f"-I{package / d}" for d in INCLUDE_DIRS],
-        "-Xclang",
-        "-ast-dump=json",
-        "-Xclang",
-        "-ast-dump-filter=venimapping",
-        unit.name,
+        *extra,
+        unit,
     ]
     result = subprocess.run(
         argv,
@@ -445,45 +529,167 @@ def header_declarations(
         check=False,
     )
     if result.returncode != 0:
-        return [], f"{' '.join(argv)} exit {result.returncode}: {result.stderr[-600:]}"
-    out: list[tuple[str, str, str]] = []
-    for top in decode_stream(result.stdout):
+        return "", f"{' '.join(argv)} exit {result.returncode}: {result.stderr[-600:]}"
+    return result.stdout, ""
+
+
+def header_declarations(ctx: Context, rel: str) -> tuple[list[dict], dict, str]:
+    """Dumps the AST of one header and returns its own declarations.
+
+    The translation unit includes only the header. A top-level namespace
+    belongs to the header when the header includes it directly from the
+    translation unit. Also returns the type names of each record.
+    """
+    folder = ctx.log_dir / "interface"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "unit.cpp").write_text(f'#include "{include_path(rel)}"\n')
+    dump, error = run_clang(
+        ctx,
+        folder,
+        "unit.cpp",
+        ["-Xclang", "-ast-dump=json", "-Xclang", "-ast-dump-filter=venimapping"],
+    )
+    if error:
+        return [], {}, error
+    out: list[dict] = []
+    member_types: dict[str, list[str]] = {}
+    for top in decode_stream(dump):
         where = top.get("loc", {})
         where = where.get("expansionLoc", where)
-        if (where.get("includedFrom") or {}).get("file") == unit.name:
-            walk(top, "", "public", out)
-    return out, ""
+        if (where.get("includedFrom") or {}).get("file") == "unit.cpp":
+            walk(top, "", "", False, "public", out, member_types)
+    return out, member_types, ""
 
 
-def frozen_lines(rel: str, found: list[tuple[str, str, str]]) -> list[str]:
-    """Keeps the declarations that the interface rule of the file freezes."""
+TYPE_RE = re.compile(
+    r"^(?P<cv>const )?(?P<base>.+?)(?P<tail>(?: ?(?:&&|&|\*|const))*)$"
+)
+
+
+def qualify(text: str, record: str, member_types: dict[str, list[str]]) -> str:
+    """Qualifies the member type names of the record and its outer records,
+    so the type resolves at namespace scope."""
+    scopes = [r for r in member_types if record == r or record.startswith(r + "::")]
+    for scope in sorted(scopes, key=len, reverse=True):
+        for name in member_types[scope]:
+            text = re.sub(rf"(?<![\w:]){re.escape(name)}\b", f"::{scope}::{name}", text)
+    return text
+
+
+def resolve_types(
+    ctx: Context, rel: str, entries: list[dict], member_types: dict[str, list[str]]
+) -> tuple[dict, str]:
+    """Returns the type without sugar of each function type of the header.
+
+    The probe declares one alias for each type next to the header, with
+    access checks off so that a private member type resolves, and reads
+    the type that clang resolves it to. A const, a reference, and a pointer
+    around the type stay as written.
+    """
+    wanted: dict[tuple[str, str, str], int] = {}
+    for entry in entries:
+        for text in entry.get("types", []):
+            wanted.setdefault((entry["namespace"], entry["record"], text), len(wanted))
+    lines = [f'#include "{include_path(rel)}"']
+    parts = {}
+    for (namespace, record, text), index in wanted.items():
+        match = TYPE_RE.match(qualify(text, record, member_types))
+        parts[index] = match
+        lines.append(
+            f"namespace {namespace} {{ using quality_probe_{index} = "
+            f"{match['base']}; }}"
+        )
+    folder = ctx.log_dir / "interface"
+    (folder / "types.cpp").write_text("\n".join(lines) + "\n")
+    dump, error = run_clang(
+        ctx,
+        folder,
+        "types.cpp",
+        [
+            "-Xclang",
+            "-fno-access-control",
+            "-Xclang",
+            "-ast-dump=json",
+            "-Xclang",
+            "-ast-dump-filter=quality_probe_",
+        ],
+    )
+    if error:
+        return {}, f"the type probe did not build: {error}"
+    resolved = {
+        int(o["name"].rsplit("_", 1)[1]): type_of(o)
+        for o in decode_stream(dump)
+        if o.get("kind") == "TypeAliasDecl"
+    }
+    found = {}
+    for key, index in wanted.items():
+        match = parts[index]
+        found[key] = (
+            f"{match['cv'] or ''}{resolved.get(index, match['base'])}{match['tail']}"
+        )
+    return found, ""
+
+
+def render(entry: dict, types: dict) -> str:
+    """Returns the line of one entry. A private field keeps its type and
+    place, not its name. A private nested record keeps its fields."""
+    qual = entry["qual"]
+    if entry["hidden"] and entry["what"] in ("field", "record", "data"):
+        qual = f"a private member of {entry['record']}"
+    if entry["what"] == "function":
+        resolved = [
+            types[(entry["namespace"], entry["record"], t)] for t in entry["types"]
+        ]
+        line = (
+            f"{entry['kind']} {qual} : {resolved[0]} ({', '.join(resolved[1:])}) "
+            f"{entry['qualifiers']} access={entry['access']} "
+            f"flags={','.join(entry['flags'])} attrs={','.join(entry['attrs'])} "
+            f"defaults={entry['defaults']}"
+        )
+    else:
+        line = f"{entry['what']} {qual} {entry['text']}"
+    return line + (" +nodiscard" if entry["nodiscard"] else "")
+
+
+def kept(rel: str, entry: dict) -> bool:
+    """Tells if the interface rule of the file freezes the entry."""
     rule = INTERFACE[rel]
-    kept = []
-    for qual, access, line in found:
-        if rule != "all" and line.startswith("recorddata "):
-            continue
-        if rule == "all":
-            if line.startswith("alias ") and access == "private":
-                continue
-            kept.append(line)
-            continue
-        for entry in rule:
-            name, part = entry, ""
-            if entry.endswith((":public", ":design")):
-                name, _, part = entry.rpartition(":")
-            if qual == name:
-                kept.append(line)
-            elif qual.startswith(name + "::") or line.startswith(f"friend of {name}:"):
-                member = qual[len(name) + 2 :].split("::")[0]
-                if (
-                    part == "public"
-                    and access != "private"
-                    or part == "design"
-                    and member in TEST_CLOCK_MEMBERS
-                    or not part
-                ):
-                    kept.append(line)
-    return kept
+    if rule == "all":
+        if entry["hidden"]:
+            return entry["what"] in ("field", "record", "data", "friend") or (
+                entry["qual"] in DESIGN_PRIVATE
+            )
+        return True
+    for name, members in rule.items():
+        if entry["qual"] == name and entry["what"] == "record":
+            return True
+        if entry["record"] == name and not entry["hidden"] and entry["what"] != "data":
+            return members == "all" or entry["name"] in members
+    return False
+
+
+def frozen_lines(ctx: Context, rel: str) -> tuple[list[str], str]:
+    """Returns the frozen lines of one header. The fields, the virtual
+    functions, and the other declarations keep their order. The other
+    functions compare as a sorted list, so their order may change."""
+    entries, member_types, error = header_declarations(ctx, rel)
+    if error:
+        return [], error
+    entries = [e for e in entries if kept(rel, e)]
+    types, error = resolve_types(ctx, rel, entries, member_types)
+    if error:
+        return [], error
+    ordered = [
+        render(e, types)
+        for e in entries
+        if not (e["what"] == "function" and not e["virtual"])
+    ]
+    free = sorted(
+        render(e, types)
+        for e in entries
+        if e["what"] == "function" and not e["virtual"]
+    )
+    return ordered + free, ""
 
 
 TO_STRING_PROBE = """#include <cstdio>
@@ -543,9 +749,8 @@ def to_string_probe(ctx: Context) -> tuple[str, str]:
 CMAKE_COMMAND_RE = re.compile(r"(\w+)\s*\(")
 
 
-def cmake_commands(text: str) -> list[str]:
-    """Returns each frozen CMake command, without comments and with single
-    spaces."""
+def cmake_calls(text: str) -> list[tuple[str, list[str]]]:
+    """Returns each CMake command and its arguments, without comments."""
     lines = [re.sub(r"(^|\s)#.*$", "", line) for line in text.splitlines()]
     flat = " ".join(lines)
     found, index = [], 0
@@ -558,19 +763,58 @@ def cmake_commands(text: str) -> list[str]:
             depth += {"(": 1, ")": -1}.get(flat[end], 0)
             if depth == 0:
                 break
-        if match.group(1) in FROZEN_CMAKE:
-            found.append(" ".join(flat[match.start() : end + 1].split()))
+        found.append((match.group(1), flat[match.end() : end].split()))
         index = end + 1
+
+
+def visibility_groups(args: list[str], keep: set[str] | None) -> str:
+    """Groups the arguments after each visibility keyword and sorts each
+    group. keep limits the groups. None keeps each one."""
+    groups: dict[str, list[str]] = {}
+    current = ""
+    for arg in args:
+        if arg in VISIBILITY:
+            current = arg
+            continue
+        groups.setdefault(current, []).append(arg)
+    return "; ".join(
+        f"{k or 'plain'}: {' '.join(sorted(v))}"
+        for k, v in sorted(groups.items())
+        if keep is None or k in keep
+    )
+
+
+def cmake_commands(text: str) -> list[str]:
+    """Returns the frozen CMake commands as a sorted list."""
+    calls = cmake_calls(text)
+    libraries = {args[0] for name, args in calls if name == "add_library" and args}
+    found = []
+    for name, args in calls:
+        if name in TARGET_COMMANDS and args:
+            found.append(f"{name}({args[0]} {' '.join(sorted(args[1:]))})")
+        elif name in FROZEN_CMAKE:
+            found.append(f"{name}({' '.join(args)})")
+        elif not args or args[0] not in libraries:
+            continue
+        elif name == "target_link_libraries":
+            found.append(f"{name}({args[0]} {visibility_groups(args[1:], None)})")
+        elif name == "set_target_properties":
+            found.append(f"{name}({' '.join(args)})")
+        elif name in LIBRARY_PROPERTIES:
+            groups = visibility_groups(args[1:], {"PUBLIC", "INTERFACE"})
+            if groups:
+                found.append(f"{name}({args[0]} {groups})")
+    return sorted(found)
 
 
 def interface_snapshot(ctx: Context) -> dict:
     """Returns the frozen interface: declarations, probe, and CMake commands."""
     snapshot: dict = {"declarations": {}, "errors": []}
     for rel in INTERFACE:
-        found, error = header_declarations(ctx, rel)
+        lines, error = frozen_lines(ctx, rel)
         if error:
             snapshot["errors"].append(f"{rel}: {error}")
-        snapshot["declarations"][rel] = frozen_lines(rel, found)
+        snapshot["declarations"][rel] = lines
     snapshot["to_string"], error = to_string_probe(ctx)
     if error:
         snapshot["errors"].append(error)
@@ -578,8 +822,13 @@ def interface_snapshot(ctx: Context) -> dict:
     return snapshot
 
 
+def without_nodiscard(lines: list[str]) -> list[str]:
+    return [line.removesuffix(" +nodiscard") for line in lines]
+
+
 def snapshot_differences(before: dict, after: dict) -> list[str]:
-    """Returns a short unified diff for each part that differs."""
+    """Returns a short unified diff for each part that differs. A new
+    [[nodiscard]] is not a difference. A removed one is."""
     problems = []
     parts = [
         (
@@ -598,16 +847,24 @@ def snapshot_differences(before: dict, after: dict) -> list[str]:
     )
     parts.append(("frozen CMake commands", before["cmake"], after["cmake"]))
     for label, old, new in parts:
-        if old == new:
-            continue
-        diff = [
-            line
-            for line in difflib.unified_diff(old, new, lineterm="", n=0)
-            if line[:1] in "+-" and line[:3] not in ("+++", "---")
-        ]
-        problems.append(
-            f"{label} changed: " + " | ".join(line[:300] for line in diff[:6])
-        )
+        removed = Counter(
+            line for line in old if line.endswith(" +nodiscard")
+        ) - Counter(line for line in new if line.endswith(" +nodiscard"))
+        old, new = without_nodiscard(old), without_nodiscard(new)
+        if old != new:
+            diff = [
+                line
+                for line in difflib.unified_diff(old, new, lineterm="", n=0)
+                if line[:1] in "+-" and line[:3] not in ("+++", "---")
+            ]
+            problems.append(
+                f"{label} changed: " + " | ".join(line[:300] for line in diff[:6])
+            )
+        elif removed:
+            problems.append(
+                f"{label} lose [[nodiscard]]: "
+                + " | ".join(line[:200] for line in removed)
+            )
     return problems
 
 

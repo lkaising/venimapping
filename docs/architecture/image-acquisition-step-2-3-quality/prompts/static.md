@@ -35,8 +35,9 @@ endpoints of steps 2 and 3.
 2. Do not add a `NOLINT` or a `#pragma`. The Q6 check fails on a new one.
 3. Follow the naming rules in `.clang-tidy` and the reference code.
 4. A fix in a public header must keep each declaration that the Q5 check
-   compares. If the only fix changes the interface, do not apply it. Write
-   it in `static-fixes.md`, so that Logan can decide.
+   compares. "Frozen endpoints" in "Your role" gives what may change. If
+   the only fix changes the interface, do not apply it. Write it in
+   `static-fixes.md`, so that Logan can decide.
 5. If a finding is in a file out of scope, do not change the file. Write
    it in `static-fixes.md`.
 

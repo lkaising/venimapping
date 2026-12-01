@@ -40,7 +40,7 @@ Do these steps in this order.
 8. In a test, keep each case, its suite and name, and what each assertion
    checks.
 9. In a public header, keep each declaration that the Q5 check compares.
-   A comment, a function body, or the layout may change.
+   "Frozen endpoints" in "Your role" gives what may change.
 10. If a finding cites a reference file, read that function first and
     follow its pattern.
 

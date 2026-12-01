@@ -76,10 +76,13 @@ checks below are the minimum.
    2. Keep every test case, its name, and what each assertion checks.
 
 A change to a public header must keep each declaration that the Q5 check
-compares. In a public header, a finding may change a comment, a function
-body, or the layout. It may not change a signature, a field, an access
-level, or an attribute. A change to a private member of a public class
-also fails Q5, except a new private member alias.
+compares. "Frozen endpoints" in "Your role" gives the rules. In short, a
+finding may change a comment, a function body, the layout, a private
+member function, a private member alias, the name of a private field, and
+the order of the functions that are not virtual. It may add a
+`[[nodiscard]]`. It may not change a public signature, `noexcept`, a field
+type or its place, an access level, the private `ImageFrame::stage`, or
+the order of the fields and the virtual functions.
 
 ### What a finding must say
 

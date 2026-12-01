@@ -191,109 +191,101 @@ sharper reason on a kept `NOLINT` passes, and a new or wider one fails.
 Q5 makes a clang AST dump of each interface header alone, with
 `clang++-20 -std=c++23 -Xclang -ast-dump=json -Xclang -ast-dump-filter=venimapping`.
 It keeps the declarations of the header itself and writes one line for
-each. A line holds the kind, the qualified name, the access, the return
-type as written, the parameter types without sugar, the qualifiers such as
-`const` and `noexcept`, the flags `static`, `virtual`, `pure`, `inline`,
-`constexpr`, `explicit`, deleted, and defaulted, the attributes such as
-`[[nodiscard]]`, `final`, and `override`, the default arguments, the field
-types without sugar and their default values, the enum values, the bases,
-and the friends. Member order counts. A comment, a function body, a
-parameter name, and the layout do not count. The check fails on any
-difference and prints the lines that differ.
+each. A second clang run resolves each return and parameter type: a probe
+declares one alias for each type next to the header, with access checks
+off, and reads the type that clang resolves it to. So an alias and the
+type that it names compare the same. The check fails on a difference and
+prints the lines that differ.
 
-The frozen list, from design sections 7, 9, 11, and 13 and the headers:
+A function line holds the kind, the qualified name, the access, the
+resolved return and parameter types, the qualifiers such as `const` and
+`noexcept`, the flags `static`, `virtual`, `pure`, `inline`, `constexpr`,
+`explicit`, deleted, and defaulted, the other attributes, and the default
+arguments. A field line holds its type and default value. A comment, a
+function body, a parameter name, and the layout do not count.
 
-1. `types/error.hpp`, all of it. `ErrorDomain : std::uint8_t` with
-   `kDriver = 0`, `kGateway = 1`, `kAcquisition = 2`. `class [[nodiscard]]
-   Error final` with `from_driver`, `from_gateway`, and `from_acquisition`,
-   each `[[nodiscard]] static constexpr Error (std::int32_t, std::string)
+### Rules
+
+Logan decided these rules on 2026-12-01.
+
+1. Private members. A private member function, a private member alias,
+   and a private constructor may change. A private field may change its
+   name, but its type and its place stay, so the object layout stays. A
+   private nested record keeps its field types and their order. The
+   private `ImageFrame::stage` and its signature stay frozen, and so does
+   the friend `FrameFanout`, because design section 7 names both and
+   `FrameFanout` calls `stage`.
+2. Order. The fields and the virtual functions keep their order. The
+   other functions compare as a sorted list, so their order may change.
+3. Attributes. A new `[[nodiscard]]` passes. A removed one fails. The
+   S2.1w warning check shows a caller in the package that drops a
+   `[[nodiscard]]` result. `noexcept` is part of the function type, so a
+   change fails.
+4. Aliases. An alias in a public return or parameter type passes when it
+   names the same type. A new alias at namespace level in a public header
+   fails, because it grows the interface.
+5. `FrameFanout::waiting_pulls()` may change. The harness cannot prove
+   that a new way to detect a waiting pull is deterministic. The Fanout
+   tests must pass, and the audit of the next round checks the change.
+6. The `TestClock` helpers that design section 11 does not name may change.
+7. The queue capacity constants may change their name and place. The test
+   `Fanout.CapacityRange` guards the range 1 to 4.
+8. The `to_string` texts stay exact, also the fallback `unknown`.
+9. CMake. What a consumer sees stays: the target commands and their
+   sources as a set, the installs, the exports, the `find_package` calls,
+   each link library of a library target, and the `PUBLIC` and `INTERFACE`
+   properties of a library target. A `PRIVATE` property, the order of the
+   sources, and the test wiring may change, if the build and the tests
+   pass. The scope check still limits a change to the step 2-3 lines.
+10. `QueueBlock` and `SharedState` may change. The Fanout tests and
+    ThreadSanitizer guard the locking, the ownership, and the queues.
+
+### Frozen list
+
+1. `types/error.hpp`: `ErrorDomain : std::uint8_t` with `kDriver = 0`,
+   `kGateway = 1`, `kAcquisition = 2`. `class [[nodiscard]] Error final`
+   with `from_driver`, `from_gateway`, and `from_acquisition`, each
+   `[[nodiscard]] static constexpr Error (std::int32_t, std::string)
    noexcept`, and `domain()`, `code()`, and `text()`, each
-   `[[nodiscard]] constexpr ... const noexcept`. The private constructor
-   and the fields `domain_`, `code_`, and `text_`.
-2. `types/acquisition_error.hpp`, all of it. `AcquisitionCode :
-   std::int32_t` with the 11 names and the values 1 to 11.
-   `[[nodiscard]] inline Error acquisition_error(AcquisitionCode,
-   std::string)`. `[[nodiscard]] constexpr bool is_acquisition(const Error&,
-   AcquisitionCode) noexcept`. `[[nodiscard]] constexpr std::string_view
-   to_string(AcquisitionCode) noexcept`.
-3. `image_frame.hpp`, all of it. The forward declaration of
+   `[[nodiscard]] constexpr ... const noexcept`. The types and order of the
+   private fields. The Q1 scope check also freezes each line of this file
+   outside the step 2-3 lines.
+2. `types/acquisition_error.hpp`: `AcquisitionCode : std::int32_t` with the
+   11 names and the values 1 to 11. `acquisition_error`, `is_acquisition`,
+   and `to_string` with their signatures.
+3. `image_frame.hpp`: the forward declaration of
    `frame_support::FrameFanout`. `ImageFrameFields` with its 10 fields in
    order, their types, and their defaults. `ImageFrame final` with
-   `[[nodiscard]] static Expected<ImageFrame> create(ImageFrameFields,
-   std::shared_ptr<const void>, std::span<const std::byte>)`, the 10
-   accessors `width` to `pixels`, each `[[nodiscard]] ... const noexcept`
-   with its return type, the friend `FrameFanout`, and the private parts:
-   `Block` with `fields`, `owner`, and `pixels`, the `stage` factory, the
-   `explicit ... noexcept` constructor, and `block_`.
-4. `frame_source.hpp`, all of it. `SubscribeOptions` with `capacity = 1`.
+   `create`, the 10 accessors `width` to `pixels`, each `... const
+   noexcept` with its return type, the friend `FrameFanout`, the private
+   `stage`, the layout of `Block`, and the type of the private field.
+4. `frame_source.hpp`: `SubscribeOptions` with `capacity = 1`.
    `FrameSubscriptionStats` (3 fields), `EpochStart` (2 fields), and
    `FrameSourceStats` (11 fields), each in order with its default.
    `FrameSubscription` and `FrameSource`: deleted copy and move, a virtual
    defaulted destructor, a protected default constructor, and the pure
-   virtual methods `take`, `try_take`, `close`, `stats`, `subscribe`,
-   `matched_publishers`, `open_admission`, and `close_admission` with their
-   signatures and attributes.
-5. `src/frame_support/frame_fanout.hpp`, in part. `kMinQueueCapacity = 1`
-   and `kMaxQueueCapacity = 4`. All of `FrameFanoutClock`: deleted copy and
-   move, the virtual destructor, the protected constructor, and
-   `[[nodiscard]] virtual std::int64_t realtime_ns() const = 0` and
-   `[[nodiscard]] virtual std::chrono::steady_clock::time_point steady_now()
-   const = 0`. The members of `FrameFanout` outside its private part: the
-   `explicit` constructor from `FrameFanoutClock&`, the destructor, deleted
-   copy and move, `subscribe`, `open_admission`, `close_admission`,
-   `stats`, `set_transport_lost`, `waiting_pulls`, and `on_message`.
-6. `test/fakes/test_clock.hpp`, in part. `TestClock final : public
-   FrameFanoutClock` and the members that design section 11 names:
-   `realtime_ns`, `steady_now`, `advance`, `arm_hold`, `wait_until_held`,
-   and `release_hold`.
-7. The layout facts of each class in the public headers: copy, move,
-   trivial, aggregate, and abstract, from the AST `definitionData`.
+   virtual methods in their order, with their signatures.
+5. `src/frame_support/frame_fanout.hpp`: all of `FrameFanoutClock`. The
+   `FrameFanout` members that design section 7 names: the `explicit`
+   constructor from `FrameFanoutClock&`, the destructor, deleted copy and
+   move, `subscribe`, `open_admission`, `close_admission`, `stats`,
+   `set_transport_lost`, and `on_message`.
+6. `test/fakes/test_clock.hpp`: `TestClock final : public
+   FrameFanoutClock` and `realtime_ns`, `steady_now`, `advance`,
+   `arm_hold`, `wait_until_held`, and `release_hold`.
+7. The copy, move, trivial, aggregate, and abstract facts of each class in
+   the public headers, from the AST `definitionData`.
 8. The text that `to_string` gives for each value from -1 to 13. A probe
    program prints them. The tests check only two of the 11 texts.
-9. The CMake commands that name a target, an install, or an export:
-   `project`, `find_package`, `add_library`, `add_executable`,
-   `ament_add_gtest`, `install`, `ament_export_targets`,
-   `ament_export_dependencies`, and `ament_package`, with their arguments,
-   in order, without comments and layout.
+9. The CMake commands of rule 9.
 10. The gtest case list of each target, by Q3.
 
-These may change: each `.cpp` file, the anonymous namespaces, `QueueBlock`
-and `SharedState` in `frame_fanout.hpp`, the private part of
-`FrameFanout`, the `TestClock` members that the design does not name, the
-private part of `TestClock`, each test helper, and the other CMake
-commands, such as `target_link_libraries` and
-`target_include_directories`. The build and the tests still guard them.
+### Limits of the check
 
-### Items for Logan to decide before the run
-
-I was not sure that these are frozen. The harness takes the strict choice
-for each, so a decision to relax one is a change to `checks.py`.
-
-1. The private members of a class in a public header are frozen, except
-   a new private member alias. The design names `stage` and the friend,
-   but not `Block` or `block_`. So the pass cannot rename `block_`.
-2. Member order in a public header is frozen, also for methods. Order
-   matters for fields and for virtual methods. For other methods it is
-   only layout.
-3. Adding `noexcept` or `[[nodiscard]]` to a public declaration fails Q5.
-   So checklist item 2.4 applies only outside the public headers.
-4. The interface compares return types as written. A private member alias
-   in the return type of a public member fails Q5. The prompts say so.
-   Parameter types and field types compare without sugar, except inside a
-   reference, where clang keeps the spelling.
-5. `FrameFanout::waiting_pulls()` is frozen. The design does not name it.
-   Two tests use it to wait for a pull.
-6. The `TestClock` extras `kWaitLimit`, `hold_expired`, and `steady_reads`
-   are not frozen. The tests use them, so a change shows in the build.
-7. The names `kMinQueueCapacity` and `kMaxQueueCapacity` are frozen. The
-   design gives the range 1 to 4, not the names.
-8. The `to_string` texts are frozen. The design declares `to_string` but
-   does not give the texts.
-9. In `CMakeLists.txt`, the commands that are not frozen can change, if
-   the build and the tests still pass.
-10. `QueueBlock` and `SharedState` are not frozen. Design section 12 names
-    "the shared state and queue block" as content of `frame_fanout.hpp`,
-    but no code outside `frame_fanout.cpp` uses them.
+1. A reference or a pointer keeps its `const` and its `&` or `*` as
+   written. The type inside it resolves.
+2. The check resolves types with access checks off. It reads only the
+   declarations, not the code that uses them.
 
 ## Include audit environment
 
@@ -405,9 +397,11 @@ The scenarios:
 
 1. units: the report parsers, the audit environment, the scope lines, the
    suppression count, the CMake commands, the agent records, and the
-   interface rules on a copy of the real headers. A comment, a body, a
-   parameter name, a private alias, and private details keep the
-   interface. Twelve real changes each fail it.
+   interface rules on a copy of the real headers. One copy makes each
+   change that the rules allow, together, and keeps the interface. Each of
+   18 other copies makes one change that the rules forbid, and each fails
+   the check. Each copy must parse, so a compile error cannot pass as a
+   found change.
 2. success: three rounds in order, each agent stage on its account, the
    static stages skipped and recorded, the report, and the prompts.
 3. scope: a fix that writes a gateway file fails its stage. The resume
@@ -446,11 +440,16 @@ the run folder, and the audit environment.
    both reports.
 3. A real ThreadSanitizer report. The step 2-3 run tested that path.
 
-## Open questions
+## Run control
 
-1. Should ThreadSanitizer run after each round, or only once at the end?
-   It runs after each round now. A round with no source change skips it.
-2. If the repairs run out in round 2 or 3, should the run stop, or revert
-   that round and continue? It stops now. A revert would need a core
-   feature that resets the worktree to a commit and drops stages.
-3. The items in "Items for Logan to decide before the run".
+Logan decided these on 2026-12-01.
+
+1. ThreadSanitizer runs after each round that changes a source file. A
+   round with no source change skips it. The report gives the time of
+   each ThreadSanitizer attempt, so that Logan can revisit this choice
+   after the first real run.
+2. When the repairs of a round run out, the run stops. The failed result
+   and the stop reason name the last passed check with its commit and the
+   commit where the round started. Logan then compares the code with
+   `git diff <commit> HEAD -- src` and decides to fix the files, allow
+   more repairs, or drop the round.

@@ -105,19 +105,38 @@ failed check starts a repair. The checks:
 5. Q5, interface: a clang AST dump of the public headers must match the
    run base. The public headers are `types/error.hpp`,
    `types/acquisition_error.hpp`, `image_frame.hpp`, and
-   `frame_source.hpp`. The dump compares each declaration: types,
-   functions, return and parameter types, `const`, `noexcept`,
-   `[[nodiscard]]`, `virtual`, `constexpr`, `inline`, `static`, access,
-   enum names and values, struct fields with their order and default
-   values, the friend, and the private members. A parameter name, a
-   comment, a function body, and the layout do not count. In
-   `frame_fanout.hpp`, the check compares `kMinQueueCapacity`,
-   `kMaxQueueCapacity`, all of `FrameFanoutClock`, and the members of
-   `FrameFanout` outside its private part. In `test_clock.hpp`, it compares
-   the `TestClock` class line and the members that design section 11
-   names. The check also compares the text that `to_string` gives for each
-   code, and the CMake commands that name a target, an install, or an
-   export.
+   `frame_source.hpp`. The check resolves each type to the type that it
+   names, so an alias and its type compare the same.
+   1. These must not change: each public and protected declaration, its
+      return and parameter types, `const`, `noexcept`, `virtual`,
+      `constexpr`, `inline`, `static`, and access, the enum names and
+      values, the struct fields with their order and default values, the
+      friend, the copy and move rules of each class, and the order of the
+      fields and of the virtual functions.
+   2. A private field may change its name, but not its type or its place.
+      The private `ImageFrame::stage` and its signature stay, because the
+      design names it.
+   3. These may change: a private member function, a private member alias,
+      a parameter name, a comment, a function body, the layout, and the
+      order of the functions that are not virtual. A new `[[nodiscard]]` is
+      allowed. A removed one fails.
+   4. In `frame_fanout.hpp`, all of `FrameFanoutClock` is frozen, and the
+      `FrameFanout` members that design section 7 names: the constructor,
+      the destructor, copy and move, `subscribe`, `open_admission`,
+      `close_admission`, `stats`, `set_transport_lost`, and `on_message`.
+      `waiting_pulls()`, the queue capacity constants, `QueueBlock`, and
+      `SharedState` may change. The Fanout tests must still detect a
+      waiting pull in a deterministic way, and capacity 1 to 4 must still
+      be the accepted range.
+   5. In `test_clock.hpp`, the `TestClock` class line and the members that
+      design section 11 names are frozen. The other helpers may change.
+   6. The text that `to_string` gives for each code, and for a value
+      outside the codes, must not change.
+   7. In `CMakeLists.txt`, what a consumer sees must not change: the
+      targets and their sources, the installs, the exports, the
+      `find_package` calls, each link library of a library target, and the
+      `PUBLIC` and `INTERFACE` properties of a library target. A `PRIVATE`
+      property and the test wiring may change.
 6. Q6, suppressions: a change may not add a `NOLINT`, a `#pragma` other
    than `#pragma once`, a `DISABLED_` test, a `GTEST_SKIP`, or a `-Wno-`
    flag.
@@ -146,9 +165,9 @@ same thing. The auditors check that.
    private `src/frame_support/` headers, in a test file, and as a private
    member of a class. A new alias at namespace level in a public header is
    not allowed, because a new name there grows the interface that the
-   design defines. The interface check compares return types as written,
-   so do not use a new alias in the return type of a member function in a
-   public header.
+   design defines. A private member alias may name a return or parameter
+   type in a public header, because the interface check compares the type
+   that the alias names.
 8. Use C++23 that GCC 13 and its libstdc++ support. Use a newer idiom only
    where it makes the code clearer.
 

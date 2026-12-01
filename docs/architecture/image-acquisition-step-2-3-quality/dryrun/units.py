@@ -179,8 +179,10 @@ def scope_checks(c) -> None:
         str(added),
     )
     commands = checks.cmake_commands(
-        "add_library(a  src/a.cpp # a comment\n  src/b.cpp)\n"
-        "target_link_libraries(a PUBLIC b)\n# install(TARGETS old)\n"
+        "add_library(a  src/b.cpp # a comment\n  src/a.cpp)\n"
+        "target_link_libraries(a PRIVATE c PUBLIC b)\n"
+        "target_include_directories(a PRIVATE src PUBLIC inc)\n"
+        "target_include_directories(test_a PRIVATE test)\n# install(TARGETS old)\n"
         "install(TARGETS a\n  EXPORT export_${PROJECT_NAME})\n"
     )
     c.check(
@@ -188,9 +190,11 @@ def scope_checks(c) -> None:
         == [
             "add_library(a src/a.cpp src/b.cpp)",
             "install(TARGETS a EXPORT export_${PROJECT_NAME})",
+            "target_include_directories(a PUBLIC: inc)",
+            "target_link_libraries(a PRIVATE: c; PUBLIC: b)",
         ],
-        "units: the frozen CMake commands leave out comments, layout, and the other "
-        "commands",
+        "units: the frozen CMake commands keep what a consumer sees and leave out "
+        "comments, layout, source order, PRIVATE properties, and test wiring",
         str(commands),
     )
 
@@ -215,7 +219,7 @@ def edit(tree: Path, rel: str, old: str, new: str) -> None:
     path = tree / rel
     text = path.read_text()
     assert old in text, (rel, old)
-    path.write_text(text.replace(old, new, 1))
+    path.write_text(text.replace(old, new))
 
 
 def interface_checks(c, root: Path) -> None:
@@ -231,16 +235,18 @@ def interface_checks(c, root: Path) -> None:
         "; ".join(before["errors"])[:200],
     )
 
-    def variant(name: str, edits: list[tuple[str, str, str]]) -> list[str]:
+    def variant(name: str, edits: list[tuple[str, str, str]]) -> tuple[list, list]:
         tree = root / name
         shutil.copytree(base, tree)
         for rel, old, new in edits:
             edit(tree, rel, old, new)
         after = checks.interface_snapshot(interface_context(tree, root / f"log-{name}"))
-        return after["errors"] or checks.snapshot_differences(before, after)
+        return after["errors"], checks.snapshot_differences(before, after)
 
-    same = variant(
-        "same",
+    fanout_hpp = f"{PKG}/src/frame_support/frame_fanout.hpp"
+    # Each change that Logan allowed on 2026-12-01, together.
+    errors, same = variant(
+        "allowed",
         [
             (
                 f"{INC}/image_frame.hpp",
@@ -255,41 +261,116 @@ def interface_checks(c, root: Path) -> None:
                     "    const auto& fields = block_->fields;\n    return fields.width;\n  }"
                 ),
             ),
+            # Nonvirtual methods change order.
+            (
+                f"{INC}/image_frame.hpp",
+                "  [[nodiscard]] std::uint32_t height() const noexcept { return block_->fields.height; }\n",
+                "",
+            ),
+            (
+                f"{INC}/image_frame.hpp",
+                "  [[nodiscard]] std::uint32_t step() const noexcept",
+                (
+                    "  [[nodiscard]] std::uint32_t height() const noexcept { return block_->fields.height; }\n"
+                    "  [[nodiscard]] std::uint32_t step() const noexcept"
+                ),
+            ),
             (
                 f"{INC}/image_frame.hpp",
                 "std::shared_ptr<const void> owner,\n",
                 "std::shared_ptr<const void> payload_owner,\n",
             ),
+            # A private alias, a private rename, and a private constructor change.
             (
                 f"{INC}/image_frame.hpp",
                 "  // Validates and allocates before",
                 "  using BlockPtr = std::shared_ptr<const Block>;\n\n  // Validates and allocates before",
             ),
             (
+                f"{INC}/image_frame.hpp",
+                "explicit ImageFrame(std::shared_ptr<const Block> block) noexcept : block_{std::move(block)} {}",
+                "explicit ImageFrame(BlockPtr block) : frame_block_{std::move(block)} {}",
+            ),
+            (
+                f"{INC}/image_frame.hpp",
+                "std::shared_ptr<const Block> block_;",
+                "BlockPtr frame_block_;",
+            ),
+            (f"{INC}/image_frame.hpp", "block_->", "frame_block_->"),
+            # A private alias as a public return type, for the same type.
+            (
+                f"{INC}/frame_source.hpp",
+                "class FrameSubscription {\n public:",
+                "class FrameSubscription {\n  using FrameResult = Expected<std::optional<ImageFrame>>;\n\n public:",
+            ),
+            (
+                f"{INC}/frame_source.hpp",
+                "virtual Expected<std::optional<ImageFrame>> take(",
+                "virtual FrameResult take(",
+            ),
+            (
+                f"{INC}/frame_source.hpp",
+                "virtual Expected<std::optional<ImageFrame>> try_take()",
+                "virtual FrameResult try_take()",
+            ),
+            # A new [[nodiscard]].
+            (
+                f"{INC}/frame_source.hpp",
+                "struct EpochStart {",
+                "struct [[nodiscard]] EpochStart {",
+            ),
+            (
                 f"{INC}/frame_source.hpp",
                 "struct SubscribeOptions {",
                 "// Options of one subscription.\nstruct SubscribeOptions {",
             ),
+            # FrameFanout internals, waiting_pulls(), and the capacity constants.
             (
-                f"{PKG}/src/frame_support/frame_fanout.hpp",
+                fanout_hpp,
                 "  std::size_t waiting_pulls = 0;",
                 "  std::size_t waiting_pull_count = 0;",
             ),
+            (
+                fanout_hpp,
+                "[[nodiscard]] std::size_t waiting_pulls() const;",
+                "[[nodiscard]] std::size_t pending_pulls() const;",
+            ),
+            (fanout_hpp, "kMaxQueueCapacity", "kQueueCapacityMax"),
             (
                 f"{PKG}/test/fakes/test_clock.hpp",
                 "  [[nodiscard]] bool hold_expired() const;",
                 "  [[nodiscard]] bool hold_ran_out() const;",
             ),
+            # PRIVATE and test wiring in CMake, and the order of the sources.
+            (
+                f"{PKG}/CMakeLists.txt",
+                "  src/image_frame.cpp\n  src/frame_support/frame_fanout.cpp)",
+                "  src/frame_support/frame_fanout.cpp\n  src/image_frame.cpp)",
+            ),
+            (
+                f"{PKG}/CMakeLists.txt",
+                (
+                    "target_include_directories(venimapping_camera_frame_api PRIVATE\n"
+                    '  "${CMAKE_CURRENT_SOURCE_DIR}/src")'
+                ),
+                "target_include_directories(venimapping_camera_frame_api PRIVATE src)",
+            ),
+            (
+                f"{PKG}/CMakeLists.txt",
+                '    "${CMAKE_CURRENT_SOURCE_DIR}/src"\n    "${CMAKE_CURRENT_SOURCE_DIR}/test")',
+                '    "${CMAKE_CURRENT_SOURCE_DIR}/test"\n    "${CMAKE_CURRENT_SOURCE_DIR}/src")',
+            ),
         ],
     )
     c.check(
-        same == [],
-        "units: comments, bodies, parameter names, a private member alias, "
-        "and private details keep the interface",
-        "; ".join(same)[:300],
+        not errors and same == [],
+        "units: comments, bodies, parameter names, the order of nonvirtual methods, private "
+        "renames and aliases, an alias of the same return type, a new [[nodiscard]], the "
+        "FrameFanout internals, and PRIVATE CMake wiring keep the interface",
+        "; ".join(errors + same)[:400],
     )
     cases = {
-        "signature": (
+        "noexcept": (
             f"{INC}/frame_source.hpp",
             "virtual void close() noexcept = 0;",
             "virtual void close() = 0;",
@@ -309,15 +390,62 @@ def interface_checks(c, root: Path) -> None:
             "std::size_t capacity = 1;",
             "std::size_t capacity = 2;",
         ),
-        "alias": (
+        "public alias": (
             f"{INC}/image_frame.hpp",
             "struct ImageFrameFields {",
-            "using FrameBytes = std::span<const std::byte>;\n\nstruct ImageFrameFields {",
+            (
+                "using FrameBytes = std::span<const std::byte>;\n\n"
+                "struct ImageFrameFields {"
+            ),
         ),
         "nodiscard": (
             f"{INC}/frame_source.hpp",
             "[[nodiscard]] virtual std::size_t matched_publishers",
             "virtual std::size_t matched_publishers",
+        ),
+        "virtual order": (
+            f"{INC}/frame_source.hpp",
+            (
+                "  virtual void close_admission() noexcept = 0;\n"
+                "  [[nodiscard]] virtual FrameSourceStats stats() const = 0;"
+            ),
+            (
+                "  [[nodiscard]] virtual FrameSourceStats stats() const = 0;\n"
+                "  virtual void close_admission() noexcept = 0;"
+            ),
+        ),
+        "alias type": [
+            (
+                f"{INC}/frame_source.hpp",
+                "class FrameSource {\n public:",
+                "class FrameSource {\n  using Count = std::uint32_t;\n\n public:",
+            ),
+            (
+                f"{INC}/frame_source.hpp",
+                "[[nodiscard]] virtual std::size_t matched_publishers() const = 0;",
+                "[[nodiscard]] virtual Count matched_publishers() const = 0;",
+            ),
+        ],
+        "private layout": (
+            f"{INC}/image_frame.hpp",
+            (
+                "    std::shared_ptr<const void> owner;\n"
+                "    std::span<const std::byte> pixels;"
+            ),
+            (
+                "    std::span<const std::byte> pixels;\n"
+                "    std::shared_ptr<const void> owner;"
+            ),
+        ),
+        "stage": (
+            f"{INC}/image_frame.hpp",
+            "stage(ImageFrameFields fields,",
+            "stage(const ImageFrameFields& fields,",
+        ),
+        "friend": (
+            f"{INC}/image_frame.hpp",
+            "  friend class frame_support::FrameFanout;\n",
+            "",
         ),
         "enum": (
             f"{INC}/types/acquisition_error.hpp",
@@ -329,13 +457,8 @@ def interface_checks(c, root: Path) -> None:
             'return "kWrongThread";',
             'return "wrong thread";',
         ),
-        "private": (
-            f"{INC}/image_frame.hpp",
-            "explicit ImageFrame(std::shared_ptr<const Block> block) noexcept",
-            "explicit ImageFrame(std::shared_ptr<const Block> block)",
-        ),
         "fanout": (
-            f"{PKG}/src/frame_support/frame_fanout.hpp",
+            fanout_hpp,
             "void set_transport_lost(std::optional<std::uint64_t> total);",
             "void set_transport_lost(std::uint64_t total);",
         ),
@@ -344,19 +467,36 @@ def interface_checks(c, root: Path) -> None:
             "void advance(std::chrono::nanoseconds step);",
             "void advance(std::chrono::microseconds step);",
         ),
-        "cmake": (
+        "test target": (
             f"{PKG}/CMakeLists.txt",
             "ament_add_gtest(test_image_frame",
             "ament_add_gtest(test_image_frames",
         ),
+        "public link": (
+            f"{PKG}/CMakeLists.txt",
+            "target_link_libraries(venimapping_camera_frame_api PUBLIC",
+            "target_link_libraries(venimapping_camera_frame_api PRIVATE",
+        ),
+        "public feature": (
+            f"{PKG}/CMakeLists.txt",
+            "target_compile_features(venimapping_camera_frame_api PUBLIC cxx_std_23)",
+            "target_compile_features(venimapping_camera_frame_api PUBLIC cxx_std_20)",
+        ),
     }
-    missed = [name for name, change in cases.items() if not variant(name, [change])]
+    results = {
+        name: variant(
+            name.replace(" ", "-"), change if isinstance(change, list) else [change]
+        )
+        for name, change in cases.items()
+    }
+    missed = [name for name, (errs, diffs) in results.items() if errs or not diffs]
     c.check(
         not missed,
-        "units: a signature, a field, the field order, a default, a public "
-        "alias, an attribute, an enum value, a to_string text, a private member, the "
-        "FrameFanout and TestClock members, and a test target each change the interface",
-        f"missed: {missed}",
+        "units: noexcept, a field, the field order, a default, a public alias, a removed "
+        "[[nodiscard]], the virtual order, an alias of another type, the private layout, "
+        "stage, the friend, an enum value, a to_string text, the FrameFanout and TestClock "
+        "members, a test target, and the PUBLIC CMake wiring each change the interface",
+        f"missed: {[(n, results[n][0][:1]) for n in missed]}",
     )
 
 

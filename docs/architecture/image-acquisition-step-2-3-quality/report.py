@@ -75,6 +75,19 @@ def stage_line(stage: dict | None, label: str) -> str:
     return f"- {label}: {stage['id']} {verdict(result)}. {cell(detail)}"
 
 
+def tsan_times(stages: list[dict], prefix: str) -> list[str]:
+    """Gives the time of each ThreadSanitizer attempt, to decide later if it
+    runs after each round or once."""
+    times = [
+        f"{s['id']} attempt {a['n']}: {a['ended'] - a['started']:.0f} s"
+        for s in stages
+        if s["kind"] == f"{prefix}-tsan"
+        for a in s["attempts"]
+        if a.get("ended") and a.get("started")
+    ]
+    return [f"- Time: {', '.join(times)}."] if times else []
+
+
 def findings_lines(audit: dict) -> list[str]:
     result = audit.get("result") or {}
     findings = result.get("findings") or []
@@ -243,8 +256,8 @@ def round_section(run, stages: list[dict], number: int, rotation: dict) -> list[
         "### ThreadSanitizer",
         "",
         stage_line(last_of(inside, (f"{prefix}-tsan",)), "test_frame_fanout"),
-        "",
     ]
+    lines += tsan_times(inside, prefix) + [""]
     start = (audit.get("attempts") or [{}])[-1].get("start_commit")
     done = [s for s in inside if s["status"] == "done" and s.get("commit")]
     lines += ["### Files changed", ""]
