@@ -1,0 +1,130 @@
+{
+  "round": 2,
+  "fixes": [
+    {
+      "id": "r2-1",
+      "status": "applied",
+      "reason": "Replaced the AcquisitionCode enum line with the 100-column line from the finding. The token NOLINT(performance-enum-size), which Q6 compares, does not change."
+    },
+    {
+      "id": "r2-2",
+      "status": "applied",
+      "reason": "Added the two comment lines from the finding above ImageFrame::create in image_frame.hpp. The declaration does not change."
+    },
+    {
+      "id": "r2-3",
+      "status": "applied",
+      "reason": "Replaced the SubscribeOptions::capacity comment with the range 1 through 4 and the eviction of the oldest pending frame. The field and default do not change."
+    },
+    {
+      "id": "r2-4",
+      "status": "applied",
+      "reason": "Replaced the FrameSubscription thread comment with the three lines from the finding. They follow the closed, wrong thread, and bind checks in pull_under_lock."
+    },
+    {
+      "id": "r2-5",
+      "status": "applied",
+      "reason": "Renamed QueueBlock::count to pending_frames and changed each use in pop_oldest, push_frame, clear_queue, and pull_under_lock."
+    },
+    {
+      "id": "r2-6",
+      "status": "applied",
+      "reason": "Renamed QueueBlock::node to open_queue_position, replaced its comment, and changed the uses in close, ~FrameFanout, and subscribe. The local node in subscribe keeps its name."
+    },
+    {
+      "id": "r2-7",
+      "status": "applied",
+      "reason": "Replaced the QueueBlock::waiting_pulls comment with the text from the finding."
+    },
+    {
+      "id": "r2-8",
+      "status": "applied",
+      "reason": "FrameHolders::take now takes the optional by value with the code from the finding, and drop_oldest calls holders.take(pop_oldest(queue)). An unkept reference still dies under the fan-out lock."
+    },
+    {
+      "id": "r2-9",
+      "status": "applied",
+      "reason": "ring_slot now uses queue.ring.size() as the modulus. The ring has kMaxQueueCapacity slots, so each index stays the same."
+    },
+    {
+      "id": "r2-10",
+      "status": "applied",
+      "reason": "Deleted the two comment lines above consumer_token. The counter start and the atomic increment do not change."
+    },
+    {
+      "id": "r2-11",
+      "status": "applied",
+      "reason": "Moved the second closed check of pull_under_lock into the deadline branch after --queue.waiting_pulls. A pull with no deadline holds the lock from the first check to the pop."
+    },
+    {
+      "id": "r2-12",
+      "status": "applied",
+      "reason": "Replaced the allocation comment in FrameFanout::subscribe with the text from the finding."
+    },
+    {
+      "id": "r2-13",
+      "status": "applied",
+      "reason": "try_admit now binds auto& block = *staged, writes both fields through block, and emplaces ImageFrame{std::move(block)} with the code from the finding."
+    },
+    {
+      "id": "r2-14",
+      "status": "applied",
+      "reason": "record_callback_duration now uses observed_max and the commented loop body from the finding. The atomic operations do not change."
+    },
+    {
+      "id": "r2-15",
+      "status": "applied",
+      "reason": "Replaced the TestClock::steady_reads comment with the two lines from the finding. The declaration does not change."
+    },
+    {
+      "id": "r2-16",
+      "status": "applied",
+      "reason": "Deleted the compile-time comment in AcquisitionError.FixedNumbers. All 14 static_assert lines and both string checks stay."
+    },
+    {
+      "id": "r2-17",
+      "status": "applied",
+      "reason": "Added constexpr std::int32_t kSharedCode = 5 in AcquisitionError.Factory and used it in the three factory calls and the code check."
+    },
+    {
+      "id": "r2-18",
+      "status": "applied",
+      "reason": "make_fields in image_frame_test.cpp now returns the designated initializer from the finding. The skipped fields have default member initializers, so GCC gives no warning."
+    },
+    {
+      "id": "r2-19",
+      "status": "applied",
+      "reason": "Renamed c to layout_case and put each create argument on its own line. The EXPECT_TRUE stream wraps to a second line to stay within 100 columns."
+    },
+    {
+      "id": "r2-20",
+      "status": "applied",
+      "reason": "make_fields in frame_fanout_test.cpp now returns the designated initializer from the finding. The skipped fields have default member initializers."
+    },
+    {
+      "id": "r2-21",
+      "status": "applied",
+      "reason": "Replaced the wait_for comment with the text from the finding."
+    },
+    {
+      "id": "r2-22",
+      "status": "applied",
+      "reason": "Replaced the comment above the later subscription in Fanout.SequenceFromOne with the text from the finding."
+    },
+    {
+      "id": "r2-23",
+      "status": "applied",
+      "reason": "Added TimedPull below wait_for. CloseWakesTake and SourceGone run pull.run on the consumer thread and read pull.result and pull.returned_at after the join."
+    },
+    {
+      "id": "r2-24",
+      "status": "applied",
+      "reason": "Added constexpr std::size_t kCallbackCount = 10 in Fanout.CallbackDuration. The loop, the receipt check, and the 2 * kCallbackCount read check use it."
+    },
+    {
+      "id": "r2-25",
+      "status": "applied",
+      "reason": "Deleted the test path from the PRIVATE include directories of test_frame_fanout. Quoted includes resolve beside the including file, and src resolves frame_support."
+    }
+  ]
+}

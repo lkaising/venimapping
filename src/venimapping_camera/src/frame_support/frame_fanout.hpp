@@ -50,15 +50,15 @@ struct QueueBlock {
   // Fixed storage, so a push under the lock never allocates.
   std::array<std::optional<ImageFrame>, kMaxQueueCapacity> ring;
   std::size_t head = 0;
-  std::size_t count = 0;
+  std::size_t pending_frames = 0;
   std::condition_variable pull_cv;
   bool closed = false;
-  // Empty while the queue is not in SharedState::queues.
-  std::optional<QueueList::iterator> node;
+  // Points into SharedState::queues while the queue is linked.
+  std::optional<QueueList::iterator> open_queue_position;
   // A per-thread token and not a std::thread::id, because a new thread can get the
   // ID of a finished one. kUnboundConsumer until the first pull binds the consumer thread.
   std::uint64_t consumer = kUnboundConsumer;
-  // Pulls that wait on pull_cv now. FrameFanout::waiting_pulls() sums them.
+  // Another thread sees a nonzero count only after a timed pull releases the mutex to wait.
   std::size_t waiting_pulls = 0;
   std::uint64_t frames_delivered = 0;
   std::uint64_t queue_evictions = 0;

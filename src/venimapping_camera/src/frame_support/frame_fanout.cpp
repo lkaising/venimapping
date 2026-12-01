@@ -28,23 +28,22 @@ using FrameResult = Expected<std::optional<ImageFrame>>;
 // operation meets at most kMaxQueueCapacity distinct frames.
 class FrameHolders final {
  public:
-  void take(std::optional<ImageFrame>& slot) noexcept
+  void take(std::optional<ImageFrame> frame) noexcept
   {
-    if (!slot) {
+    if (!frame) {
       return;
     }
-    // Holders fill from the front and stay full, so the first free holder ends the search.
+    // Occupied holders come first, so no duplicate can follow an empty holder.
     for (auto& holder : holders_) {
       if (!holder) {
-        holder = std::move(slot);
-        break;
+        holder = std::move(frame);
+        return;
       }
-      if (holder->receive_seq() == slot->receive_seq()) {
-        break;
+      if (holder->receive_seq() == frame->receive_seq()) {
+        return;
       }
     }
-    // If the suffix rule fails, the last reference can release under the lock.
-    slot.reset();
+    // A full array without a match can only occur if the queue suffix rule fails.
   }
 
  private:
@@ -53,7 +52,7 @@ class FrameHolders final {
 
 [[nodiscard]] std::size_t ring_slot(const QueueBlock& queue, std::size_t offset) noexcept
 {
-  return (queue.head + offset) % kMaxQueueCapacity;
+  return (queue.head + offset) % queue.ring.size();
 }
 
 [[nodiscard]] std::optional<ImageFrame>& ring_at(QueueBlock& queue, std::size_t offset) noexcept
@@ -65,32 +64,31 @@ class FrameHolders final {
 {
   std::optional<ImageFrame> frame = std::exchange(ring_at(queue, 0), std::nullopt);
   queue.head = ring_slot(queue, 1);
-  --queue.count;
+  --queue.pending_frames;
   return frame;
 }
 
 void drop_oldest(QueueBlock& queue, FrameHolders& holders) noexcept
 {
-  std::optional<ImageFrame> oldest = pop_oldest(queue);
-  holders.take(oldest);
+  holders.take(pop_oldest(queue));
 }
 
 void push_frame(QueueBlock& queue, const ImageFrame& frame, FrameHolders& holders) noexcept
 {
   // The callback never waits for space, so a full queue gives up its oldest frame.
-  if (queue.count == queue.capacity) {
+  if (queue.pending_frames == queue.capacity) {
     drop_oldest(queue, holders);
     ++queue.queue_evictions;
   }
-  ring_at(queue, queue.count) = frame;
-  ++queue.count;
+  ring_at(queue, queue.pending_frames) = frame;
+  ++queue.pending_frames;
   ++queue.frames_delivered;
   queue.pull_cv.notify_one();
 }
 
 void clear_queue(QueueBlock& queue, FrameHolders& holders) noexcept
 {
-  while (queue.count > 0) {
+  while (queue.pending_frames > 0) {
     drop_oldest(queue, holders);
     ++queue.frames_cleared;
   }
@@ -126,8 +124,6 @@ void close_queue(QueueBlock& queue, FrameHolders& holders) noexcept
   return now + timeout;
 }
 
-// The counter never gives a value twice, so a new thread cannot match the token of a
-// finished consumer thread. Tokens start above kUnboundConsumer.
 [[nodiscard]] std::uint64_t consumer_token() noexcept
 {
   static std::atomic<std::uint64_t> next_token{kUnboundConsumer + 1};
@@ -191,9 +187,9 @@ class FanoutSubscription final : public FrameSubscription {
       if (queue.closed) {
         return;
       }
-      if (queue.node) {
-        detached.splice(detached.end(), state_->queues, *queue.node);
-        queue.node.reset();
+      if (queue.open_queue_position) {
+        detached.splice(detached.end(), state_->queues, *queue.open_queue_position);
+        queue.open_queue_position.reset();
       }
       close_queue(queue, holders);
     }
@@ -233,14 +229,14 @@ class FanoutSubscription final : public FrameSubscription {
     if (deadline.has_value()) {
       ++queue.waiting_pulls;
       static_cast<void>(queue.pull_cv.wait_until(
-          lock, *deadline, [&queue] { return queue.closed || queue.count > 0; }));
+          lock, *deadline, [&queue] { return queue.closed || queue.pending_frames > 0; }));
       --queue.waiting_pulls;
+      if (queue.closed) {
+        return std::unexpected(PullFailure::kClosed);
+      }
     }
 
-    if (queue.closed) {
-      return std::unexpected(PullFailure::kClosed);
-    }
-    if (queue.count == 0) {
+    if (queue.pending_frames == 0) {
       return std::optional<ImageFrame>{};
     }
     return pop_oldest(queue);
@@ -264,7 +260,7 @@ FrameFanout::~FrameFanout()
   {
     const std::lock_guard lock{state_->mutex};
     for (const auto& queue : state_->queues) {
-      queue->node.reset();
+      queue->open_queue_position.reset();
       close_queue(*queue, holders);
     }
     detached.splice(detached.end(), state_->queues);
@@ -280,7 +276,7 @@ Expected<std::unique_ptr<FrameSubscription>> FrameFanout::subscribe(const Subscr
                     kMinQueueCapacity, kMaxQueueCapacity)));
   }
 
-  // Each allocation happens before the lock. The lock section only splices the node.
+  // Allocate the queue, list node, and subscription before taking the fan-out lock.
   auto queue = std::make_shared<QueueBlock>(options.capacity);
   QueueList staging;
   staging.push_back(queue);
@@ -291,7 +287,7 @@ Expected<std::unique_ptr<FrameSubscription>> FrameFanout::subscribe(const Subscr
   {
     const std::lock_guard lock{state_->mutex};
     state_->queues.splice(state_->queues.end(), staging, node);
-    queue->node = node;
+    queue->open_queue_position = node;
   }
   return subscription;
 }
@@ -393,9 +389,10 @@ void FrameFanout::try_admit(std::shared_ptr<const void> owner,
     return;
   }
 
-  (*staged)->fields.stream_epoch = current_epoch_;
-  (*staged)->fields.significant_bits = significant_bits_;
-  incoming.emplace(ImageFrame{std::shared_ptr<const ImageFrame::Block>{std::move(*staged)}});
+  auto& block = *staged;
+  block->fields.stream_epoch = current_epoch_;
+  block->fields.significant_bits = significant_bits_;
+  incoming.emplace(ImageFrame{std::move(block)});
   for (const auto& queue : state_->queues) {
     push_frame(*queue, *incoming, holders);
   }
@@ -410,8 +407,10 @@ void FrameFanout::record_callback_duration(std::chrono::steady_clock::time_point
       std::chrono::nanoseconds::zero());
   const auto elapsed_ns = static_cast<std::uint64_t>(elapsed.count());
   callback_ns_total_.fetch_add(elapsed_ns);
-  std::uint64_t seen = callback_ns_max_.load();
-  while (elapsed_ns > seen && !callback_ns_max_.compare_exchange_weak(seen, elapsed_ns)) {
+  std::uint64_t observed_max = callback_ns_max_.load();
+  while (elapsed_ns > observed_max &&
+         !callback_ns_max_.compare_exchange_weak(observed_max, elapsed_ns)) {
+    // A failed exchange refreshes observed_max before the next comparison.
   }
 }
 

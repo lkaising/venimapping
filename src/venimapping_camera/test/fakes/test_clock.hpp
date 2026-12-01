@@ -32,8 +32,8 @@ class TestClock final : public frame_support::FrameFanoutClock {
   // A hold that ends at kWaitLimit lets the callback go on as if released, so a
   // test checks this to prove that release_hold() ended the hold.
   [[nodiscard]] bool hold_expired() const;
-  // Each steady_now() result in call order, so a test can compute the durations
-  // that the fan-out measures.
+  // Samples in the order they were appended under the mutex.
+  // Serial calls preserve sample order for duration checks.
   [[nodiscard]] std::vector<std::chrono::steady_clock::time_point> steady_reads() const;
 
  private:

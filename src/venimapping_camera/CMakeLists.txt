@@ -94,8 +94,7 @@ if(BUILD_TESTING)
     test/frame_fanout_test.cpp
     test/fakes/test_clock.cpp)
   target_include_directories(test_frame_fanout PRIVATE
-    "${CMAKE_CURRENT_SOURCE_DIR}/src"
-    "${CMAKE_CURRENT_SOURCE_DIR}/test")
+    "${CMAKE_CURRENT_SOURCE_DIR}/src")
   target_link_libraries(test_frame_fanout venimapping_camera_frame_api)
 endif()
 

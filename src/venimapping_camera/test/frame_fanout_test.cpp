@@ -34,14 +34,14 @@ constexpr std::chrono::milliseconds kWakeLimit{50};
 
 ImageFrameFields make_fields(std::uint32_t width, std::int64_t stamp)
 {
-  ImageFrameFields fields;
-  fields.width = width;
-  fields.height = kHeight;
-  fields.step = kStep;
-  fields.encoding = "mono8";
-  fields.tf_frame = "camera_optical_frame";
-  fields.host_stamp_ns = stamp;
-  return fields;
+  return ImageFrameFields{
+      .width = width,
+      .height = kHeight,
+      .step = kStep,
+      .encoding = "mono8",
+      .tf_frame = "camera_optical_frame",
+      .host_stamp_ns = stamp,
+  };
 }
 
 void inject_at(FrameFanout& fanout, std::int64_t stamp, std::uint32_t width = kWidth)
@@ -100,7 +100,7 @@ bool is_error(const std::optional<FrameResult>& result, AcquisitionCode code)
   return result.has_value() && is_error(*result, code);
 }
 
-// Each poll has the TestClock limit, so a broken case fails and does not hang.
+// Uses one TestClock wait limit per call. Sleeps 1 ms between unsuccessful checks.
 template <typename Ready>
 bool wait_for(Ready ready)
 {
@@ -113,6 +113,18 @@ bool wait_for(Ready ready)
   }
   return true;
 }
+
+struct TimedPull {
+  std::optional<FrameResult> result;
+  std::chrono::steady_clock::time_point returned_at;
+
+  void run(FrameSubscription& subscription)
+  {
+    auto taken = subscription.take(10s);
+    returned_at = std::chrono::steady_clock::now();
+    result.emplace(std::move(taken));
+  }
+};
 
 TEST(Fanout, SequenceFromOne)
 {
@@ -131,7 +143,7 @@ TEST(Fanout, SequenceFromOne)
   EXPECT_EQ(first->receive_seq(), 1U);
   EXPECT_EQ(second->receive_seq(), 2U);
 
-  // A queue linked after earlier pushes shows a per-subscription number, which would start at 1.
+  // This queue links after frame 2. A per-subscription counter would restart at 1.
   const auto later = subscribe(fanout, 4);
   ASSERT_NE(later, nullptr);
 
@@ -339,13 +351,8 @@ TEST(Fanout, CloseWakesTake)
   const auto subscription = subscribe(fanout, 1);
   ASSERT_NE(subscription, nullptr);
 
-  std::optional<FrameResult> result;
-  std::chrono::steady_clock::time_point returned_at;
-  std::jthread consumer{[&] {
-    auto taken = subscription->take(10s);
-    returned_at = std::chrono::steady_clock::now();
-    result.emplace(std::move(taken));
-  }};
+  TimedPull pull;
+  std::jthread consumer{[&] { pull.run(*subscription); }};
 
   // A close before the wait starts gives kFeedClosed without a wake, so the close
   // comes only after the pull waits on the queue.
@@ -356,8 +363,9 @@ TEST(Fanout, CloseWakesTake)
   consumer.join();
 
   ASSERT_TRUE(waiting) << "the take did not start to wait";
-  EXPECT_TRUE(is_error(result, AcquisitionCode::kFeedClosed));
-  const auto wake = std::chrono::duration_cast<std::chrono::milliseconds>(returned_at - close_at);
+  EXPECT_TRUE(is_error(pull.result, AcquisitionCode::kFeedClosed));
+  const auto wake =
+      std::chrono::duration_cast<std::chrono::milliseconds>(pull.returned_at - close_at);
   EXPECT_LT(wake.count(), kWakeLimit.count());
 }
 
@@ -487,12 +495,13 @@ TEST(Fanout, CallbackDuration)
   ASSERT_NE(subscription, nullptr);
   open_admission(fanout);
 
-  for (int i = 0; i < 10; ++i) {
+  constexpr std::size_t kCallbackCount = 10;
+  for (std::size_t i = 0; i < kCallbackCount; ++i) {
     inject(fanout, clock);
   }
 
   const FrameSourceStats stats = fanout.stats();
-  EXPECT_EQ(stats.frames_received, 10U);
+  EXPECT_EQ(stats.frames_received, kCallbackCount);
   EXPECT_GT(stats.callback_ns_total, 0U);
   EXPECT_GT(stats.callback_ns_max, 0U);
   EXPECT_GE(stats.callback_ns_total, stats.callback_ns_max);
@@ -500,7 +509,7 @@ TEST(Fanout, CallbackDuration)
   // Only on_message reads steady_now() here, twice per callback, so the reads give
   // each measured interval. A total that holds the maximum fails the sum check.
   const auto reads = clock.steady_reads();
-  ASSERT_EQ(reads.size(), 20U);
+  ASSERT_EQ(reads.size(), 2 * kCallbackCount);
   std::uint64_t sum = 0;
   std::uint64_t longest = 0;
   for (std::size_t i = 0; i < reads.size(); i += 2) {
@@ -526,13 +535,8 @@ TEST(Fanout, SourceGone)
   // Linked after the push, so its queue is empty and its pull waits at teardown.
   const auto waiting_subscription = subscribe(*fanout, 1);
   ASSERT_NE(waiting_subscription, nullptr);
-  std::optional<FrameResult> waited;
-  std::chrono::steady_clock::time_point returned_at;
-  std::jthread consumer{[&] {
-    auto taken = waiting_subscription->take(10s);
-    returned_at = std::chrono::steady_clock::now();
-    waited.emplace(std::move(taken));
-  }};
+  TimedPull pull;
+  std::jthread consumer{[&] { pull.run(*waiting_subscription); }};
   // A teardown before the wait starts gives kFeedClosed without a wake.
   const bool waiting = wait_for([&] { return fanout->waiting_pulls() == 1; });
 
@@ -541,9 +545,9 @@ TEST(Fanout, SourceGone)
   consumer.join();
 
   ASSERT_TRUE(waiting) << "the take did not start to wait";
-  EXPECT_TRUE(is_error(waited, AcquisitionCode::kFeedClosed));
+  EXPECT_TRUE(is_error(pull.result, AcquisitionCode::kFeedClosed));
   const auto wake =
-      std::chrono::duration_cast<std::chrono::milliseconds>(returned_at - teardown_at);
+      std::chrono::duration_cast<std::chrono::milliseconds>(pull.returned_at - teardown_at);
   EXPECT_LT(wake.count(), kWakeLimit.count());
 
   EXPECT_TRUE(is_error(subscription->take(100ms), AcquisitionCode::kFeedClosed));

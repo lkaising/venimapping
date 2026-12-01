@@ -20,7 +20,6 @@ constexpr std::int32_t number(AcquisitionCode code) noexcept
 
 TEST(AcquisitionError, FixedNumbers)
 {
-  // Compile-time checks, so a renumbered code fails the build and not only the run.
   static_assert(static_cast<std::uint8_t>(ErrorDomain::kAcquisition) == 2);
   static_assert(static_cast<std::uint8_t>(ErrorDomain::kDriver) == 0);
   static_assert(static_cast<std::uint8_t>(ErrorDomain::kGateway) == 1);
@@ -44,9 +43,10 @@ TEST(AcquisitionError, FixedNumbers)
 
 TEST(AcquisitionError, Factory)
 {
-  const Error error = Error::from_acquisition(5, "x");
+  constexpr std::int32_t kSharedCode = 5;
+  const Error error = Error::from_acquisition(kSharedCode, "x");
   EXPECT_EQ(static_cast<int>(error.domain()), 2);
-  EXPECT_EQ(error.code(), 5);
+  EXPECT_EQ(error.code(), kSharedCode);
   EXPECT_EQ(error.text(), "x");
 
   EXPECT_TRUE(is_acquisition(error, AcquisitionCode::kProfileMismatch));
@@ -54,8 +54,8 @@ TEST(AcquisitionError, Factory)
   EXPECT_FALSE(is_acquisition(error, AcquisitionCode::kSubscriptionNotMatched));
 
   // The same number in another domain must not match.
-  const Error driver = Error::from_driver(5, "x");
-  const Error gateway = Error::from_gateway(5, "x");
+  const Error driver = Error::from_driver(kSharedCode, "x");
+  const Error gateway = Error::from_gateway(kSharedCode, "x");
   EXPECT_FALSE(is_acquisition(driver, AcquisitionCode::kProfileMismatch));
   EXPECT_FALSE(is_acquisition(gateway, AcquisitionCode::kProfileMismatch));
 

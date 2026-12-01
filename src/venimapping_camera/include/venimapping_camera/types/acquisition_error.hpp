@@ -14,7 +14,7 @@ namespace venimapping::camera {
 
 // Callers act on these numbers, so a code is never reused or renumbered.
 // A new code takes the next free number.
-enum class AcquisitionCode : std::int32_t {  // NOLINT(performance-enum-size): int32_t base matches the Error::code() contract
+enum class AcquisitionCode : std::int32_t {  // NOLINT(performance-enum-size): matches Error::code()
   kFeedClosed = 1,
   kDeadlinePassed = 2,
   kStreamWedged = 3,

@@ -16,14 +16,14 @@ namespace {
 
 ImageFrameFields make_fields(std::uint32_t width, std::uint32_t height, std::uint32_t step)
 {
-  ImageFrameFields fields;
-  fields.width = width;
-  fields.height = height;
-  fields.step = step;
-  fields.encoding = "mono8";
-  fields.tf_frame = "camera_optical_frame";
-  fields.host_stamp_ns = 1'000'000'000;
-  return fields;
+  return ImageFrameFields{
+      .width = width,
+      .height = height,
+      .step = step,
+      .encoding = "mono8",
+      .tf_frame = "camera_optical_frame",
+      .host_stamp_ns = 1'000'000'000,
+  };
 }
 
 std::shared_ptr<std::vector<std::byte>> make_payload(std::size_t size)
@@ -50,11 +50,14 @@ TEST(ImageFrame, RejectsBadLayout)
       Case{.name = "zero height", .width = 4, .height = 0, .step = 4},
       Case{.name = "step times height above the payload", .width = 4, .height = 5, .step = 4},
   };
-  for (const Case& c : cases) {
-    const auto result = ImageFrame::create(make_fields(c.width, c.height, c.step), payload,
-                                           *payload);
-    ASSERT_FALSE(result.has_value()) << c.name;
-    EXPECT_TRUE(is_acquisition(result.error(), AcquisitionCode::kInvalidArgument)) << c.name;
+  for (const Case& layout_case : cases) {
+    const auto result = ImageFrame::create(
+        make_fields(layout_case.width, layout_case.height, layout_case.step),
+        payload,
+        *payload);
+    ASSERT_FALSE(result.has_value()) << layout_case.name;
+    EXPECT_TRUE(is_acquisition(result.error(), AcquisitionCode::kInvalidArgument))
+        << layout_case.name;
   }
 
   // 65536 * 65537 wraps to 65536 in 32 bits, which this payload would satisfy.
