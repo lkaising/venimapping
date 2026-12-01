@@ -1,0 +1,60 @@
+# Step 2-3 quality run
+
+The runner writes this file. Do not edit it by hand.
+
+- Status: running
+- Updated: 2026-12-01T03:04:15-05:00
+- Run base commit: bcd8d2f2b95
+- Last completed checkpoint: baseline (this commit)
+- Push pending: False
+
+## Next step
+
+
+If the workstation restarted, run this command from the worktree root. The runner resumes from the last checkpoint:
+
+    python3 docs/architecture/image-acquisition-harness/core/run.py docs/architecture/image-acquisition-step-2-3-quality
+
+## Tools
+
+- claude: available
+- claude (personal): available
+- claude (work): available
+- codex: available
+
+## Stages
+
+| Stage | Tool | Status | Attempts | Result | Commit |
+|---|---|---|---|---|---|
+| baseline | harness | done | 1 | pass |  |
+| r1-audit | claude (personal) | pending | 0 |  |  |
+| r1-fix | codex | pending | 0 |  |  |
+| r1-check-1 | harness | pending | 0 |  |  |
+| r1-tidy-1 | harness | pending | 0 |  |  |
+| r1-includes-1 | harness | pending | 0 |  |  |
+| r1-static | claude (work) | pending | 0 |  |  |
+| r1-recheck-1 | harness | pending | 0 |  |  |
+| r1-tidy-gate-1 | harness | pending | 0 |  |  |
+| r1-includes-gate-1 | harness | pending | 0 |  |  |
+| r1-tsan-1 | harness | pending | 0 |  |  |
+| r2-audit | codex | pending | 0 |  |  |
+| r2-fix | claude (work) | pending | 0 |  |  |
+| r2-check-1 | harness | pending | 0 |  |  |
+| r2-tidy-1 | harness | pending | 0 |  |  |
+| r2-includes-1 | harness | pending | 0 |  |  |
+| r2-static | claude (personal) | pending | 0 |  |  |
+| r2-recheck-1 | harness | pending | 0 |  |  |
+| r2-tidy-gate-1 | harness | pending | 0 |  |  |
+| r2-includes-gate-1 | harness | pending | 0 |  |  |
+| r2-tsan-1 | harness | pending | 0 |  |  |
+| r3-audit | claude (work) | pending | 0 |  |  |
+| r3-fix | claude (personal) | pending | 0 |  |  |
+| r3-check-1 | harness | pending | 0 |  |  |
+| r3-tidy-1 | harness | pending | 0 |  |  |
+| r3-includes-1 | harness | pending | 0 |  |  |
+| r3-static | codex | pending | 0 |  |  |
+| r3-recheck-1 | harness | pending | 0 |  |  |
+| r3-tidy-gate-1 | harness | pending | 0 |  |  |
+| r3-includes-gate-1 | harness | pending | 0 |  |  |
+| r3-tsan-1 | harness | pending | 0 |  |  |
+| report | harness | pending | 0 |  |  |
