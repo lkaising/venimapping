@@ -28,6 +28,15 @@ OVERLAY_VARIABLES = (
     "PYTHONPATH", "LD_LIBRARY_PATH", "ROS_PACKAGE_PATH",
 )
 
+# The driver process name when the settings have no camera section. A step
+# without a camera stage still stops when an agent task starts a driver.
+DEFAULT_DRIVER_PROCESS = "vimbax_camera_node"
+
+
+def driver_process(settings: dict) -> str:
+    return (settings.get("camera") or {}).get("driver_process",
+                                               DEFAULT_DRIVER_PROCESS)
+
 
 class Stop(Exception):
     """Ends the run with a recorded error that needs a person to look at."""

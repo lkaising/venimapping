@@ -256,6 +256,59 @@ class EnvironmentTest(unittest.TestCase):
             self.assertIn("AMENT_PREFIX_PATH", raised.exception.message)
 
 
+@unittest.skipUnless(
+    shutil.which("cmake") and shutil.which("g++"), "cmake and g++ are required"
+)
+class ConsumerProbeTest(unittest.TestCase):
+    def test_nested_project_adds_each_consumer_once(self):
+        # ament_add_gtest adds gtest with its own project(), which runs
+        # CMAKE_PROJECT_INCLUDE a second time.
+        with tempfile.TemporaryDirectory() as tmp:
+            source, build = os.path.join(tmp, "pkg"), os.path.join(tmp, "build")
+            os.makedirs(os.path.join(source, "vendor"))
+            ai.write_text(
+                os.path.join(source, "CMakeLists.txt"),
+                "cmake_minimum_required(VERSION 3.20)\n"
+                "project(pkg CXX)\n"
+                "add_library(api INTERFACE)\n"
+                "add_subdirectory(vendor)\n",
+            )
+            ai.write_text(
+                os.path.join(source, "vendor", "CMakeLists.txt"),
+                "project(vendor CXX)\nadd_library(vendor STATIC vendor.cpp)\n",
+            )
+            ai.write_text(os.path.join(source, "vendor", "vendor.cpp"), "int vendor;\n")
+            probe = os.path.join(tmp, "consumer_probe.cmake")
+            probe_tu = os.path.join(tmp, "consumer_probe.cpp")
+            ai.write_text(probe, ai.CONSUMER_PROBE)
+            ai.write_text(probe_tu, "\n")
+            proc = subprocess.run(
+                [
+                    "cmake",
+                    "-S",
+                    source,
+                    "-B",
+                    build,
+                    "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON",
+                    f"-DCMAKE_PROJECT_INCLUDE={probe}",
+                    f"-DINCLUDE_AUDIT_TU={probe_tu}",
+                ],
+                check=False,
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            entries = ai.load_db(os.path.join(build, "compile_commands.json"))
+            consumers = sorted(
+                ai.db_target(entry)
+                for entry in entries
+                if ai.db_file(entry) == probe_tu
+            )
+            self.assertEqual(
+                consumers, [ai.CONSUMER_PREFIX + "api", ai.CONSUMER_PREFIX + "vendor"]
+            )
+
+
 class SnapshotTest(unittest.TestCase):
     def test_lists_changed_and_untracked_paths_exactly(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -55,6 +55,50 @@ target_link_libraries(camera_gateway_probe PRIVATE
   venimapping_camera_vimbax_gateway
   rclcpp::rclcpp)
 
+# --- test_acquisition_error ---------------------------------------------------
+# The acquisition error headers belong to venimapping_camera_gateway_api, which
+# the shared install call already exports. ament_add_gtest links with the plain
+# target_link_libraries signature, so the test targets use it too.
+
+if(BUILD_TESTING)
+  find_package(ament_cmake_gtest REQUIRED)
+
+  ament_add_gtest(test_acquisition_error test/acquisition_error_test.cpp)
+  target_link_libraries(test_acquisition_error venimapping_camera_gateway_api)
+endif()
+
+# --- venimapping_camera_frame_api ---------------------------------------------
+# ROS-free frame port and its private fan-out core. src/frame_support/ stays
+# private, so the tests reach it through the package include path src/.
+
+add_library(venimapping_camera_frame_api
+  src/image_frame.cpp
+  src/frame_support/frame_fanout.cpp)
+target_compile_features(venimapping_camera_frame_api PUBLIC cxx_std_23)
+target_include_directories(venimapping_camera_frame_api PRIVATE
+  "${CMAKE_CURRENT_SOURCE_DIR}/src")
+target_link_libraries(venimapping_camera_frame_api PUBLIC
+  venimapping_camera_gateway_api)
+
+install(TARGETS venimapping_camera_frame_api
+  EXPORT export_${PROJECT_NAME}
+  ARCHIVE DESTINATION lib
+  LIBRARY DESTINATION lib
+  RUNTIME DESTINATION bin)
+
+if(BUILD_TESTING)
+  ament_add_gtest(test_image_frame test/image_frame_test.cpp)
+  target_link_libraries(test_image_frame venimapping_camera_frame_api)
+
+  ament_add_gtest(test_frame_fanout
+    test/frame_fanout_test.cpp
+    test/fakes/test_clock.cpp)
+  target_include_directories(test_frame_fanout PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/src"
+    "${CMAKE_CURRENT_SOURCE_DIR}/test")
+  target_link_libraries(test_frame_fanout venimapping_camera_frame_api)
+endif()
+
 # --- Install ------------------------------------------------------------------
 # Only the public headers under include/ are installed.
 # The headers under src/gateway_support/ are private to the gateway target.

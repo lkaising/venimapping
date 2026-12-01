@@ -14,9 +14,9 @@ from __future__ import annotations
 
 import importlib
 import sys
-from dataclasses import dataclass
+from collections.abc import Callable
+from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable
 
 
 @dataclass
@@ -42,6 +42,25 @@ class StepConfig:
       the camera session, the attempt folder, and the output root, and
       returns the result values. Another handler gets the runner, the
       stage, the attempt, and the output root, and sets attempt["result"].
+
+    These keys are optional. A step that leaves them out runs as before.
+
+    - account: the Claude account of a claude kind, by its name in the
+      settings. Each stage of the kind runs on that account. On a quota
+      error the stage waits for that account and does not move to another.
+    - repair: the kind is a repair kind, as the kind named repair is. It
+      gets the failure parameters and must change a file.
+    - repair_limit: the settings key of the repair limit of a harness kind.
+      The default is max_<kind>_repairs.
+    - repair_counter: the name of the repair count of a harness kind. Kinds
+      with one name share one count. The default is the kind.
+    - values: more placeholder values for the prompt, outputs, and commit.
+    - skip: a function that gets the runner and the stage before the stage
+      starts. It returns a reason to skip the stage, or None. The runner
+      records the skip and its reason.
+    - check_outputs: a function that gets the runner, the stage, the
+      attempt, and the output root after an agent task. It returns a list
+      of problems. It can set attempt["result"].
 
     The core gives three kinds their meaning. A repair stage must change a
     file. A review stage writes review.json. A fix stage answers each review
@@ -95,6 +114,27 @@ class StepConfig:
     read_features: dict[str, str]
     # Renders report.md from the state and the settings.
     report: Callable[[dict, dict], str]
+    # The test tools that the preflight looks for: the Python modules that it
+    # imports, the modules among them whose version it prints, and the ROS
+    # packages that it finds with ros2 pkg prefix. The defaults are the test
+    # tools of step 1, which the preflight checked before these fields.
+    test_modules: list[str] = field(
+        default_factory=lambda: ["yaml", "pytest", "launch", "launch_ros"]
+    )
+    test_versions: list[str] = field(default_factory=lambda: ["yaml", "pytest"])
+    test_packages: list[str] = field(default_factory=lambda: ["ament_cmake_pytest"])
+    # The sanitizers that a stage of the step builds with, for example
+    # thread. The preflight checks that each one can start a program.
+    sanitizers: list[str] = field(default_factory=list)
+    # More preflight items of the step. Each function gets the preflight
+    # and its scratch folder, and reports with preflight.item. They run
+    # after the build item, in order.
+    preflight_items: list[Callable] = field(default_factory=list)
+
+
+def uses_camera(step: StepConfig) -> bool:
+    """Tells if a stage of the pipeline opens the camera."""
+    return any(step.kinds[kind].get("camera") for kind in step.pipeline)
 
 
 def load(folder: Path) -> StepConfig:
