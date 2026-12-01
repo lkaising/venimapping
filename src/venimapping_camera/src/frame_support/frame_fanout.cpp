@@ -62,9 +62,14 @@ std::size_t ring_slot(const QueueBlock& queue, std::size_t offset) noexcept
   return (queue.head + offset) % kMaxQueueCapacity;
 }
 
+std::optional<ImageFrame>& ring_at(QueueBlock& queue, std::size_t offset) noexcept
+{
+  return queue.ring.at(ring_slot(queue, offset));
+}
+
 void drop_oldest(QueueBlock& queue, FrameHolders& holders) noexcept
 {
-  holders.take(queue.ring[queue.head]);
+  holders.take(ring_at(queue, 0));
   queue.head = ring_slot(queue, 1);
   --queue.count;
 }
@@ -76,7 +81,7 @@ void push_frame(QueueBlock& queue, const ImageFrame& frame, FrameHolders& holder
     drop_oldest(queue, holders);
     ++queue.queue_evictions;
   }
-  queue.ring[ring_slot(queue, queue.count)] = frame;
+  ring_at(queue, queue.count) = frame;
   ++queue.count;
   ++queue.frames_delivered;
   queue.pull_cv.notify_one();
@@ -92,10 +97,9 @@ std::uint64_t clear_queue(QueueBlock& queue, FrameHolders& holders) noexcept
   return cleared;
 }
 
-ImageFrame pop_oldest(QueueBlock& queue) noexcept
+std::optional<ImageFrame> pop_oldest(QueueBlock& queue) noexcept
 {
-  ImageFrame frame = std::move(*queue.ring[queue.head]);
-  queue.ring[queue.head].reset();
+  std::optional<ImageFrame> frame = std::exchange(ring_at(queue, 0), std::nullopt);
   queue.head = ring_slot(queue, 1);
   --queue.count;
   return frame;
@@ -186,7 +190,9 @@ class FanoutSubscription final : public FrameSubscription {
   {
     const std::lock_guard lock{state_->mutex};
     return FrameSubscriptionStats{
-        queue_->frames_delivered, queue_->queue_evictions, queue_->frames_cleared};
+        .frames_delivered = queue_->frames_delivered,
+        .queue_evictions = queue_->queue_evictions,
+        .frames_cleared = queue_->frames_cleared};
   }
 
  private:
@@ -213,7 +219,7 @@ class FanoutSubscription final : public FrameSubscription {
         if (queue.closed) {
           failure = PullFailure::kClosed;
         } else if (queue.count > 0) {
-          frame.emplace(pop_oldest(queue));
+          frame = pop_oldest(queue);
         }
       }
     }
@@ -293,7 +299,7 @@ EpochStart FrameFanout::open_admission(std::uint8_t significant_bits)
   boundary_ns_ = clock_.realtime_ns();
   significant_bits_ = significant_bits;
   admission_open_ = true;
-  return EpochStart{current_epoch_, boundary_ns_};
+  return EpochStart{.epoch = current_epoch_, .boundary_ns = boundary_ns_};
 }
 
 void FrameFanout::close_admission() noexcept

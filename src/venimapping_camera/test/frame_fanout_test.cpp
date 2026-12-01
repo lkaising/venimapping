@@ -403,7 +403,7 @@ TEST(Fanout, WrongThread)
   std::optional<FrameResult> other_take;
   std::optional<FrameResult> other_try_take;
   {
-    std::jthread other{[&] {
+    const std::jthread other{[&] {
       other_take.emplace(subscription->take(100ms));
       other_try_take.emplace(subscription->try_take());
     }};
@@ -422,14 +422,14 @@ TEST(Fanout, WrongThread)
   ASSERT_NE(empty_queue, nullptr);
   std::optional<FrameResult> first_pull;
   {
-    std::jthread first{[&] { first_pull.emplace(empty_queue->try_take()); }};
+    const std::jthread first{[&] { first_pull.emplace(empty_queue->try_take()); }};
   }
   ASSERT_TRUE(first_pull.has_value());
   ASSERT_TRUE(first_pull->has_value());
   EXPECT_FALSE((*first_pull)->has_value());
   std::optional<FrameResult> later_pull;
   {
-    std::jthread later{[&] { later_pull.emplace(empty_queue->try_take()); }};
+    const std::jthread later{[&] { later_pull.emplace(empty_queue->try_take()); }};
   }
   EXPECT_TRUE(is_error(later_pull, AcquisitionCode::kWrongThread));
 }

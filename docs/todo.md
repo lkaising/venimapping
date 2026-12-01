@@ -45,6 +45,24 @@ Ideas parked for later. None of these are blocking.
   and coordinate access. Shared handles and a queue to serialize requests from
   multiple threads are possibilities. This is the largest stretch goal.
 
+## Image acquisition
+
+- [ ] **Decide on a project-wide rule for default values in plain structs.**
+  The frame stats structs and `ImageFrameFields` give every scalar field a default
+  value. `FeatureInfo`, `FeatureFloatInfo`, and `FeatureFlags` do not.
+  - `cppcoreguidelines-pro-type-member-init` flags a struct only after clang creates
+    its default constructor. That happens when code writes `T x;`, or at once when
+    the struct holds a `std::optional`. The clang-tidy pass for step 2-3 added the
+    defaults because `FrameSourceStats` holds a `std::optional`.
+  - `FeatureInfo` has the same gap. A future `FeatureInfo info;` makes the tidy
+    check fail on its header.
+
+- [ ] **Decide how `pop_oldest` handles a broken queue invariant.**
+  `pop_oldest` in `src/frame_support/frame_fanout.cpp` moves the optional out of
+  the ring slot. If the slot is empty while `count > 0`, the pull returns no frame
+  and no error. Before the clang-tidy pass, this case was undefined behavior.
+  Consider an assert or an error code that makes the broken invariant visible.
+
 ## Upstream driver
 
 Defects in `vimbax_ros2_driver` at `v1.0.1-beta1` (`296bdf6`) that the camera gateway

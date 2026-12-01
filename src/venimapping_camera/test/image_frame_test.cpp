@@ -58,9 +58,9 @@ TEST(ImageFrame, RejectsBadLayout)
     std::uint32_t step;
   };
   const std::array<Case, 3> cases{
-      Case{"zero width", 0, 4, 4},
-      Case{"zero height", 4, 0, 4},
-      Case{"step times height above the payload", 4, 5, 4},
+      Case{.name = "zero width", .width = 0, .height = 4, .step = 4},
+      Case{.name = "zero height", .width = 4, .height = 0, .step = 4},
+      Case{.name = "step times height above the payload", .width = 4, .height = 5, .step = 4},
   };
   for (const Case& c : cases) {
     const auto result = ImageFrame::create(make_fields(c.width, c.height, c.step), payload,
@@ -86,7 +86,9 @@ TEST(ImageFrame, CopySharesOwner)
   ASSERT_TRUE(created.has_value());
   const ImageFrame& frame = *created;
 
-  const long owners_before = payload.use_count();
+  const auto owners_before = payload.use_count();
+  // This test checks the copy, so the copy must stay.
+  // NOLINTNEXTLINE(performance-unnecessary-copy-initialization)
   const ImageFrame copy = frame;
   EXPECT_EQ(payload.use_count(), owners_before);
 

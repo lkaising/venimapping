@@ -44,7 +44,8 @@ auto ImageFrame::stage(ImageFrameFields fields,
                     fields.step, fields.height, required, pixels.size())));
   }
 
-  return std::make_shared<Block>(Block{std::move(fields), std::move(owner), pixels});
+  return std::make_shared<Block>(Block{
+      .fields = std::move(fields), .owner = std::move(owner), .pixels = pixels});
 }
 
 }  // namespace venimapping::camera

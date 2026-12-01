@@ -33,10 +33,18 @@ inline constexpr std::size_t kMaxQueueCapacity = 4;
 // Injectable, so a test can order the epoch boundary and each stamp.
 class FrameFanoutClock {
  public:
+  FrameFanoutClock(const FrameFanoutClock&) = delete;
+  FrameFanoutClock(FrameFanoutClock&&) = delete;
+  FrameFanoutClock& operator=(const FrameFanoutClock&) = delete;
+  FrameFanoutClock& operator=(FrameFanoutClock&&) = delete;
   virtual ~FrameFanoutClock() = default;
+
   // Host CLOCK_REALTIME in nanoseconds since the Unix epoch.
   [[nodiscard]] virtual std::int64_t realtime_ns() const = 0;
   [[nodiscard]] virtual std::chrono::steady_clock::time_point steady_now() const = 0;
+
+ protected:
+  FrameFanoutClock() = default;
 };
 
 // One block per subscription. Fields are guarded by the fan-out lock in SharedState.
