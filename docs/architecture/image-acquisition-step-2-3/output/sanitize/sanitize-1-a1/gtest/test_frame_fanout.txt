@@ -1,0 +1,45 @@
+-- run_test.py: invoking following command in '/home/labuser/workspace/projects/venimapping-image-acq-step-2-3-run/sanitize-thread/b/venimapping_camera':
+ - /home/labuser/workspace/projects/venimapping-image-acq-step-2-3-run/sanitize-thread/b/venimapping_camera/test_frame_fanout --gtest_output=xml:/home/labuser/workspace/projects/venimapping-image-acq-step-2-3-run/sanitize-thread/b/venimapping_camera/test_results/venimapping_camera/test_frame_fanout.gtest.xml
+
+Running main() from /home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/src/gtest_main.cc
+[==========] Running 14 tests from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 14 tests from Fanout
+[ RUN      ] Fanout.SequenceFromOne
+[       OK ] Fanout.SequenceFromOne (0 ms)
+[ RUN      ] Fanout.ClosedAdmissionDiscards
+[       OK ] Fanout.ClosedAdmissionDiscards (0 ms)
+[ RUN      ] Fanout.BoundaryDiscards
+[       OK ] Fanout.BoundaryDiscards (0 ms)
+[ RUN      ] Fanout.StampBasisDiscards
+[       OK ] Fanout.StampBasisDiscards (0 ms)
+[ RUN      ] Fanout.EpochAndBits
+[       OK ] Fanout.EpochAndBits (0 ms)
+[ RUN      ] Fanout.DropOldest
+[       OK ] Fanout.DropOldest (1 ms)
+[ RUN      ] Fanout.CapacityRange
+[       OK ] Fanout.CapacityRange (0 ms)
+[ RUN      ] Fanout.CloseWakesTake
+[       OK ] Fanout.CloseWakesTake (0 ms)
+[ RUN      ] Fanout.CloseAdmissionClears
+[       OK ] Fanout.CloseAdmissionClears (0 ms)
+[ RUN      ] Fanout.WrongThread
+[       OK ] Fanout.WrongThread (0 ms)
+[ RUN      ] Fanout.SubscribeAfterPush
+[       OK ] Fanout.SubscribeAfterPush (0 ms)
+[ RUN      ] Fanout.InFlightPushAfterLink
+[       OK ] Fanout.InFlightPushAfterLink (0 ms)
+[ RUN      ] Fanout.CallbackDuration
+[       OK ] Fanout.CallbackDuration (0 ms)
+[ RUN      ] Fanout.SourceGone
+[       OK ] Fanout.SourceGone (0 ms)
+[----------] 14 tests from Fanout (3 ms total)
+
+[----------] Global test environment tear-down
+[==========] 14 tests from 1 test suite ran. (4 ms total)
+[  PASSED  ] 14 tests.
+
+
+-- run_test.py: return code 0
+-- run_test.py: inject classname prefix into gtest result file '/home/labuser/workspace/projects/venimapping-image-acq-step-2-3-run/sanitize-thread/b/venimapping_camera/test_results/venimapping_camera/test_frame_fanout.gtest.xml'
+-- run_test.py: verify result file '/home/labuser/workspace/projects/venimapping-image-acq-step-2-3-run/sanitize-thread/b/venimapping_camera/test_results/venimapping_camera/test_frame_fanout.gtest.xml'
