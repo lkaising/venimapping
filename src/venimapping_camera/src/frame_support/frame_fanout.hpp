@@ -19,7 +19,6 @@
 #include <mutex>
 #include <optional>
 #include <span>
-#include <thread>
 
 #include "venimapping_camera/frame_source.hpp"
 #include "venimapping_camera/image_frame.hpp"
@@ -54,7 +53,11 @@ struct QueueBlock {
   bool linked = false;
   // Valid while linked. A close splices this node out of SharedState::queues.
   std::list<std::shared_ptr<QueueBlock>>::iterator node;
-  std::optional<std::thread::id> consumer;
+  // A per-thread token and not a std::thread::id, because a new thread can get the
+  // ID of a finished one. Zero until the first pull binds the consumer thread.
+  std::uint64_t consumer = 0;
+  // A test closes the queue only after a pull waits, so the wake path must run.
+  std::size_t waiting_pulls = 0;
   std::uint64_t frames_delivered = 0;
   std::uint64_t queue_evictions = 0;
   std::uint64_t frames_cleared = 0;
@@ -87,6 +90,10 @@ class FrameFanout final {
 
   // The adapter reports the RMW message_lost total. Empty means no event support.
   void set_transport_lost(std::optional<std::uint64_t> total);
+
+  // A close before a pull waits returns kFeedClosed without a wake. A test reads this
+  // count to close a queue or destroy the source only while a pull waits.
+  [[nodiscard]] std::size_t waiting_pulls() const;
 
   // receive_seq, stream_epoch, and significant_bits in fields arrive as zero.
   void on_message(std::shared_ptr<const void> owner,

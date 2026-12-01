@@ -30,12 +30,15 @@ std::chrono::steady_clock::time_point TestClock::steady_now() const
   // Read before the hold, so the hold time counts in a measured callback duration.
   const auto now = std::chrono::steady_clock::now();
   std::unique_lock lock{mutex_};
+  steady_reads_.push_back(now);
   if (hold_thread_.has_value() && *hold_thread_ == std::this_thread::get_id()) {
     hold_thread_.reset();
     held_ = true;
     changed_.notify_all();
     // The limit lets the held thread go on if a test never releases it.
-    static_cast<void>(changed_.wait_for(lock, kWaitLimit, [this] { return released_; }));
+    if (!changed_.wait_for(lock, kWaitLimit, [this] { return released_; })) {
+      hold_expired_ = true;
+    }
   }
   return now;
 }
@@ -67,6 +70,18 @@ void TestClock::release_hold()
   const std::lock_guard lock{mutex_};
   released_ = true;
   changed_.notify_all();
+}
+
+bool TestClock::hold_expired() const
+{
+  const std::lock_guard lock{mutex_};
+  return hold_expired_;
+}
+
+std::vector<std::chrono::steady_clock::time_point> TestClock::steady_reads() const
+{
+  const std::lock_guard lock{mutex_};
+  return steady_reads_;
 }
 
 }  // namespace venimapping::camera::fakes

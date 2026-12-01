@@ -8,6 +8,7 @@
 
 #include "frame_support/frame_fanout.hpp"
 
+#include <atomic>
 #include <format>
 #include <utility>
 
@@ -120,6 +121,15 @@ std::chrono::steady_clock::time_point deadline_after(std::chrono::milliseconds t
   return now + timeout;
 }
 
+// The counter never gives a value twice, so a new thread cannot match the token of a
+// finished consumer thread. Zero stays free for an unbound queue.
+std::uint64_t consumer_token() noexcept
+{
+  static std::atomic<std::uint64_t> next_token{0};
+  thread_local const std::uint64_t token = next_token.fetch_add(1) + 1;
+  return token;
+}
+
 enum class PullFailure : std::uint8_t {
   kNone,
   kClosed,
@@ -184,19 +194,21 @@ class FanoutSubscription final : public FrameSubscription {
   {
     std::optional<ImageFrame> frame;
     PullFailure failure = PullFailure::kNone;
+    const std::uint64_t self = consumer_token();
     {
       std::unique_lock lock{state_->mutex};
       QueueBlock& queue = *queue_;
-      const std::thread::id self = std::this_thread::get_id();
       if (queue.closed) {
         failure = PullFailure::kClosed;
-      } else if (queue.consumer.has_value() && *queue.consumer != self) {
+      } else if (queue.consumer != 0 && queue.consumer != self) {
         failure = PullFailure::kWrongThread;
       } else {
         queue.consumer = self;
         if (deadline.has_value()) {
+          ++queue.waiting_pulls;
           static_cast<void>(queue.pull_cv.wait_until(
               lock, *deadline, [&queue] { return queue.closed || queue.count > 0; }));
+          --queue.waiting_pulls;
         }
         if (queue.closed) {
           failure = PullFailure::kClosed;
@@ -320,6 +332,16 @@ void FrameFanout::set_transport_lost(std::optional<std::uint64_t> total)
 {
   const std::lock_guard lock{state_->mutex};
   transport_lost_ = total;
+}
+
+std::size_t FrameFanout::waiting_pulls() const
+{
+  const std::lock_guard lock{state_->mutex};
+  std::size_t waiting = 0;
+  for (const auto& queue : state_->queues) {
+    waiting += queue->waiting_pulls;
+  }
+  return waiting;
 }
 
 void FrameFanout::on_message(std::shared_ptr<const void> owner,

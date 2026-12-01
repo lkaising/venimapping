@@ -106,7 +106,8 @@ TEST(ImageFrame, OutlivesOwnerHandle)
   ASSERT_TRUE(created.has_value());
 
   payload.reset();
-  EXPECT_FALSE(watch.expired());
+  // Fatal, because the reads below would touch freed bytes if the owner were gone.
+  ASSERT_FALSE(watch.expired());
 
   const std::span<const std::byte> pixels = created->pixels();
   ASSERT_EQ(pixels.size(), 16U);
