@@ -154,3 +154,16 @@ def ros_env(env_script: Path) -> dict[str, str]:
     pairs = [item.split(b"=", 1) for item in result.stdout.split(b"\0")
              if b"=" in item]
     return {k.decode(): v.decode() for k, v in pairs}
+
+
+def apply_test_env(env: dict[str, str], settings: dict) -> dict[str, str]:
+    """Sets the variables of the optional test_env settings key in env.
+
+    The harness stages and the preflight call it after they source env.sh,
+    so a value in test_env wins over the value that env.sh sets. A step
+    whose tests make ROS nodes uses it to keep them off the domain and the
+    network of the rig. Agent tasks run no ROS command and do not get it.
+    """
+    env.update({key: str(value)
+                for key, value in (settings.get("test_env") or {}).items()})
+    return env

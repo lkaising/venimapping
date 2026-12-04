@@ -31,6 +31,7 @@ from core import agents, review
 from core import state as run_state
 from core.common import (
     Stop,
+    apply_test_env,
     atomic_write,
     boot_id,
     driver_process,
@@ -538,6 +539,7 @@ class Runner:
     def env(self) -> dict[str, str]:
         if self.env_cache is None:
             self.env_cache = ros_env(self.worktree / self.settings["env_script"])
+            apply_test_env(self.env_cache, self.settings)
             # A rehearsal without the camera puts the fake ros2 first.
             prepend = self.settings.get("env_path_prepend") or []
             if prepend:

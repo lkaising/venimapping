@@ -4,9 +4,10 @@
 #  Purpose:  Checks in a few minutes that the run of one step can start: the
 #            git state, the remote, both CLIs and both Claude accounts, the
 #            ROS environment, the build and test, each sanitizer of the step,
-#            and a read-only camera answer. Prints one PASS, FAIL, or SKIP
-#            line for each item. A step with no camera stage skips the
-#            driver and camera items.
+#            DDS delivery in the test environment, and a read-only camera
+#            answer. Prints one PASS, FAIL, or SKIP line for each item. A
+#            step with no camera stage skips the driver and camera items. A
+#            step without test_env in its settings skips the DDS item.
 #
 #  Usage:    python3 docs/architecture/image-acquisition-harness/core/preflight.py
 #            <step folder> [--settings <file>] [--skip-camera] [--skip-agents]
@@ -22,6 +23,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 sys.dont_write_bytecode = True
@@ -34,8 +36,11 @@ from core.agents import classify
 from core.build import Shell
 from core.common import (
     Stop,
+    apply_test_env,
     driver_process,
     excerpt,
+    group_pids,
+    kill_group,
     pids_named,
     ros_env,
 )
@@ -57,6 +62,70 @@ int main() {
   return count == 2 ? 0 : 1;
 }
 """
+
+# The two processes of the DDS item. The publisher uses the QoS of the
+# driver publisher. The subscriber writes a file when the message arrives,
+# and the publisher stops when it sees the file.
+DDS_PROGRAM = """import sys
+import time
+from pathlib import Path
+
+import rclpy
+from rclpy.qos import DurabilityPolicy, HistoryPolicy, QoSProfile
+from rclpy.qos import ReliabilityPolicy
+from std_msgs.msg import String
+
+mode, topic, token, limit, done = sys.argv[1:6]
+deadline = time.monotonic() + float(limit)
+rclpy.init()
+node = rclpy.create_node(f"preflight_dds_{mode}")
+qos = QoSProfile(depth=10, history=HistoryPolicy.KEEP_LAST,
+                 reliability=ReliabilityPolicy.RELIABLE,
+                 durability=DurabilityPolicy.VOLATILE)
+code = 1
+try:
+    if mode == "sub":
+        got = []
+        node.create_subscription(String, topic, lambda m: got.append(m.data),
+                                 qos)
+        while not got and time.monotonic() < deadline:
+            rclpy.spin_once(node, timeout_sec=0.05)
+        if got and got[0] == token:
+            Path(done).write_text(token)
+            code = 0
+        print(f"received {got[:1]}", flush=True)
+    else:
+        publisher = node.create_publisher(String, topic, qos)
+        while (publisher.get_subscription_count() < 1
+               and time.monotonic() < deadline):
+            time.sleep(0.05)
+        print(f"matched {publisher.get_subscription_count()}", flush=True)
+        while not Path(done).exists() and time.monotonic() < deadline:
+            publisher.publish(String(data=token))
+            time.sleep(0.1)
+        code = 0 if Path(done).exists() else 1
+finally:
+    node.destroy_node()
+    rclpy.shutdown()
+sys.exit(code)
+"""
+DDS_LIMIT_S = 10.0
+
+
+def ros2_daemons() -> list[int]:
+    """Returns the ros2 CLI daemon processes. The daemon runs as python3 -c
+    with the ros2cli.daemon module in its command line."""
+    found = []
+    for entry in Path("/proc").iterdir():
+        if not entry.name.isdigit():
+            continue
+        try:
+            argv = (entry / "cmdline").read_bytes()
+        except OSError:
+            continue
+        if b"ros2cli.daemon" in argv:
+            found.append(int(entry.name))
+    return found
 
 
 class Preflight:
@@ -151,6 +220,7 @@ class Preflight:
             self.env = ros_env(self.worktree / self.settings["env_script"])
         except Stop as error:
             return self.item(False, "environment loads", str(error))
+        apply_test_env(self.env, self.settings)
         defaults = self.worktree / ".devcontainer/colcon-defaults.yaml"
         if defaults.is_file():
             self.env.setdefault("COLCON_DEFAULTS_FILE", str(defaults))
@@ -239,6 +309,7 @@ class Preflight:
         )
         defaults = self.env.get("COLCON_DEFAULTS_FILE")
         self.env = ros_env(self.worktree / self.settings["env_script"])
+        apply_test_env(self.env, self.settings)
         if defaults:
             self.env["COLCON_DEFAULTS_FILE"] = defaults
         result = subprocess.run(
@@ -344,6 +415,80 @@ class Preflight:
             + f"; log {folder / 'commands.log'}",
         )
 
+    def dds_item(self, scratch: Path) -> None:
+        """Shows that two processes in the test environment match and deliver
+        one message, and that no other node runs in the test domain."""
+        env = self.env
+        folder = scratch / "dds"
+        folder.mkdir(parents=True, exist_ok=True)
+        program = folder / "dds_probe.py"
+        program.write_text(DDS_PROGRAM)
+        shell = Shell(env, folder, folder / "commands.log")
+        where = (
+            f"domain {env.get('ROS_DOMAIN_ID', 'unset')}, range "
+            f"{env.get('ROS_AUTOMATIC_DISCOVERY_RANGE', 'unset')}, rmw "
+            f"{env.get('RMW_IMPLEMENTATION', 'default')}"
+        )
+        daemons = ros2_daemons()
+        code, output, _ = shell.run(
+            ["ros2", "node", "list", "--no-daemon", "--all", "--spin-time", "2"], 60
+        )
+        # The CLI adds its own hidden node to the graph while it lists.
+        others = [
+            line.strip()
+            for line in output.splitlines()
+            if line.strip().startswith("/") and not line.strip().startswith("/_ros2cli")
+        ]
+        token = f"preflight-{os.getpid()}"
+        topic = f"/preflight_dds_{os.getpid()}"
+        done = folder / "received"
+        done.unlink(missing_ok=True)
+        groups = []
+        start = time.monotonic()
+        try:
+            for mode in ("sub", "pub"):
+                log = open(folder / f"{mode}.log", "w")  # noqa: SIM115
+                groups.append(
+                    subprocess.Popen(
+                        [
+                            "python3",
+                            str(program),
+                            mode,
+                            topic,
+                            token,
+                            str(DDS_LIMIT_S),
+                            str(done),
+                        ],
+                        cwd=folder,
+                        env=env,
+                        stdin=subprocess.DEVNULL,
+                        stdout=log,
+                        stderr=subprocess.STDOUT,
+                        start_new_session=True,
+                    )
+                )
+                log.close()
+            codes = [p.wait(timeout=DDS_LIMIT_S + 20) for p in groups]
+        except (OSError, subprocess.TimeoutExpired) as error:
+            codes = [str(error)]
+        finally:
+            for process in groups:
+                kill_group(process.pid, 2)
+        seconds = time.monotonic() - start
+        left = [pid for p in groups for pid in group_pids(p.pid)]
+        new_daemons = [pid for pid in ros2_daemons() if pid not in daemons]
+        delivered = codes == [0, 0] and done.is_file()
+        ok = code == 0 and not others and delivered and not left and not new_daemons
+        self.item(
+            ok,
+            "DDS delivers in the test environment",
+            f"{where}; node list exit {code}, other nodes: {others or 'none'}; "
+            f"publisher and subscriber exit {codes}, message "
+            f"{'delivered' if delivered else 'not delivered'} in {seconds:.1f} s; "
+            f"processes left: {left or 'none'}; new ros2 daemons: "
+            f"{new_daemons or 'none'}; logs in {folder}",
+        )
+
     def agent_items(self, scratch: Path) -> None:
         claude = self.settings["claude"]
         for account in claude.get("accounts") or [
@@ -433,7 +578,8 @@ def main() -> int:
     args = parser.parse_args()
     step = stepconfig.load(args.step)
     settings = args.settings or step.settings_file
-    check = Preflight(step, json.loads(settings.read_text()))
+    values = json.loads(settings.read_text())
+    check = Preflight(step, values)
     scratch = Path(tempfile.mkdtemp(prefix=f"{step.scope}-preflight-"))
     print(f"preflight logs: {scratch}", flush=True)
 
@@ -453,6 +599,8 @@ def main() -> int:
         check.build_item(scratch)
         for sanitizer in step.sanitizers:
             check.sanitizer_item(scratch, sanitizer)
+        if values.get("test_env"):
+            check.dds_item(scratch)
         for step_item in step.preflight_items:
             step_item(check, scratch)
         if not camera:
