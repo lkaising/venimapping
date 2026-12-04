@@ -47,8 +47,12 @@ def add_stage(state: dict, kinds: dict[str, dict], kind: str, params: dict,
               position: int) -> str:
     count = sum(1 for s in state["stages"].values() if s["kind"] == kind)
     stage_id = f"{kind}-{count + 1}" if kinds[kind].get("numbered") else kind
+    # A kind with a tool cycle takes the next tool of the cycle for each
+    # stage that it adds in the run, so the count is run-wide.
+    cycle = kinds[kind].get("tool_cycle")
+    tool = cycle[count % len(cycle)] if cycle else kinds[kind]["tool"]
     state["stages"][stage_id] = {
-        "id": stage_id, "kind": kind, "tool": kinds[kind]["tool"],
+        "id": stage_id, "kind": kind, "tool": tool,
         "params": params, "status": "pending", "attempts": [],
         "commit": None, "not_before": 0, "transient_failures": 0,
         "result": None,
