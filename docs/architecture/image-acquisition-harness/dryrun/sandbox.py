@@ -20,6 +20,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -77,8 +78,25 @@ def git(*args: str, cwd: Path) -> str:
                           capture_output=True, text=True).stdout
 
 
+def copy_source(rel: str, leave_out: tuple[str, ...], target: Path,
+                commit: str | None = None) -> None:
+    """Copies the source folder rel into target, without the names in
+    leave_out. With a commit, the folder comes from that commit through git
+    archive, so the copy does not depend on the working tree."""
+    ignore = shutil.ignore_patterns(*leave_out)
+    if commit is None:
+        shutil.copytree(SOURCE_ROOT / rel, target / rel, ignore=ignore)
+        return
+    archive = subprocess.run([REAL_GIT, "archive", commit, rel],
+                             cwd=SOURCE_ROOT, capture_output=True, check=True)
+    with tempfile.TemporaryDirectory() as folder:
+        subprocess.run(["tar", "-x", "-C", folder], input=archive.stdout,
+                       check=True)
+        shutil.copytree(Path(folder) / rel, target / rel, ignore=ignore)
+
+
 def setup(root: Path, scenario: dict, *, step: str, branch: str, trailer: str,
-          sources: list[tuple[str, tuple[str, ...]]],
+          sources: list[tuple],
           stand_ins: dict[str, str], agent: list[str], colcon: list[str],
           settings: dict, accounts: bool = True,
           faults: dict | None = None) -> dict:
@@ -86,8 +104,9 @@ def setup(root: Path, scenario: dict, *, step: str, branch: str, trailer: str,
 
     step is the step folder, relative to the repository root. sources are
     the source folders to copy, each with the names that the copy leaves
-    out. stand_ins are files to write with the given text. settings holds
-    the step settings, which go over the generic dry run settings.
+    out, and optionally a commit to copy it from. stand_ins are files to
+    write with the given text. settings holds the step settings, which go
+    over the generic dry run settings.
     """
     # Each scenario uses the exposure grid of the real camera by default.
     scenario.setdefault("camera", {}).setdefault("exposure_grid", True)
@@ -107,9 +126,8 @@ def setup(root: Path, scenario: dict, *, step: str, branch: str, trailer: str,
     shutil.copytree(SOURCE_ROOT / step, work / step,
                     ignore=shutil.ignore_patterns("__pycache__", "output",
                                                   "evidence"))
-    for rel, leave_out in sources:
-        shutil.copytree(SOURCE_ROOT / rel, work / rel,
-                        ignore=shutil.ignore_patterns(*leave_out))
+    for rel, leave_out, *commit in sources:
+        copy_source(rel, leave_out, work, *commit)
     for rel, text in stand_ins.items():
         (work / rel).parent.mkdir(parents=True, exist_ok=True)
         (work / rel).write_text(text)
