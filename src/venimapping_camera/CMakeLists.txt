@@ -51,7 +51,7 @@ target_link_libraries(venimapping_camera_vimbax_gateway PUBLIC
 # --- camera_gateway_probe -----------------------------------------------------
 # Temporary integration probe; nothing depends on it.
 
-add_executable(camera_gateway_probe src/camera_gateway_probe.cpp)
+add_executable(camera_gateway_probe probes/camera_gateway_probe.cpp)
 target_link_libraries(camera_gateway_probe PRIVATE
   venimapping_camera_vimbax_gateway
   rclcpp::rclcpp)
