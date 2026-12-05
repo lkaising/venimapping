@@ -24,12 +24,17 @@
 #include <thread>
 #include <utility>
 
+#include "rcl/event.h"
+#include "rclcpp/callback_group.hpp"
 #include "rclcpp/executors/single_threaded_executor.hpp"
 #include "rclcpp/node.hpp"
+#include "rclcpp/node_interfaces/node_base_interface.hpp"
 #include "rclcpp/node_interfaces/node_graph_interface.hpp"
 #include "rclcpp/node_options.hpp"
 #include "rclcpp/publisher.hpp"
 #include "rclcpp/qos.hpp"
+#include "rclcpp/subscription.hpp"
+#include "rclcpp/subscription_base.hpp"
 #include "rclcpp/utilities.hpp"
 #include "sensor_msgs/msg/image.hpp"
 
@@ -57,7 +62,9 @@ constexpr std::size_t kQueueCapacity = 4;
 
 constexpr std::uint32_t kWidth = 4;
 constexpr std::uint32_t kHeight = 2;
-constexpr std::uint32_t kStep = 4;
+// A padded row. 6 differs from width, height, and each whole multiple of width, so a
+// conversion that fills one field from another, or scales it, fails the check.
+constexpr std::uint32_t kStep = 6;
 constexpr std::uint8_t kSignificantBits = 8;
 constexpr std::string_view kTfFrame = "camera_optical_frame";
 constexpr std::int64_t kNanosecondsPerSecond = 1'000'000'000;
@@ -122,24 +129,33 @@ std::unique_ptr<FrameSubscription> subscribe(FrameSource& source)
 }
 
 // Polls, so a case waits only as long as discovery or delivery needs, up to limit.
+// A check counts only if it ends by the limit, so a poll sleep cannot extend the limit.
 template <typename Ready>
 bool wait_until(std::chrono::milliseconds limit, Ready ready)
 {
-  const auto give_up = std::chrono::steady_clock::now() + limit;
-  while (!ready()) {
-    if (std::chrono::steady_clock::now() >= give_up) {
+  const std::chrono::steady_clock::time_point give_up = std::chrono::steady_clock::now() + limit;
+  while (true) {
+    const bool done = ready();
+    const std::chrono::steady_clock::time_point checked = std::chrono::steady_clock::now();
+    if (checked > give_up) {
       return false;
     }
-    std::this_thread::sleep_for(kPollPeriod);
+    if (done) {
+      return true;
+    }
+    const std::chrono::steady_clock::time_point next_check = checked + kPollPeriod;
+    std::this_thread::sleep_until(std::min(next_check, give_up));
   }
-  return true;
 }
 
 // Both ends must match, or a BEST_EFFORT reader can miss the first message.
-bool wait_for_match(const FrameSource& source, const rclcpp::Publisher<Image>& publisher)
+// readers counts each reader of the publisher, also a reader that the test adds.
+bool wait_for_match(const FrameSource& source,
+                    const rclcpp::Publisher<Image>& publisher,
+                    std::size_t readers = 1)
 {
-  return wait_until(kMatchLimit, [&source, &publisher] {
-    return source.matched_publishers() == 1 && publisher.get_subscription_count() == 1;
+  return wait_until(kMatchLimit, [&source, &publisher, readers] {
+    return source.matched_publishers() == 1 && publisher.get_subscription_count() == readers;
   });
 }
 
@@ -259,13 +275,15 @@ TEST_F(Adapter, QosMatches)
   const auto node = make_node();
   const auto source = make_source(*node, test_namespace());
   ASSERT_NE(source, nullptr);
+  // Zero before the publisher exists, so a count that does not come from DDS fails.
+  ASSERT_EQ(source->matched_publishers(), std::size_t{0});
   const auto publisher = make_driver_publisher(*node);
 
-  const bool matched = wait_until(kMatchLimit, [&source] {
-    return source->matched_publishers() == 1;
-  });
-  EXPECT_TRUE(matched) << "matched publishers after " << kMatchLimit.count()
-                       << " ms: " << source->matched_publishers();
+  // The publisher side of the count shows that DDS matched the two QoS profiles.
+  const bool matched = wait_for_match(*source, *publisher);
+  EXPECT_TRUE(matched) << "after " << kMatchLimit.count()
+                       << " ms, matched publishers: " << source->matched_publishers()
+                       << ", matched readers: " << publisher->get_subscription_count();
 }
 
 TEST_F(Adapter, QosIsBestEffort)
@@ -374,27 +392,48 @@ TEST_F(Adapter, StampBasis)
 
 TEST_F(Adapter, NoPixelCopy)
 {
-  // Intra-process delivery gives the published buffer itself to a const shared reader,
-  // so the frame can show the address of the published bytes.
-  const auto node = make_node(rclcpp::NodeOptions{}.use_intra_process_comms(true));
-  const auto source = make_source(*node, test_namespace());
-  ASSERT_NE(source, nullptr);
-  const auto publisher = make_driver_publisher(*node);
-  const auto subscription = subscribe(*source);
-  ASSERT_NE(subscription, nullptr);
-  Spinner spinner{node};
-  ASSERT_TRUE(wait_for_match(*source, *publisher));
+  // Outside the scope below, so the owner check runs after the node and the source are gone.
+  std::optional<ImageFrame> frame;
+  std::weak_ptr<const Image> delivered;
+  {
+    // Intra-process delivery gives the published buffer itself to each const shared reader,
+    // so the frame can show the address of the published bytes.
+    const auto node = make_node(rclcpp::NodeOptions{}.use_intra_process_comms(true));
+    const auto source = make_source(*node, test_namespace());
+    ASSERT_NE(source, nullptr);
+    const auto publisher = make_driver_publisher(*node);
+    // This reader gets the same message pointer as the adapter. It keeps only a weak
+    // reference, so the message stays alive later only if the frame owns it.
+    std::atomic<bool> seen{false};
+    const auto observer = node->create_subscription<Image>(
+        test_topic(),
+        rclcpp::QoS{rclcpp::KeepLast{kDriverDepth}},
+        [&delivered, &seen](std::shared_ptr<const Image> message) {
+          delivered = message;
+          seen.store(true);
+        });
+    const auto subscription = subscribe(*source);
+    ASSERT_NE(subscription, nullptr);
+    Spinner spinner{node};
+    ASSERT_TRUE(wait_for_match(*source, *publisher, std::size_t{2}));
 
-  const EpochStart epoch = source->open_admission(kSignificantBits);
-  auto image = make_image(admitted_stamp(epoch));
-  const void* const published_address = image->data.data();
-  const std::size_t published_size = image->data.size();
-  publisher->publish(std::move(image));
+    const EpochStart epoch = source->open_admission(kSignificantBits);
+    auto image = make_image(admitted_stamp(epoch));
+    const void* const published_address = image->data.data();
+    const std::size_t published_size = image->data.size();
+    publisher->publish(std::move(image));
 
-  const auto frame = take_frame(*subscription);
-  ASSERT_TRUE(frame.has_value());
-  EXPECT_EQ(static_cast<const void*>(frame->pixels().data()), published_address);
-  EXPECT_EQ(frame->pixels().size(), published_size);
+    frame = take_frame(*subscription);
+    ASSERT_TRUE(frame.has_value());
+    EXPECT_EQ(static_cast<const void*>(frame->pixels().data()), published_address);
+    EXPECT_EQ(frame->pixels().size(), published_size);
+    ASSERT_TRUE(wait_until(kMessageLimit, [&seen] { return seen.load(); }))
+        << "the observer reader got no message";
+  }
+
+  // The spinner thread joined at the end of the scope, so delivered is safe to read here.
+  EXPECT_FALSE(delivered.expired())
+      << "the retained frame does not keep the received message alive";
 }
 
 TEST_F(Adapter, TransportLostPresent)
@@ -407,6 +446,18 @@ TEST_F(Adapter, TransportLostPresent)
   ASSERT_TRUE(transport_lost.has_value())
       << "the RMW rejected the message_lost event, so transport_lost is empty";
   EXPECT_EQ(*transport_lost, std::uint64_t{0});
+
+  // The adapter writes the zero before it makes the reader, so only the event handler
+  // of the reader shows that the message_lost registration happened.
+  const std::string topic = test_topic();
+  const rclcpp::SubscriptionBase::SharedPtr reader =
+      node->get_node_base_interface()->get_default_callback_group()->find_subscription_ptrs_if(
+          [&topic](const rclcpp::SubscriptionBase::SharedPtr& candidate) {
+            return topic == candidate->get_topic_name();
+          });
+  ASSERT_NE(reader, nullptr) << "the default callback group has no reader on " << topic;
+  EXPECT_TRUE(reader->get_event_handlers().contains(RCL_SUBSCRIPTION_MESSAGE_LOST))
+      << "the reader has no message_lost event handler";
 }
 
 }  // namespace
