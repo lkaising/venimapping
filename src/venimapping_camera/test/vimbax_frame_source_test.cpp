@@ -270,7 +270,8 @@ TEST_F(Adapter, QosIsBestEffort)
   ASSERT_TRUE(wait_until(kGraphLimit, [&node, &reader] {
     reader = find_reader(*node, test_topic());
     return reader.has_value();
-  })) << "the graph shows no reader of this node on " << test_topic();
+  })) << "the graph shows no reader of this node on "
+      << test_topic();
 
   const rclcpp::QoS& qos = reader->qos_profile();
   EXPECT_EQ(qos.reliability(), rclcpp::ReliabilityPolicy::BestEffort);
@@ -287,7 +288,7 @@ TEST_F(Adapter, Conversion)
   const auto publisher = make_driver_publisher(*node);
   const auto subscription = subscribe(*source);
   ASSERT_NE(subscription, nullptr);
-  Spinner spinner{node};
+  const Spinner spinner{node};
   ASSERT_TRUE(wait_for_match(*source, *publisher));
 
   const EpochStart epoch = source->open_admission(kSignificantBits);
@@ -318,7 +319,7 @@ TEST_F(Adapter, SequenceAcrossDiscards)
   const auto publisher = make_driver_publisher(*node);
   const auto subscription = subscribe(*source);
   ASSERT_NE(subscription, nullptr);
-  Spinner spinner{node};
+  const Spinner spinner{node};
   ASSERT_TRUE(wait_for_match(*source, *publisher));
 
   publisher->publish(make_image(host_now_ns()));
@@ -348,7 +349,7 @@ TEST_F(Adapter, StampBasis)
   const auto source = make_source(*node, test_namespace());
   ASSERT_NE(source, nullptr);
   const auto publisher = make_driver_publisher(*node);
-  Spinner spinner{node};
+  const Spinner spinner{node};
   ASSERT_TRUE(wait_for_match(*source, *publisher));
 
   // Open, so only the stamp basis can discard the message.
@@ -382,13 +383,13 @@ TEST_F(Adapter, NoPixelCopy)
     const auto observer = node->create_subscription<Image>(
         test_topic(),
         rclcpp::QoS{rclcpp::KeepLast{kDriverDepth}},
-        [&delivered, &seen](std::shared_ptr<const Image> message) {
+        [&delivered, &seen](const std::shared_ptr<const Image>& message) {
           delivered = message;
           seen.store(true);
         });
     const auto subscription = subscribe(*source);
     ASSERT_NE(subscription, nullptr);
-    Spinner spinner{node};
+    const Spinner spinner{node};
     ASSERT_TRUE(wait_for_match(*source, *publisher, std::size_t{2}));
 
     const EpochStart epoch = source->open_admission(kSignificantBits);

@@ -108,7 +108,7 @@ void VimbaXFrameSource::Impl::on_image(std::shared_ptr<const sensor_msgs::msg::I
       .is_bigendian = message->is_bigendian != 0,
       .tf_frame = message->header.frame_id,
       .significant_bits = 0,
-      .host_stamp_ns = static_cast<std::int64_t>(stamp.sec) * kNanosecondsPerSecond +
+      .host_stamp_ns = (static_cast<std::int64_t>(stamp.sec) * kNanosecondsPerSecond) +
                        static_cast<std::int64_t>(stamp.nanosec),
       .receive_seq = 0,
       .stream_epoch = 0,
