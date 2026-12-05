@@ -8,15 +8,9 @@
 
 #pragma once
 
-#include <cstddef>
-#include <cstdint>
-#include <memory>
-#include <string>
-
 #include "rclcpp/node.hpp"
 
 #include "venimapping_camera/frame_source.hpp"
-#include "venimapping_camera/types/expected.hpp"
 
 namespace venimapping::camera {
 

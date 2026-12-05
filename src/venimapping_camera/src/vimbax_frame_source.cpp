@@ -9,24 +9,6 @@
 
 #include "venimapping_camera/vimbax_frame_source.hpp"
 
-#include <chrono>
-#include <cstddef>
-#include <cstdint>
-#include <exception>
-#include <expected>
-#include <format>
-#include <memory>
-#include <optional>
-#include <span>
-#include <string>
-#include <string_view>
-#include <utility>
-
-#include "rclcpp/event_handler.hpp"
-#include "rclcpp/node.hpp"
-#include "rclcpp/qos.hpp"
-#include "rclcpp/subscription.hpp"
-#include "rclcpp/subscription_options.hpp"
 #include "sensor_msgs/msg/image.hpp"
 
 #include "venimapping_camera/types/acquisition_error.hpp"
