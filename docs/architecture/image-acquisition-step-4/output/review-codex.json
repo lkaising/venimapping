@@ -1,0 +1,46 @@
+{
+  "findings": [
+    {
+      "id": "x1",
+      "severity": "major",
+      "file": "src/venimapping_camera/test/vimbax_frame_source_test.cpp",
+      "summary": "Adapter.TransportLostPresent passes if the adapter omits message_lost registration."
+    },
+    {
+      "id": "x2",
+      "severity": "major",
+      "file": "src/venimapping_camera/test/vimbax_frame_source_test.cpp",
+      "summary": "Adapter.QosMatches can pass with a constant count of one and no DDS match."
+    },
+    {
+      "id": "x3",
+      "severity": "major",
+      "file": "src/venimapping_camera/test/vimbax_frame_source_test.cpp",
+      "summary": "Adapter.Conversion passes if the adapter copies width into step."
+    },
+    {
+      "id": "x4",
+      "severity": "major",
+      "file": "src/venimapping_camera/test/vimbax_frame_source_test.cpp",
+      "summary": "Adapter.NoPixelCopy can pass if the frame holds a span and drops ownership of the received message."
+    },
+    {
+      "id": "x5",
+      "severity": "major",
+      "file": "src/venimapping_camera/test/vimbax_frame_source_test.cpp",
+      "summary": "Adapter.EmptyNamespace can pass if the factory briefly creates an image_raw reader before it returns kSourceCreateFailed."
+    },
+    {
+      "id": "x6",
+      "severity": "minor",
+      "file": "src/venimapping_camera/test/vimbax_frame_source_test.cpp",
+      "summary": "wait_until can accept a match first observed after the 2 s limit."
+    },
+    {
+      "id": "x7",
+      "severity": "minor",
+      "file": "src/venimapping_camera/src/vimbax_frame_source.cpp",
+      "summary": "The factory uses std::unexpected without a direct <expected> include."
+    }
+  ]
+}
