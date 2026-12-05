@@ -13,6 +13,7 @@
   <buildtool_depend>ament_cmake</buildtool_depend>
 
   <depend>rclcpp</depend>
+  <depend>sensor_msgs</depend>
   <depend>vimbax_camera_msgs</depend>
 
   <test_depend>ament_cmake_gtest</test_depend>
