@@ -50,7 +50,6 @@ sys.path.insert(0, str(STEP_DIR))
 import sandbox
 import step as quality
 import units
-from checks import FILES
 from sandbox import (
     Checks,
     committed,
@@ -65,7 +64,7 @@ from sandbox import (
     state_of,
 )
 
-ALLOWED = set(FILES)
+ALLOWED = set(quality.FILES)
 ROUND_PARTS = quality.ROUND_PIPELINE
 ACCOUNT = {"personal": "claude", "work": "claude", "codex": "codex"}
 

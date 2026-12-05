@@ -1,14 +1,14 @@
 # ------------------------------------------------------------------------------
 #  Filename: report.py
 #
-#  Purpose:  Writes the report of the step 2-3 quality pass from the runner
-#            state and git: for each round, the accounts, the findings by
-#            category, the applied and rejected counts with the reasons, the
-#            clang-tidy and include audit results, the checks, the repairs,
-#            ThreadSanitizer, and the files changed. It ends with the total
-#            diff stat from the run base and the final state of each check.
+#  Purpose:  Writes the report of a quality pass from the runner state and
+#            git: for each round, the accounts, the findings by category, the
+#            applied and rejected counts with the reasons, the clang-tidy and
+#            include audit results, the checks, the repairs, ThreadSanitizer,
+#            and the files changed. It ends with the total diff stat from the
+#            run base and the final state of each check.
 #
-#  Usage:    import report; report.render(run, out, rotation)
+#  Usage:    from quality import report; report.render(run, cfg)
 #
 #  Copyright (C) 2026 Logan Kaising.  All rights reserved.
 # ------------------------------------------------------------------------------
@@ -18,6 +18,8 @@ from __future__ import annotations
 from collections import Counter
 
 from core.common import now, stamp
+
+from quality.config import QualityStep
 
 # --- Helpers ------------------------------------------------------------------
 
@@ -188,13 +190,13 @@ def repairs_lines(stages: list[dict], prefix: str) -> list[str]:
     return lines + [""]
 
 
-def round_section(run, stages: list[dict], number: int, rotation: dict) -> list[str]:
+def round_section(run, stages: list[dict], number: int, cfg: QualityStep) -> list[str]:
     prefix = f"r{number}"
     inside = [s for s in stages if s["kind"].startswith(prefix + "-")]
     audit = run.state["stages"].get(f"{prefix}-audit") or {}
     fix = run.state["stages"].get(f"{prefix}-fix") or {"status": "not run"}
     static = run.state["stages"].get(f"{prefix}-static")
-    planned = rotation[number]
+    planned = cfg.rotation[number]
     lines = [
         f"## Round {number}",
         "",
@@ -252,12 +254,15 @@ def round_section(run, stages: list[dict], number: int, rotation: dict) -> list[
     lines += checks_lines(ran[-1] if ran else None)
     lines += ["### Repairs", ""]
     lines += repairs_lines(inside, prefix)
-    lines += [
-        "### ThreadSanitizer",
-        "",
-        stage_line(last_of(inside, (f"{prefix}-tsan",)), "test_frame_fanout"),
-    ]
-    lines += tsan_times(inside, prefix) + [""]
+    if "tsan" in cfg.round_parts:
+        lines += [
+            "### ThreadSanitizer",
+            "",
+            stage_line(
+                last_of(inside, (f"{prefix}-tsan",)), ", ".join(cfg.sanitize_targets)
+            ),
+        ]
+        lines += tsan_times(inside, prefix) + [""]
     start = (audit.get("attempts") or [{}])[-1].get("start_commit")
     done = [s for s in inside if s["status"] == "done" and s.get("commit")]
     lines += ["### Files changed", ""]
@@ -265,7 +270,7 @@ def round_section(run, stages: list[dict], number: int, rotation: dict) -> list[
     return lines + [""]
 
 
-def final_lines(run, stages: list[dict]) -> list[str]:
+def final_lines(run, stages: list[dict], cfg: QualityStep) -> list[str]:
     lines = [
         "## Final state",
         "",
@@ -289,41 +294,47 @@ def final_lines(run, stages: list[dict]) -> list[str]:
         stages,
         tuple(k for k in run.step.kinds if k.endswith(("-includes", "-includes-gate"))),
     )
-    tsan = last_of(stages, tuple(k for k in run.step.kinds if k.endswith("-tsan")))
     lines += [
         stage_line(tidy, "clang-tidy"),
         stage_line(includes, "Include audit"),
-        stage_line(tsan, "ThreadSanitizer"),
     ]
+    if "tsan" in cfg.round_parts:
+        tsan = last_of(stages, tuple(k for k in run.step.kinds if k.endswith("-tsan")))
+        lines.append(stage_line(tsan, "ThreadSanitizer"))
     return lines + [""]
 
 
 # --- Report -------------------------------------------------------------------
 
 
-def render(run, out: str, rotation: dict) -> str:
+def render(run, cfg: QualityStep) -> str:
     stages = run.stages()
     baseline = (run.state["stages"].get("baseline") or {}).get("result") or {}
     lines = [
-        "# Step 2-3 quality report",
+        f"# {cfg.name} report",
         "",
         (
             "The runner writes this file from the stage results and the agent records. "
             "Each check has a fixed pass rule in "
-            "`docs/architecture/image-acquisition-step-2-3-quality/` and "
+            f"`{cfg.folder}/` and "
             "`docs/architecture/image-acquisition-harness/`. The findings and the fix "
-            f"records of each round are in `{out}/r<n>/`."
+            f"records of each round are in `{cfg.out}/r<n>/`."
         ),
         "",
         f"- Written: {stamp(now())}",
         f"- Run base commit: `{run.state['base_commit'][:11]}`",
-        f"- Step 2-3 run base: `{run.settings['step23_base']}`",
+    ]
+    if cfg.partial_base_setting:
+        lines.append(
+            f"- {cfg.partial_base_label}: `{run.settings[cfg.partial_base_setting]}`"
+        )
+    lines += [
         f"- Baseline: {verdict(baseline)}, logs in `{baseline.get('log_dir', '-')}`",
         "",
     ]
-    for number in rotation:
-        lines += round_section(run, stages, number, rotation)
-    lines += final_lines(run, stages)
+    for number in cfg.rotation:
+        lines += round_section(run, stages, number, cfg)
+    lines += final_lines(run, stages, cfg)
     used = ", ".join(f"{k} {v}" for k, v in run.state["repairs"].items() if v)
     lines += [f"Repair rounds used: {used or 'none'}.", ""]
     return "\n".join(lines)

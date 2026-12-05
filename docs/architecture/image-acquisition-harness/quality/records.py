@@ -7,8 +7,8 @@
 #            say what is wrong, the change, and why behavior stays the same.
 #            A fix record must answer each finding.
 #
-#  Usage:    import records
-#            A kind with "check_outputs": records.check_findings.
+#  Usage:    from quality import records
+#            A kind with "check_outputs": partial(records.check_findings, cfg).
 #
 #  Copyright (C) 2026 Logan Kaising.  All rights reserved.
 # ------------------------------------------------------------------------------
@@ -20,7 +20,7 @@ import re
 from collections import Counter
 from pathlib import Path
 
-from checks import FILES, PKG
+from quality.config import QualityStep
 
 # --- Configuration ------------------------------------------------------------
 
@@ -78,14 +78,14 @@ def applied_before(run, number: int) -> list[str]:
 # --- Audit findings -----------------------------------------------------------
 
 
-def finding_problems(finding, number: int) -> list[str]:
+def finding_problems(cfg: QualityStep, finding, number: int) -> list[str]:
     if not isinstance(finding, dict):
         return [f"finding {finding!r} is not an object"]
     name = finding.get("id", "?")
     problems = []
     if not re.fullmatch(rf"r{number}-\d+", str(finding.get("id", ""))):
         problems.append(f"finding id {name!r} is not r{number}-<number>")
-    if finding.get("file") not in FILES:
+    if finding.get("file") not in cfg.files:
         problems.append(f"{name}: file {finding.get('file')!r} is not a file in scope")
     if not isinstance(finding.get("line"), int) or finding["line"] < 1:
         problems.append(f"{name}: line must be a positive number")
@@ -103,7 +103,9 @@ def finding_problems(finding, number: int) -> list[str]:
     return problems
 
 
-def check_findings(run, stage: dict, attempt: dict, out_dir: Path) -> list[str]:
+def check_findings(
+    cfg: QualityStep, run, stage: dict, attempt: dict, out_dir: Path
+) -> list[str]:
     """Checks findings.json of an audit stage and keeps its findings."""
     number = round_number(stage)
     data, error = load(record_path(run, stage, out_dir, "findings.json"))
@@ -119,11 +121,11 @@ def check_findings(run, stage: dict, attempt: dict, out_dir: Path) -> list[str]:
     notes = record_path(run, stage, out_dir, "findings.md").read_text(errors="replace")
     problems += [
         f"findings.md has no section for {rel}"
-        for rel in FILES
-        if rel not in notes and rel.removeprefix(f"{PKG}/") not in notes
+        for rel in cfg.files
+        if rel not in notes and rel.removeprefix(f"{cfg.pkg}/") not in notes
     ]
     for finding in findings:
-        problems += finding_problems(finding, number)
+        problems += finding_problems(cfg, finding, number)
     ids = Counter(f.get("id") for f in findings if isinstance(f, dict))
     problems += [f"duplicate finding id {i}" for i, n in ids.items() if n > 1]
 
@@ -161,7 +163,9 @@ def check_findings(run, stage: dict, attempt: dict, out_dir: Path) -> list[str]:
 # --- Fix records --------------------------------------------------------------
 
 
-def check_fixes(run, stage: dict, attempt: dict, out_dir: Path) -> list[str]:
+def check_fixes(
+    cfg: QualityStep, run, stage: dict, attempt: dict, out_dir: Path
+) -> list[str]:
     """Checks that fixes.json answers each finding of the round once."""
     number = round_number(stage)
     audit = run.state["stages"][f"r{number}-audit"]

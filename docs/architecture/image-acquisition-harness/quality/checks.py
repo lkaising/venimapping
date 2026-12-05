@@ -1,13 +1,15 @@
 # ------------------------------------------------------------------------------
 #  Filename: checks.py
 #
-#  Purpose:  Holds the checks of the step 2-3 quality pass that the step 2-3
-#            harness does not hold: the scope of each change, the gtest case
-#            list of each target, the frozen interface from a clang AST dump,
-#            the to_string probe, the frozen CMake commands, and the new
-#            suppressions. Imports the step 2-3 exit checks and reuses them.
+#  Purpose:  Holds the checks that each quality step shares: the scope of
+#            each change, the new compiler warnings, the gtest case list of
+#            each target, the required cases, the probe, the rclcpp and
+#            sensor_msgs grep, the frozen interface from a clang AST dump,
+#            the frozen CMake commands, the new suppressions, and the
+#            ThreadSanitizer run. Each check reads the step data from the
+#            QualityStep in its context.
 #
-#  Usage:    import checks
+#  Usage:    from quality import checks
 #
 #  Copyright (C) 2026 Logan Kaising.  All rights reserved.
 # ------------------------------------------------------------------------------
@@ -15,106 +17,24 @@
 from __future__ import annotations
 
 import difflib
-import importlib.util
 import json
 import re
+import shutil
 import subprocess
-import sys
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from core import build
+from core.build import Shell
+
+from quality.config import QualityStep
 
 # --- Configuration ------------------------------------------------------------
 
-HOME = Path(__file__).resolve().parent
-STEP23_CHECKS = HOME.parent / "image-acquisition-step-2-3" / "checks.py"
-
-
-def load_step23() -> object:
-    """Imports the step 2-3 checks.py under its own module name.
-
-    Both step folders have a checks.py, so a plain import would load this
-    file twice.
-    """
-    if "step23_checks" in sys.modules:
-        return sys.modules["step23_checks"]
-    spec = importlib.util.spec_from_file_location("step23_checks", STEP23_CHECKS)
-    module = importlib.util.module_from_spec(spec)
-    # A dataclass looks up its module in sys.modules while it runs.
-    sys.modules["step23_checks"] = module
-    spec.loader.exec_module(module)
-    return module
-
-
-step23 = load_step23()
-
-PACKAGE = step23.PACKAGE
-PKG = step23.PKG
-INCLUDE = step23.INCLUDE
-CASES = step23.CASES
-TARGETS = step23.TARGETS
-SUITES = step23.SUITES
-NEW_FILES = step23.NEW_FILES
-CHANGED_FILES = step23.CHANGED_FILES
-FILES = step23.FILES
-ERROR_HPP = f"{INCLUDE}/types/error.hpp"
-CMAKE = f"{PKG}/CMakeLists.txt"
-# In these two older files only the lines that step 2-3 added are in scope.
-PARTIAL_FILES = [ERROR_HPP, CMAKE]
-
-# The files of the frozen interface and what the check compares in each.
-# "all" compares each declaration of a public header, with the exceptions
-# that Logan accepted on 2026-12-01: a private member may change, except
-# the layout of the private fields and the members in DESIGN_PRIVATE, and
-# a private member alias may change. A dict names records and the members
-# of each that count, or "all" for each member outside the private part.
-PUBLIC_HEADERS = [
-    f"{INCLUDE}/types/error.hpp",
-    f"{INCLUDE}/types/acquisition_error.hpp",
-    f"{INCLUDE}/image_frame.hpp",
-    f"{INCLUDE}/frame_source.hpp",
-]
-FANOUT = "venimapping::camera::frame_support::FrameFanout"
-INTERFACE = {
-    **{rel: "all" for rel in PUBLIC_HEADERS},
-    # Design section 7 names these members. waiting_pulls() and the queue
-    # capacity constants may change. The Fanout tests guard the range 1 to 4.
-    f"{PKG}/src/frame_support/frame_fanout.hpp": {
-        "venimapping::camera::frame_support::FrameFanoutClock": "all",
-        FANOUT: {
-            "FrameFanout",
-            "~FrameFanout",
-            "operator=",
-            "subscribe",
-            "open_admission",
-            "close_admission",
-            "stats",
-            "set_transport_lost",
-            "on_message",
-        },
-    },
-    # Design section 11 names these TestClock members. The other helpers
-    # may change.
-    f"{PKG}/test/fakes/test_clock.hpp": {
-        "venimapping::camera::fakes::TestClock": {
-            "realtime_ns",
-            "steady_now",
-            "advance",
-            "arm_hold",
-            "wait_until_held",
-            "release_hold",
-        },
-    },
-}
-# Design section 7 names the private stage factory, and FrameFanout calls it
-# as a friend, so its signature stays frozen.
-DESIGN_PRIVATE = {"venimapping::camera::ImageFrame::stage"}
 # A new [[nodiscard]] is allowed. A removed one fails.
 NODISCARD = "WarnUnusedResultAttr"
-# The include path of each interface file, relative to the package.
-INCLUDE_DIRS = ["include", "src", "test"]
 
 # The CMake commands that a consumer of the package sees. The sources of a
 # target compare as a set. For a library target, each link library counts,
@@ -172,24 +92,84 @@ AST_SKIP_KINDS = {"CompoundStmt", "CXXCtorInitializer", "FullComment"}
 
 
 @dataclass
-class Context(step23.Context):
-    """The step 2-3 check context, with what the quality checks read."""
+class Context:
+    """What a check reads. A check may add its findings to facts."""
 
+    worktree: Path
+    base: str
+    shell: Shell
+    log_dir: Path
+    colcon: list[str]
+    timeout_s: float
+    run_dir: Path
+    baseline: list[dict]
+    prefix: list[str]
+    facts: dict = field(default_factory=dict)
     step23_base: str = ""
     clang: list[str] = field(default_factory=list)
     frozen: dict = field(default_factory=dict)
+    cfg: QualityStep | None = None
 
 
 # --- Helpers ------------------------------------------------------------------
 
 
+def missing_tools(env: dict[str, str], names: list[str]) -> list[str]:
+    return [n for n in names if not shutil.which(n, path=env.get("PATH"))]
+
+
 def git(ctx: Context, *args: str) -> tuple[int, str]:
-    return step23.git(ctx, *args)
+    result = subprocess.run(
+        ["git", *args],
+        cwd=ctx.worktree,
+        capture_output=True,
+        text=True,
+        stdin=subprocess.DEVNULL,
+        check=False,
+    )
+    return result.returncode, result.stdout + result.stderr
 
 
 def show(ctx: Context, commit: str, rel: str) -> str:
     code, text = git(ctx, "show", f"{commit}:{rel}")
     return text if code == 0 else ""
+
+
+def keep_results(ctx: Context, build_base: Path, targets: list[str]) -> None:
+    """Copies the gtest XML and output of each target to the stage logs."""
+    package = ctx.cfg.package
+    folder = ctx.log_dir / "gtest"
+    folder.mkdir(parents=True, exist_ok=True)
+    base = build_base / package
+    for target in targets:
+        for source in (
+            base / "test_results" / package / f"{target}.gtest.xml",
+            base / "ament_cmake_gtest" / f"{target}.txt",
+        ):
+            if source.is_file():
+                shutil.copyfile(source, folder / source.name)
+
+
+def worktree_cases(ctx: Context) -> dict[str, str]:
+    """Returns the result of each case of the worktree build, over all
+    targets, and keeps the result files in the stage logs."""
+    if "cases" not in ctx.facts:
+        package = ctx.cfg.package
+        results = ctx.worktree / "build" / package / "test_results" / package
+        cases: dict[str, str] = {}
+        for target in ctx.cfg.targets:
+            cases.update(build.gtest_results(results / f"{target}.gtest.xml", package))
+        ctx.facts["cases"] = cases
+        keep_results(ctx, ctx.worktree / "build", ctx.cfg.targets)
+    return ctx.facts["cases"]
+
+
+def describe(warnings: list[dict], limit: int = 8) -> str:
+    text = "; ".join(
+        f"{w['file']}:{w['line']} {w['flag']} {w['text']}" for w in warnings[:limit]
+    )
+    more = len(warnings) - limit
+    return text + (f"; and {more} more" if more > 0 else "")
 
 
 HUNK_RE = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@", re.MULTILINE)
@@ -237,10 +217,11 @@ def frozen_touches(diff: str, open_lines: set[int]) -> list[int]:
 
 def target_cases(ctx: Context) -> dict[str, dict[str, str]]:
     """Returns the result of each case of each target in the worktree build."""
-    results = ctx.worktree / "build" / PACKAGE / "test_results" / PACKAGE
+    package = ctx.cfg.package
+    results = ctx.worktree / "build" / package / "test_results" / package
     return {
-        target: build.gtest_results(results / f"{target}.gtest.xml", PACKAGE)
-        for target in TARGETS
+        target: build.gtest_results(results / f"{target}.gtest.xml", package)
+        for target in ctx.cfg.targets
     }
 
 
@@ -499,24 +480,24 @@ def decode_stream(text: str) -> list[dict]:
         objects.append(found)
 
 
-def include_path(rel: str) -> str:
+def include_path(rel: str, pkg: str) -> str:
     """Returns the include spelling of a header: its path below include/,
     src/, or test/ of the package."""
-    inside = Path(rel).relative_to(PKG)
+    inside = Path(rel).relative_to(pkg)
     return str(inside.relative_to(inside.parts[0]))
 
 
 def run_clang(
     ctx: Context, folder: Path, unit: str, extra: list[str]
 ) -> tuple[str, str]:
-    package = ctx.worktree / PKG
+    package = ctx.worktree / ctx.cfg.pkg
     argv = [
         *ctx.clang,
         "-x",
         "c++",
         "-std=c++23",
         "-fsyntax-only",
-        *[f"-I{package / d}" for d in INCLUDE_DIRS],
+        *[f"-I{package / d}" for d in ctx.cfg.include_dirs],
         *extra,
         unit,
     ]
@@ -542,7 +523,7 @@ def header_declarations(ctx: Context, rel: str) -> tuple[list[dict], dict, str]:
     """
     folder = ctx.log_dir / "interface"
     folder.mkdir(parents=True, exist_ok=True)
-    (folder / "unit.cpp").write_text(f'#include "{include_path(rel)}"\n')
+    (folder / "unit.cpp").write_text(f'#include "{include_path(rel, ctx.cfg.pkg)}"\n')
     dump, error = run_clang(
         ctx,
         folder,
@@ -590,7 +571,7 @@ def resolve_types(
     for entry in entries:
         for text in entry.get("types", []):
             wanted.setdefault((entry["namespace"], entry["record"], text), len(wanted))
-    lines = [f'#include "{include_path(rel)}"']
+    lines = [f'#include "{include_path(rel, ctx.cfg.pkg)}"']
     parts = {}
     for (namespace, record, text), index in wanted.items():
         match = TYPE_RE.match(qualify(text, record, member_types))
@@ -651,13 +632,13 @@ def render(entry: dict, types: dict) -> str:
     return line + (" +nodiscard" if entry["nodiscard"] else "")
 
 
-def kept(rel: str, entry: dict) -> bool:
+def kept(cfg: QualityStep, rel: str, entry: dict) -> bool:
     """Tells if the interface rule of the file freezes the entry."""
-    rule = INTERFACE[rel]
+    rule = cfg.interface[rel]
     if rule == "all":
         if entry["hidden"]:
             return entry["what"] in ("field", "record", "data", "friend") or (
-                entry["qual"] in DESIGN_PRIVATE
+                entry["qual"] in cfg.design_private
             )
         return True
     for name, members in rule.items():
@@ -675,7 +656,7 @@ def frozen_lines(ctx: Context, rel: str) -> tuple[list[str], str]:
     entries, member_types, error = header_declarations(ctx, rel)
     if error:
         return [], error
-    entries = [e for e in entries if kept(rel, e)]
+    entries = [e for e in entries if kept(ctx.cfg, rel, e)]
     types, error = resolve_types(ctx, rel, entries, member_types)
     if error:
         return [], error
@@ -692,20 +673,6 @@ def frozen_lines(ctx: Context, rel: str) -> tuple[list[str], str]:
     return ordered + free, ""
 
 
-TO_STRING_PROBE = """#include <cstdio>
-#include "venimapping_camera/types/acquisition_error.hpp"
-int main()
-{
-  using venimapping::camera::AcquisitionCode;
-  for (int value = -1; value <= 13; ++value) {
-    const auto text = venimapping::camera::to_string(static_cast<AcquisitionCode>(value));
-    std::printf("%d %.*s\\n", value, static_cast<int>(text.size()), text.data());
-  }
-  return 0;
-}
-"""
-
-
 def to_string_probe(ctx: Context) -> tuple[str, str]:
     """Compiles and runs a probe that prints to_string of each code.
 
@@ -714,11 +681,11 @@ def to_string_probe(ctx: Context) -> tuple[str, str]:
     """
     folder = ctx.log_dir / "interface"
     folder.mkdir(parents=True, exist_ok=True)
-    (folder / "probe.cpp").write_text(TO_STRING_PROBE)
+    (folder / "probe.cpp").write_text(ctx.cfg.to_string_probe)
     argv = [
         *ctx.clang,
         "-std=c++23",
-        f"-I{ctx.worktree / PKG / 'include'}",
+        f"-I{ctx.worktree / ctx.cfg.pkg / 'include'}",
         "probe.cpp",
         "-o",
         "probe",
@@ -809,16 +776,23 @@ def cmake_commands(text: str) -> list[str]:
 
 def interface_snapshot(ctx: Context) -> dict:
     """Returns the frozen interface: declarations, probe, and CMake commands."""
+    cfg = ctx.cfg
     snapshot: dict = {"declarations": {}, "errors": []}
-    for rel in INTERFACE:
+    for rel in cfg.interface:
         lines, error = frozen_lines(ctx, rel)
         if error:
             snapshot["errors"].append(f"{rel}: {error}")
         snapshot["declarations"][rel] = lines
-    snapshot["to_string"], error = to_string_probe(ctx)
+    snapshot["to_string"], error = (
+        to_string_probe(ctx) if cfg.to_string_probe else ("", "")
+    )
     if error:
         snapshot["errors"].append(error)
-    snapshot["cmake"] = cmake_commands((ctx.worktree / CMAKE).read_text())
+    snapshot["cmake"] = (
+        cmake_commands((ctx.worktree / f"{cfg.pkg}/CMakeLists.txt").read_text())
+        if cfg.interface_cmake
+        else []
+    )
     return snapshot
 
 
@@ -836,7 +810,7 @@ def snapshot_differences(before: dict, after: dict) -> list[str]:
             before["declarations"].get(rel, []),
             after["declarations"].get(rel, []),
         )
-        for rel in INTERFACE
+        for rel in before["declarations"]
     ]
     parts.append(
         (
@@ -879,8 +853,9 @@ def open_ranges(lines: set[int]) -> list[tuple[int, int]]:
 
 
 def scope_text(ctx: Context) -> str:
-    """Returns scope.md: the files in scope and the open lines of the two
-    older files at the run base."""
+    """Returns scope.md: the files in scope and the open lines of the
+    partial files at the run base."""
+    cfg = ctx.cfg
     lines = [
         "# Scope of the quality pass",
         "",
@@ -891,15 +866,14 @@ def scope_text(ctx: Context) -> str:
         "",
         "Each line of these files is in scope:",
         "",
-        *[f"- `{rel}`" for rel in NEW_FILES],
-        "",
-        (
-            "In these two older files, only the lines that step 2-3 added are in scope. "
-            f"The numbers are line numbers at the run base `{ctx.base[:11]}`. The step 2-3 "
-            f"run base is `{ctx.step23_base}`. Each other line is frozen."
-        ),
+        *[f"- `{rel}`" for rel in cfg.new_files],
     ]
-    for rel in PARTIAL_FILES:
+    if cfg.partial_files:
+        lines += [
+            "",
+            cfg.partial_text.format(base=ctx.base[:11], partial_base=ctx.step23_base),
+        ]
+    for rel in cfg.partial_files:
         _, diff = git(ctx, "diff", "-U0", ctx.step23_base, ctx.base, "--", rel)
         text = show(ctx, ctx.base, rel).splitlines()
         lines += ["", f"## `{rel}`", ""]
@@ -916,16 +890,17 @@ def scope_text(ctx: Context) -> str:
 
 
 def check_scope(ctx: Context) -> tuple:
-    """Section 5 check 1: each change is in scope, and the two older files
-    change only in the lines that step 2-3 added."""
+    """Each change is in scope, and each partial file changes only in the
+    lines that the earlier step added."""
+    cfg = ctx.cfg
     out = ctx.facts.get("out_folder", "")
     code, names = git(ctx, "diff", "--name-only", ctx.base, "HEAD")
     if code != 0:
         return False, f"git diff failed: {names.strip()[:300]}", False
     changed = [n for n in names.split() if not (out and n.startswith(out + "/"))]
-    outside = [n for n in changed if n not in FILES]
+    outside = [n for n in changed if n not in cfg.files]
     problems = [f"{n} is out of scope" for n in outside]
-    for rel in PARTIAL_FILES:
+    for rel in cfg.partial_files:
         if rel not in changed:
             continue
         _, opened = git(ctx, "diff", "-U0", ctx.step23_base, ctx.base, "--", rel)
@@ -937,24 +912,19 @@ def check_scope(ctx: Context) -> tuple:
                 f"line {n}: {text[n - 1].strip()[:80] if 0 < n <= len(text) else '(end)'}"
                 for n in frozen[:5]
             )
-            problems.append(
-                f"{rel} changes frozen lines outside the step 2-3 hunks: {shown}"
-            )
+            problems.append(f"{rel} {cfg.partial_problem}: {shown}")
     if problems:
         return False, "; ".join(problems)
-    return True, (
-        f"{len(changed)} changed files since the run base, each in scope; "
-        f"error.hpp and CMakeLists.txt change only step 2-3 lines"
-    )
+    detail = f"{len(changed)} changed files since the run base, each in scope"
+    return True, detail + (f"; {cfg.scope_detail}" if cfg.scope_detail else "")
 
 
 def check_case_list(ctx: Context) -> tuple:
-    """Section 5 check 3: each target has the baseline case list, and each
-    case passed."""
+    """Each target has the baseline case list, and each case passed."""
     baseline = ctx.frozen.get("cases") or {}
     current = target_cases(ctx)
     problems = []
-    for target in TARGETS:
+    for target in ctx.cfg.targets:
         old = sorted(baseline.get(target, []))
         new = current.get(target, {})
         added = sorted(set(new) - set(old))
@@ -975,7 +945,7 @@ def check_case_list(ctx: Context) -> tuple:
 
 
 def check_interface(ctx: Context) -> tuple:
-    """Section 5 check 5: the frozen interface matches the baseline."""
+    """The frozen interface matches the baseline."""
     current = interface_snapshot(ctx)
     ctx.facts["interface"] = current
     if current["errors"]:
@@ -984,16 +954,21 @@ def check_interface(ctx: Context) -> tuple:
     if problems:
         return False, "; ".join(problems)
     count = sum(len(v) for v in current["declarations"].values())
-    return True, (
-        f"{count} frozen declarations, the 15 to_string texts, and "
-        f"{len(current['cmake'])} frozen CMake commands match the baseline"
-    )
+    parts = [f"{count} frozen declarations"]
+    if ctx.cfg.to_string_probe:
+        parts.append(f"the {len(current['to_string'].splitlines())} to_string texts")
+    if ctx.cfg.interface_cmake:
+        parts.append(f"{len(current['cmake'])} frozen CMake commands")
+    listed = parts[0] if len(parts) == 1 else ", ".join(parts[:-1])
+    if len(parts) > 1:
+        listed += f"{',' if len(parts) > 2 else ''} and {parts[-1]}"
+    return True, f"{listed} match the baseline"
 
 
 def check_suppressions(ctx: Context) -> tuple:
-    """Section 5 check 6: no new NOLINT, warning pragma, or disabled test."""
+    """No new NOLINT, warning pragma, or disabled test."""
     problems = []
-    for rel in FILES:
+    for rel in ctx.cfg.files:
         path = ctx.worktree / rel
         now = suppressions(path.read_text() if path.is_file() else "")
         added = now - suppressions(show(ctx, ctx.base, rel))
@@ -1009,23 +984,129 @@ def check_suppressions(ctx: Context) -> tuple:
     )
 
 
-# The checks of a check stage, after the core build and test checks S2.1
-# and T1, as (id, check, repairable). The S ids are the step 2-3 checks.
-CHECKS = [
-    ("Q1", check_scope, True),
-    ("S2.1w", step23.check_warnings, True),
-    ("Q3", check_case_list, True),
-    ("S2.2", step23.check_step2_cases, True),
-    ("S3.2", step23.check_step3_cases, True),
-    ("S2.3", step23.check_probe, True),
-    ("S3.1", step23.check_package_xml, True),
-    ("S3.3", step23.check_grep, True),
-    ("Q5", check_interface, True),
-    ("Q6", check_suppressions, True),
-]
-# These read only the sources, so they also run after a failed build.
-SOURCE_CHECKS = {"Q1", "S3.1", "S3.3", "Q5", "Q6"}
-SANITIZE_CHECKS = [("S3.4", step23.check_tsan, True)]
-EXIT_CHECKS = CHECKS + SANITIZE_CHECKS
-run_checks = step23.run_checks
-missing_tools = step23.missing_tools
+def check_warnings(ctx: Context) -> tuple:
+    """No warning that the base of the round does not have."""
+    found = build.warning_build(
+        ctx.shell,
+        ctx.colcon,
+        ctx.worktree,
+        ctx.run_dir / "warnings",
+        ctx.cfg.package,
+        ctx.timeout_s,
+    )
+    ctx.facts["warnings"] = found
+    if found["exit"] != 0:
+        return False, (f"the full warning build ended with exit {found['exit']}")
+    new = build.new_warnings(ctx.baseline, found["warnings"])
+    ctx.facts["new_warnings"] = new
+    if new:
+        return False, (f"new compiler warnings ({len(new)}): {describe(new)}")
+    return True, (
+        f"no new warning: {len(found['warnings'])} in the package "
+        f"files, {len(ctx.baseline)} at the run base"
+    )
+
+
+def required_cases(targets: list[str]) -> Callable[[Context], tuple]:
+    """Returns a check that each required case of the targets passed."""
+
+    def check(ctx: Context) -> tuple:
+        required = [name for target in targets for name in ctx.cfg.cases[target]]
+        return build.case_check(worktree_cases(ctx), required)
+
+    return check
+
+
+def check_probe(ctx: Context) -> tuple:
+    """The probe source is unchanged, and the probe exists."""
+    source, probe = ctx.cfg.probe_source, ctx.cfg.probe
+    code, output = git(ctx, "diff", "--quiet", ctx.base, "--", source)
+    exists = (ctx.worktree / probe).is_file()
+    if code not in (0, 1):
+        return False, f"git diff failed: {output.strip()}", False
+    return (
+        code == 0 and exists,
+        (
+            f"{source} {'unchanged' if code == 0 else 'changed'} "
+            f"since the run base; {probe} "
+            f"{'exists' if exists else 'is missing'}"
+        ),
+    )
+
+
+def check_grep(ctx: Context) -> tuple:
+    """The frame API names neither rclcpp nor sensor_msgs."""
+    code, output = git(
+        ctx, "grep", "-n", "-E", "rclcpp|sensor_msgs", "--", *ctx.cfg.grep_paths
+    )
+    if code == 1 and not output.strip():
+        return True, "git grep printed nothing and exited 1"
+    if code == 0:
+        lines = output.strip().splitlines()
+        return False, (f"git grep found {len(lines)} lines: " + "; ".join(lines[:5]))
+    return False, f"git grep exit {code}: {output.strip()[:300]}", False
+
+
+def check_tsan(ctx: Context) -> tuple:
+    """The sanitized targets pass under ThreadSanitizer."""
+    missing = missing_tools(ctx.shell.env, [ctx.prefix[0], ctx.colcon[0]])
+    if missing:
+        return False, f"missing tool on PATH: {', '.join(missing)}", False
+    folder = ctx.run_dir / "sanitize-thread"
+    result = build.sanitizer_test(
+        ctx.shell,
+        ctx.colcon,
+        ctx.worktree,
+        folder,
+        ctx.cfg.package,
+        "thread",
+        ctx.cfg.sanitize_targets,
+        ctx.prefix,
+        ctx.timeout_s,
+    )
+    ctx.facts["tsan"] = result
+    keep_results(ctx, folder / "b", ctx.cfg.sanitize_targets)
+    if result["build_exit"] != 0:
+        return False, (
+            f"the ThreadSanitizer build ended with exit {result['build_exit']}"
+        )
+    if result["fatal"]:
+        return (
+            False,
+            (f"the ThreadSanitizer run cannot start: {result['fatal'][0]}"),
+            False,
+        )
+    passed, detail = build.case_check(result["cases"], ctx.cfg.sanitize_cases)
+    reports = result["reports"]
+    if reports:
+        passed = False
+        detail = (
+            "ThreadSanitizer reports in "
+            + ", ".join(f"{case} ({lines[0]})" for case, lines in reports.items())
+            + f"; gtest results: {detail}"
+        )
+    elif passed and result["test_exit"] != 0:
+        passed = False
+        detail = (
+            f"colcon test ended with exit {result['test_exit']} with "
+            f"no ThreadSanitizer report; {detail}"
+        )
+    elif passed:
+        detail = f"{detail} under ThreadSanitizer, with no report"
+    return passed, detail
+
+
+def run_checks(
+    ctx: Context, entries: list, checks: list[dict], only: set[str] | None = None
+) -> None:
+    """Runs each entry and appends its result to checks."""
+    for check_id, function, repairable in entries:
+        if only is not None and check_id not in only:
+            continue
+        found = function(ctx)
+        passed, detail = found[0], found[1]
+        flag = found[2] if len(found) > 2 else repairable
+        checks.append(
+            {"id": check_id, "passed": passed, "detail": detail, "repairable": flag}
+        )
+        ctx.shell.note(f"# check {check_id}: {'PASS' if passed else 'FAIL'} {detail}")
