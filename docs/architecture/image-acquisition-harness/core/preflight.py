@@ -32,7 +32,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from camera import rig
 
 from core import stepconfig
-from core.agents import classify
+from core.agents import classify, codex_model
 from core.build import Shell
 from core.common import (
     Stop,
@@ -516,6 +516,7 @@ class Preflight:
             *codex["command"],
             "exec",
             "--json",
+            *codex_model(codex),
             "--sandbox",
             "read-only",
             "--skip-git-repo-check",
@@ -526,7 +527,10 @@ class Preflight:
             str(scratch),
             AGENT_PROMPT,
         ]
-        self.agent_item("codex", "codex", command, dict(os.environ), scratch)
+        # A pinned model is in the item name, so the output shows which
+        # model answered.
+        name = f"codex {codex['model']}" if codex.get("model") else "codex"
+        self.agent_item(name, "codex", command, dict(os.environ), scratch)
 
     def agent_item(
         self, name: str, tool: str, command: list[str], env: dict, scratch: Path

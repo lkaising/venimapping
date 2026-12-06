@@ -3,9 +3,10 @@
 #
 #  Purpose:  Unit tests of the optional core features that step 5 added: the
 #            agent time limit of a kind, the name of a test target that
-#            ctest stopped at its timeout, and the build of a separate CMake
-#            project against the installed package. Each test also checks
-#            that a step without the feature behaves as before.
+#            ctest stopped at its timeout, the build of a separate CMake
+#            project against the installed package, and the pinned Codex
+#            model and effort. Each test also checks that a step without
+#            the feature behaves as before.
 #
 #  Usage:    PYTHONDONTWRITEBYTECODE=1 python3 -m pytest -p no:cacheprovider
 #            docs/architecture/image-acquisition-harness/tests
@@ -204,3 +205,25 @@ def test_cmake_errors_keeps_the_message_below_each_error():
         "CMake Error at CMakeLists.txt:7 (target_link_libraries): Target "
         "\"consumer\" links to: pkg::lib but the target was not found.",
         "CMake Error at CMakeLists.txt:9 (message): links rclcpp"]
+
+
+# --- Codex model --------------------------------------------------------------
+
+
+def codex_argv(config: dict, tmp_path: Path) -> list[str]:
+    return agents.command("codex", {"command": ["codex"], **config},
+                          tmp_path, tmp_path, [])
+
+
+def test_codex_gets_the_pinned_model_and_effort(tmp_path):
+    argv = codex_argv({"model": "gpt-6.2-astra", "reasoning_effort": "high"},
+                      tmp_path)
+    assert argv[:7] == ["codex", "exec", "--json", "--model", "gpt-6.2-astra",
+                        "--config", 'model_reasoning_effort="high"']
+    assert argv[-1] == "-"
+
+
+def test_codex_without_a_pin_keeps_its_command(tmp_path):
+    argv = codex_argv({"timeout_s": 3600}, tmp_path)
+    assert "--model" not in argv and "--config" not in argv
+    assert argv[:4] == ["codex", "exec", "--json", "--sandbox"]

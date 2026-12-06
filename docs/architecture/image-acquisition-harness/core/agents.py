@@ -232,6 +232,22 @@ def claude_tools(out_dir: Path, worktree: Path, read_roots: list[str],
     return tools
 
 
+def codex_model(config: dict) -> list[str]:
+    """Returns the codex options that pin the model and its reasoning
+    effort, from model and reasoning_effort in the codex settings.
+
+    Without them, codex takes the defaults of ~/.codex/config.toml, which
+    the Codex app can change. A step that sets neither gets no option.
+    """
+    argv = []
+    if config.get("model"):
+        argv += ["--model", config["model"]]
+    if config.get("reasoning_effort"):
+        argv += ["--config",
+                 f'model_reasoning_effort="{config["reasoning_effort"]}"']
+    return argv
+
+
 def command(tool: str, config: dict, out_dir: Path, attempt_dir: Path,
             tools: list[str]) -> list[str]:
     if tool == "claude":
@@ -244,7 +260,7 @@ def command(tool: str, config: dict, out_dir: Path, attempt_dir: Path,
         if config.get("model"):
             argv += ["--model", config["model"]]
         return argv
-    return [*config["command"], "exec", "--json",
+    return [*config["command"], "exec", "--json", *codex_model(config),
             "--sandbox", "workspace-write",
             "--skip-git-repo-check", "--ephemeral",
             "--color", "never", "-C", str(out_dir),
