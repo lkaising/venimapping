@@ -84,7 +84,8 @@ endif()
 
 add_library(venimapping_camera_vimbax_frame_source src/vimbax_frame_source.cpp)
 target_compile_features(venimapping_camera_vimbax_frame_source PUBLIC cxx_std_23)
-target_include_directories(venimapping_camera_vimbax_frame_source PRIVATE src)
+target_include_directories(venimapping_camera_vimbax_frame_source PRIVATE
+  "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_link_libraries(venimapping_camera_vimbax_frame_source
   PUBLIC
     venimapping_camera_frame_api
