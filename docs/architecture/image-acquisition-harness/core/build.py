@@ -5,8 +5,10 @@
 #            the build stage: the colcon build and colcon test of the step
 #            package, the test-result summary, and the check that each
 #            required test reported a result. Also reads the result of each
-#            gtest case, counts the compiler warnings of a full build, and
-#            builds and tests a package with a sanitizer.
+#            gtest case, counts the compiler warnings of a full build,
+#            builds and tests a package with a sanitizer, runs one test
+#            target several times in a row, and checks for a driver process
+#            around the tests.
 #
 #  Usage:    from core.build import Shell, build_and_test
 #
@@ -23,9 +25,10 @@ import subprocess
 import time
 import xml.etree.ElementTree as ElementTree
 from collections import Counter
+from collections.abc import Callable
 from pathlib import Path
 
-from core.common import kill_group
+from core.common import driver_process, kill_group, pids_named
 
 # --- Configuration ------------------------------------------------------------
 
@@ -84,11 +87,30 @@ class Shell:
 # --- Build and test -----------------------------------------------------------
 
 
+def driver_guard(settings: dict) -> Callable[[], str]:
+    """Returns a check that names each running driver process, or "".
+
+    It uses the process check that the runner uses after an agent task.
+    """
+    name = driver_process(settings)
+
+    def find() -> str:
+        found = pids_named(name)
+        return f"a {name} process runs: {found}" if found else ""
+    return find
+
+
 def build_and_test(shell: Shell, colcon: list[str], worktree: Path,
                    timeout_s: float, package: str, test_names: list[str],
                    ids: tuple[str, str],
-                   prebuilds: list[tuple[str, str, str, str]]) -> dict:
-    """Builds the prebuilds that are missing, then builds and tests package."""
+                   prebuilds: list[tuple[str, str, str, str]],
+                   guard: tuple[str, Callable[[], str]] | None = None) -> dict:
+    """Builds the prebuilds that are missing, then builds and tests package.
+
+    guard is an optional check id and a function that returns a problem or
+    "". It runs right before and right after the colcon test. A problem
+    fails the check with that id, and a file change cannot repair it.
+    """
     checks = []
 
     def record(check: str, passed: bool, detail: str) -> bool:
@@ -117,6 +139,11 @@ def build_and_test(shell: Shell, colcon: list[str], worktree: Path,
                   f"exit {code}"):
         return {"passed": False, "checks": checks, "repairable": True}
 
+    if guard is not None:
+        problem = guard[1]()
+        if problem:
+            record(guard[0], False, f"before colcon test: {problem}")
+            return {"passed": False, "checks": checks, "repairable": False}
     code, _ = colcon_run("test", "--packages-select", package,
                          "--return-code-on-test-failure",
                          "--event-handlers", "console_cohesion+")
@@ -135,6 +162,13 @@ def build_and_test(shell: Shell, colcon: list[str], worktree: Path,
            f"colcon test exit {code}, test-result exit {result_code}, "
            f"{match.group(0) if match else 'no summary line'}, "
            f"{', '.join(test_names)} results found: {named}")
+    if guard is not None:
+        problem = guard[1]()
+        record(guard[0], not problem,
+               f"after colcon test: {problem}" if problem
+               else "no driver process before or after colcon test")
+        if problem:
+            return {"passed": False, "checks": checks, "repairable": False}
     return {"passed": passed, "checks": checks, "repairable": True}
 
 
@@ -197,6 +231,67 @@ def case_check(results: dict[str, str], required: list[str]) -> tuple:
         return True, f"each of the {len(required)} required cases passed"
     return False, (f"{len(bad)} of {len(required)} required cases did not "
                    f"pass: " + ", ".join(f"{n} {r}" for n, r in bad.items()))
+
+
+def repeat_test(shell: Shell, colcon: list[str], worktree: Path,
+                package: str, target: str, runs: int, required: list[str],
+                timeout_s: float, keep: Path,
+                guard: Callable[[], str] | None = None) -> dict:
+    """Runs one test target of package up to runs times, one run at a time.
+
+    Each run is its own colcon test with a ctest filter on the target, so
+    each run writes its own gtest XML. A ctest --repeat run would leave
+    only the XML of its last run, and a failure in an earlier run would
+    not show in the cases. The XML of run n is kept as
+    <target>.run<n>.gtest.xml in keep.
+
+    A run passes when colcon test exits 0, the XML exists, each required
+    case passed, and no other case failed. The runs stop at the first run
+    that does not pass. The result names that run and its cases that did
+    not pass. guard runs before the first run and after the last one. A
+    problem that it returns stops the runs and is in result["guard"].
+    """
+    xml = worktree / "build" / package / "test_results" / package / \
+        f"{target}.gtest.xml"
+    keep.mkdir(parents=True, exist_ok=True)
+    result: dict = {"target": target, "runs": [], "wanted": runs,
+                    "failed_run": None, "failed_cases": {}, "guard": ""}
+    problem = guard() if guard else ""
+    if problem:
+        result["guard"] = f"before the first run: {problem}"
+    for number in range(1, runs + 1):
+        if problem:
+            break
+        # A stale file from an earlier run must not count for this one.
+        xml.unlink(missing_ok=True)
+        code, _, elapsed = shell.run(
+            [*colcon, "test", "--packages-select", package,
+             "--ctest-args", "-R", f"^{re.escape(target)}$",
+             "--return-code-on-test-failure",
+             "--event-handlers", "console_cohesion+"],
+            timeout_s, cwd=worktree)
+        cases = gtest_results(xml, package)
+        if xml.is_file():
+            shutil.copyfile(xml, keep / f"{target}.run{number}.gtest.xml")
+        bad = {name: cases.get(name, "missing") for name in required
+               if cases.get(name) != "passed"}
+        bad.update({name: state for name, state in cases.items()
+                    if state != "passed" and name not in bad})
+        result["runs"].append({"n": number, "exit": code,
+                               "seconds": round(elapsed, 2), "cases": cases})
+        shell.note(f"# run {number} of {runs} of {target}: exit {code}, "
+                   f"{len(cases)} cases, not passed: {bad or 'none'}")
+        if code != 0 or not cases or bad:
+            result["failed_run"] = number
+            result["failed_cases"] = bad
+            break
+    if guard and not problem:
+        problem = guard()
+        if problem:
+            result["guard"] = f"after the runs: {problem}"
+    result["passed"] = (result["failed_run"] is None and not result["guard"]
+                        and len(result["runs"]) == runs)
+    return result
 
 
 # --- Builds outside the worktree ----------------------------------------------

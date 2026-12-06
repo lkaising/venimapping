@@ -68,7 +68,7 @@ This section gives the acquisition path at the project checkpoint and in the dri
 8. `[F]` The gateway thread check detects misuse and does not synchronize. If the bound thread also spins the node, each call times out (`src/venimapping_camera/include/venimapping_camera/vimbax_camera_gateway.hpp:45-47`, `:63-64`).
 9. `[F]` A nonzero driver `error.code` becomes a `kDriver` error with code and text unchanged. Gateway diagnostics 1 to 5 are for logs and tests only (`src/venimapping_camera/src/vimbax_camera_gateway.cpp:213-229`, `src/venimapping_camera/src/gateway_support/gateway_errors.hpp:15-22`).
 10. `[F]` `camera_status()` leaves `TriggerSelector` on its last value (`src/venimapping_camera/include/venimapping_camera/vimbax_camera_gateway.hpp:69-71`). The controller never calls it in phase 1.
-11. `[F]` `camera_gateway_probe` is the only executable and is marked temporary (`src/venimapping_camera/CMakeLists.txt:50-56`). It returns early if a setter fails, so it does not guarantee that it restores the camera (`src/venimapping_camera/src/camera_gateway_probe.cpp:744-768`).
+11. `[F]` `camera_gateway_probe` is the only executable and is marked temporary (`src/venimapping_camera/CMakeLists.txt:50-56`). It returns early if a setter fails, so it does not guarantee that it restores the camera (`src/venimapping_camera/probes/camera_gateway_probe.cpp:744-768`).
 12. `[F]` `package.xml` declares `ament_cmake_gtest`, but the build defines no test target (`src/venimapping_camera/package.xml:18`, `src/venimapping_camera/CMakeLists.txt:18-77`). `venimapping_bringup` installs `config/` and `launch/` and has no tests (`src/venimapping_bringup/CMakeLists.txt:14`).
 13. `[F]` The package installs each header under `include/` and no header under `src/` (`src/venimapping_camera/CMakeLists.txt:58-63`). Private headers live under `src/gateway_support/`.
 14. `[F]` The launch `Node` sets no `output` argument (`src/venimapping_bringup/launch/camera.launch.py:35-41`). The default `output` is `log`, which also sends the process stderr to the screen (`ros:ros2/launch/launch/launch/actions/execute_process.py:217-219`).
@@ -1438,7 +1438,7 @@ New file `config/acquisition_profile.yaml`. It holds the values that the control
 1. The file goes only to the application node through `--params-file`. The key `/**` therefore reaches no other node.
 2. `use_sim_time: false` on the application node keeps its clock on `CLOCK_REALTIME`.
 3. `[A]` The settings file and this file describe the same values (P2). The rig check proves it.
-4. In phase 1, the application node is the feed probe, `camera_feed_probe`. It declares `camera_namespace` with the default `/vimbax_camera`, as `camera_gateway_probe` does (`src/venimapping_camera/src/camera_gateway_probe.cpp:136`).
+4. In phase 1, the application node is the feed probe, `camera_feed_probe`. It declares `camera_namespace` with the default `/vimbax_camera`, as `camera_gateway_probe` does (`src/venimapping_camera/probes/camera_gateway_probe.cpp:136`).
 
 ### Namespace
 
@@ -2052,12 +2052,13 @@ src/
     │   │   └── frame_fanout.cpp                new 3   queues, admission, counters, deferred releases
     │   ├── vimbax_frame_source.cpp             new 4   clock and FrameFanout by value, subscription, conversion
     │   ├── acquisition_controller.cpp          new 5-7 worker, start table, requests, leases, start sequence, get image, recovery
-    │   ├── acquisition_support/
-    │   │   ├── lease_link.hpp                  new 5   LeaseLink and the request state
-    │   │   ├── controller_test_access.hpp      new 5   private test seam, start test hook
-    │   │   ├── profile_readback.hpp            new 5   readback, comparison, corrective writes
-    │   │   ├── profile_readback.cpp            new 5   eight readback calls, five write groups
-    │   │   └── stream_formats.hpp              new 5   Mono8 and Mono12 with significant_bits
+    │   └── acquisition_support/
+    │       ├── lease_link.hpp                  new 5   LeaseLink and the request state
+    │       ├── controller_test_access.hpp      new 5   private test seam, start test hook
+    │       ├── profile_readback.hpp            new 5   readback, comparison, corrective writes
+    │       ├── profile_readback.cpp            new 5   eight readback calls, five write groups
+    │       └── stream_formats.hpp              new 5   Mono8 and Mono12 with significant_bits
+    ├── probes/
     │   └── camera_feed_probe.cpp               new 8   temporary composition root and rig modes
     └── test/
         ├── fakes/
@@ -2096,7 +2097,7 @@ Paths in `venimapping_camera` are relative to `src/venimapping_camera/`. The bri
 | `src/acquisition_support/controller_test_access.hpp` | New | 5 | Private test seam. `ControllerTestAccess::set_before_init_wait`, which sets the hook that `start` runs at step 2 with no lock held |
 | `src/acquisition_support/profile_readback.hpp`, `.cpp` | New | 5 | Readback, comparison, and corrective writes in the order of section 8, each with `FeatureModule::kRemoteDevice` and a check callback before each call |
 | `src/acquisition_support/stream_formats.hpp` | New | 5 | Driver gate formats that this camera offers, `Mono8` and `Mono12`, and their `significant_bits` |
-| `src/camera_feed_probe.cpp` | New | 8 | Temporary. The phase 1 composition root and the rig check modes, also `wedge` |
+| `probes/camera_feed_probe.cpp` | New | 8 | Temporary. The phase 1 composition root and the rig check modes, also `wedge` |
 | `test/fakes/test_clock.hpp`, `.cpp` | New | 3 | `TestClock`: real steady time, manual realtime, and a hold point in `steady_now()` |
 | `test/fakes/fake_frame_source.hpp`, `.cpp` | New | 5 | `FakeFrameSource` over `FrameFanout`, with `inject`, `set_matched_publishers`, `subscriptions_opened`, `subscription_stats`, the take hooks, and `on_open_admission`. A subscription decorator keeps stats, counts and holds `take` calls, and records the taken sequences |
 | `test/fakes/fake_camera_gateway.hpp`, `.cpp` | New | 5 | Feature map, per-selector `TriggerMode`, four stream states, the module check, locks during a stream, and a call log that adds each entry when the call starts |
@@ -2139,7 +2140,7 @@ Rules for steps 2 to 8:
 | `include/venimapping_camera/camera_gateway.hpp` | The gateway already has the stream and feature calls |
 | `include/venimapping_camera/vimbax_camera_gateway.hpp`, `src/vimbax_camera_gateway.cpp` | Same reason. `bind_to_current_thread` reaches the worker through `WorkerInit` |
 | `src/gateway_support/gateway_errors.hpp` | Gateway diagnostics stay private |
-| `src/camera_gateway_probe.cpp` | Stays as the gateway probe |
+| `probes/camera_gateway_probe.cpp` | Stays as the gateway probe. It moved from `src/` to `probes/` after step 4 with no source change |
 | `scripts/env.sh` | No project Cyclone DDS file in phase 1 |
 
 ## 13. Implementation sequence
@@ -2321,8 +2322,8 @@ Exit check:
 
 Files:
 
-- `src/camera_feed_probe.cpp`, new: the phase 1 composition root, in the start and stop order of section 6, with the modes `bringup`, `feed`, `load`, `rtt`, `get_image`, `stamps`, and `wedge`
-- `CMakeLists.txt`: the executable `camera_feed_probe`, marked temporary, and its install line, like `camera_gateway_probe` (`src/venimapping_camera/CMakeLists.txt:71-72`)
+- `probes/camera_feed_probe.cpp`, new: the phase 1 composition root, in the start and stop order of section 6, with the modes `bringup`, `feed`, `load`, `rtt`, `get_image`, `stamps`, and `wedge`
+- `CMakeLists.txt`: the executable `camera_feed_probe`, marked temporary, and its install line, like `camera_gateway_probe` (`src/venimapping_camera/CMakeLists.txt:146-147`)
 
 Exit check, on the rig, with the driver on the default launch arguments:
 
@@ -2354,7 +2355,7 @@ Run this step only if the `rtt` streaming median is more than 5 ms above the sto
 
 Files:
 
-- `src/camera_feed_probe.cpp`: a second node and a second `SingleThreadedExecutor` thread. The probe passes the second node to `VimbaXFrameSource::create`.
+- `probes/camera_feed_probe.cpp`: a second node and a second `SingleThreadedExecutor` thread. The probe passes the second node to `VimbaXFrameSource::create`.
 
 Exit check:
 

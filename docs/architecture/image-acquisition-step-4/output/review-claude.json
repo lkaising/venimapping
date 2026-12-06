@@ -1,0 +1,11 @@
+{"findings": [
+  {"id": "c1", "severity": "minor",
+   "file": "src/venimapping_camera/test/vimbax_frame_source_test.cpp",
+   "summary": "Adapter.Conversion uses step equal to width (both 4), so it cannot find a conversion that fills step from width or width from step."},
+  {"id": "c2", "severity": "minor",
+   "file": "src/venimapping_camera/test/vimbax_frame_source_test.cpp",
+   "summary": "Adapter.TransportLostPresent passes without the message_lost registration, because the adapter sets transport_lost to 0 before it makes the reader."},
+  {"id": "c3", "severity": "minor",
+   "file": "src/venimapping_camera/src/vimbax_frame_source.cpp",
+   "summary": "The source file uses std::unexpected but does not include <expected>."}
+]}

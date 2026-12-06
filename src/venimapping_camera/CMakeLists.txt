@@ -18,6 +18,7 @@ endif()
 find_package(ament_cmake REQUIRED)
 find_package(rclcpp REQUIRED)
 find_package(vimbax_camera_msgs REQUIRED)
+find_package(sensor_msgs REQUIRED)
 
 # --- venimapping_camera_gateway_api -------------------------------------------
 # Header-only target for the ROS-free contract (camera_gateway.hpp and
@@ -50,7 +51,7 @@ target_link_libraries(venimapping_camera_vimbax_gateway PUBLIC
 # --- camera_gateway_probe -----------------------------------------------------
 # Temporary integration probe; nothing depends on it.
 
-add_executable(camera_gateway_probe src/camera_gateway_probe.cpp)
+add_executable(camera_gateway_probe probes/camera_gateway_probe.cpp)
 target_link_libraries(camera_gateway_probe PRIVATE
   venimapping_camera_vimbax_gateway
   rclcpp::rclcpp)
@@ -98,6 +99,37 @@ if(BUILD_TESTING)
   target_link_libraries(test_frame_fanout venimapping_camera_frame_api)
 endif()
 
+# --- venimapping_camera_vimbax_frame_source -----------------------------------
+# ROS adapter of the frame port over the driver image_raw topic. rclcpp is PUBLIC
+# because the installed header vimbax_frame_source.hpp names rclcpp::Node.
+# sensor_msgs is PRIVATE because only the source file reads the message type.
+# src/frame_support/ stays private, so the library reaches it through src/.
+
+add_library(venimapping_camera_vimbax_frame_source
+  src/vimbax_frame_source.cpp)
+target_compile_features(venimapping_camera_vimbax_frame_source PUBLIC cxx_std_23)
+target_include_directories(venimapping_camera_vimbax_frame_source PRIVATE
+  "${CMAKE_CURRENT_SOURCE_DIR}/src")
+target_link_libraries(venimapping_camera_vimbax_frame_source
+  PUBLIC
+    venimapping_camera_frame_api
+    rclcpp::rclcpp
+  PRIVATE
+    ${sensor_msgs_TARGETS})
+
+install(TARGETS venimapping_camera_vimbax_frame_source
+  EXPORT export_${PROJECT_NAME}
+  ARCHIVE DESTINATION lib
+  LIBRARY DESTINATION lib
+  RUNTIME DESTINATION bin)
+
+if(BUILD_TESTING)
+  ament_add_gtest(test_vimbax_frame_source test/vimbax_frame_source_test.cpp)
+  target_link_libraries(test_vimbax_frame_source
+    venimapping_camera_vimbax_frame_source
+    ${sensor_msgs_TARGETS})
+endif()
+
 # --- Install ------------------------------------------------------------------
 # Only the public headers under include/ are installed.
 # The headers under src/gateway_support/ are private to the gateway target.
@@ -115,6 +147,6 @@ install(TARGETS camera_gateway_probe
   DESTINATION lib/${PROJECT_NAME})
 
 ament_export_targets(export_${PROJECT_NAME} HAS_LIBRARY_TARGET)
-ament_export_dependencies(rclcpp vimbax_camera_msgs)
+ament_export_dependencies(rclcpp vimbax_camera_msgs sensor_msgs)
 
 ament_package()

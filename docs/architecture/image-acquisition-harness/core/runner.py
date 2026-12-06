@@ -31,6 +31,7 @@ from core import agents, review
 from core import state as run_state
 from core.common import (
     Stop,
+    apply_test_env,
     atomic_write,
     boot_id,
     driver_process,
@@ -204,9 +205,23 @@ class Runner:
         return self.step.kinds[stage["kind"]].get("account")
 
     def check_pins(self) -> None:
-        """Stops before the first stage if a kind names an unknown account."""
+        """Stops before the first stage if a kind names an unknown account
+        or has a bad tool cycle."""
         names = [a["name"] for a in self.accounts()]
         for kind, config in self.step.kinds.items():
+            cycle = config.get("tool_cycle")
+            if cycle is not None and (
+                not cycle
+                or any(tool not in ("claude", "codex") for tool in cycle)
+                or "account" in config
+            ):
+                raise Stop(
+                    f"stage kind {kind} has the tool cycle {cycle}; each "
+                    f"entry must be claude or codex, and the kind cannot "
+                    f"pin an account",
+                    "Fix the tool_cycle key in the step config. Then run "
+                    "the resume command.",
+                )
             account = config.get("account")
             if account is None:
                 continue
@@ -538,6 +553,7 @@ class Runner:
     def env(self) -> dict[str, str]:
         if self.env_cache is None:
             self.env_cache = ros_env(self.worktree / self.settings["env_script"])
+            apply_test_env(self.env_cache, self.settings)
             # A rehearsal without the camera puts the fake ros2 first.
             prepend = self.settings.get("env_path_prepend") or []
             if prepend:
@@ -621,13 +637,27 @@ class Runner:
             for rel in kind.get("changed_files", [])
             if rel not in changed
         ]
-        if stage["kind"] == "review" and not problems:
-            problems += review.check_review(out_dir / f"{out}/review.json", attempt)
+        if self.is_review(stage["kind"]) and not problems:
+            problems += review.check_review(
+                out_dir / self.review_file(stage), attempt, kind.get("id_prefix")
+            )
         if stage["kind"] == "fix" and not problems:
-            problems += review.check_fixes(out_dir / f"{out}/fixes.md", self.state)
+            problems += review.check_fixes(
+                out_dir / f"{out}/fixes.md", self.state, self.step.kinds
+            )
         if kind.get("check_outputs") and not problems:
             problems += kind["check_outputs"](self, stage, attempt, out_dir)
         return problems
+
+    def review_file(self, stage: dict) -> str:
+        """Returns the findings file of a review stage.
+
+        A review kind can name its own file with review_file. The default is
+        review.json in the output folder.
+        """
+        kind = self.step.kinds[stage["kind"]]
+        default = f"{self.step.out}/review.json"
+        return fill(kind.get("review_file", default), self.stage_values(stage))
 
     def changed_files(self, stage: dict, out_dir: Path) -> list[str]:
         changed = []
@@ -826,11 +856,19 @@ class Runner:
                 f"{stage['id']} failed: {excerpt(result.get('detail', ''), 500)}",
                 self.failure_action(result, logs),
             )
-        elif kind == "review" and not review.findings(self.state):
+        elif (
+            self.is_review(kind)
+            and self.last_review(stage)
+            and not review.findings(self.state, self.step.kinds)
+        ):
             fix = self.state["stages"]["fix"]
             if fix["status"] == "pending":
                 fix["status"] = "skipped"
-                self.event("the review has no findings; skipping fix")
+                reviews = [s for s in self.stages() if self.is_review(s["kind"])]
+                if len(reviews) == 1:
+                    self.event("the review has no findings; skipping fix")
+                else:
+                    self.event("no review has a finding; skipping fix")
                 self.save()
         elif self.is_repair(kind) and not attempt.get("changed"):
             notes = fill(self.step.kinds[kind]["outputs"][0], self.stage_values(stage))
@@ -840,6 +878,19 @@ class Runner:
                 f"Read {notes}. Fix the cause, then run the resume "
                 f"command. The checks run again.",
             )
+
+    def is_review(self, kind: str) -> bool:
+        return review.is_review(kind, self.step.kinds)
+
+    def last_review(self, stage: dict) -> bool:
+        """Tells if no review stage after this one is still to run."""
+        order = self.state["order"]
+        later = order[order.index(stage["id"]) + 1 :]
+        return not any(
+            self.is_review(self.state["stages"][i]["kind"])
+            and self.state["stages"][i]["status"] not in ("done", "skipped")
+            for i in later
+        )
 
     def is_repair(self, kind: str) -> bool:
         return kind == "repair" or bool(self.step.kinds[kind].get("repair"))

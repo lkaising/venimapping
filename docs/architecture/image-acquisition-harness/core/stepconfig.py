@@ -61,10 +61,26 @@ class StepConfig:
     - check_outputs: a function that gets the runner, the stage, the
       attempt, and the output root after an agent task. It returns a list
       of problems. It can set attempt["result"].
+    - review: the kind is a review kind, as the kind named review is.
+    - review_file: the findings file of a review kind. The default is
+      review.json in the output folder.
+    - id_prefix: each finding id of a review kind must be this prefix and a
+      number, so that the ids of two reviews differ.
+    - tool_cycle: the tools of the stages of a kind, for example claude and
+      codex for a repair kind. Each stage that the run adds takes the next
+      entry, counted over the whole run. A claude entry takes its account
+      as an unpinned claude stage does. tool stays the tool of the first
+      entry.
 
     The core gives three kinds their meaning. A repair stage must change a
-    file. A review stage writes review.json. A fix stage answers each review
-    finding, and the runner skips it when the review has no findings.
+    file. A review stage writes its findings file. A fix stage answers each
+    finding of each review, and the runner skips it when no review has a
+    finding. It decides that after the last review stage.
+
+    The optional settings key test_env is a map of environment variables
+    that the harness stages and the preflight set after they source
+    env.sh. With it, the preflight also checks DDS delivery in that
+    environment.
     """
 
     # Names the step in RUN.md and in the status and commit texts.

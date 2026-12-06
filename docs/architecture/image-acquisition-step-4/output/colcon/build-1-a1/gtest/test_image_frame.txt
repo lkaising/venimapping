@@ -1,0 +1,23 @@
+-- run_test.py: invoking following command in '/home/labuser/workspace/projects/venimapping-image-acq-step-4/build/venimapping_camera':
+ - /home/labuser/workspace/projects/venimapping-image-acq-step-4/build/venimapping_camera/test_image_frame --gtest_output=xml:/home/labuser/workspace/projects/venimapping-image-acq-step-4/build/venimapping_camera/test_results/venimapping_camera/test_image_frame.gtest.xml
+
+Running main() from /home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/src/gtest_main.cc
+[==========] Running 3 tests from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 3 tests from ImageFrame
+[ RUN      ] ImageFrame.RejectsBadLayout
+[       OK ] ImageFrame.RejectsBadLayout (0 ms)
+[ RUN      ] ImageFrame.CopySharesOwner
+[       OK ] ImageFrame.CopySharesOwner (0 ms)
+[ RUN      ] ImageFrame.OutlivesOwnerHandle
+[       OK ] ImageFrame.OutlivesOwnerHandle (0 ms)
+[----------] 3 tests from ImageFrame (0 ms total)
+
+[----------] Global test environment tear-down
+[==========] 3 tests from 1 test suite ran. (0 ms total)
+[  PASSED  ] 3 tests.
+
+
+-- run_test.py: return code 0
+-- run_test.py: inject classname prefix into gtest result file '/home/labuser/workspace/projects/venimapping-image-acq-step-4/build/venimapping_camera/test_results/venimapping_camera/test_image_frame.gtest.xml'
+-- run_test.py: verify result file '/home/labuser/workspace/projects/venimapping-image-acq-step-4/build/venimapping_camera/test_results/venimapping_camera/test_image_frame.gtest.xml'
