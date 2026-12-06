@@ -2,11 +2,12 @@
 #  Filename: stages.py
 #
 #  Purpose:  Builds the StepConfig of a quality step from its QualityStep: the
-#            baseline stage, the rounds of audit and fix, each with its
-#            checks, clang-tidy, the include audit, the static fixes, and an
-#            optional ThreadSanitizer run, the repair rules, the skip rules,
-#            the report stage, and the preflight items. Each agent stage runs
-#            on the account of the rotation table.
+#            baseline stage, the rounds of audit and fix, each with an
+#            optional defect fix and its checks, the checks, clang-tidy, the
+#            include audit, the static fixes, and an optional ThreadSanitizer
+#            run, the repair rules, the skip rules, the report stage, and the
+#            preflight items. Each agent stage runs on the account of the
+#            rotation table.
 #
 #  Usage:    from quality import stages; STEP = stages.make_step(cfg)
 #
@@ -16,6 +17,7 @@
 from __future__ import annotations
 
 import json
+import re
 import shutil
 from functools import partial
 from pathlib import Path
@@ -33,6 +35,8 @@ from quality.config import QualityStep
 
 # The stage kinds whose passed result holds the checks of a round.
 CHECK_FAMILY = ("baseline", "-check", "-recheck")
+# The stage kinds whose passed result counts as the last passing check.
+PASSING_FAMILY = (*CHECK_FAMILY, "-tsan", "-defect-verify")
 
 FAILURE_HINTS = [
     (
@@ -80,6 +84,21 @@ FAILURE_HINTS = [
             "repair rounds in settings.json, or drop the round."
         ),
     ),
+    (
+        "the scratch configure failed",
+        (
+            "cmake could not configure the package in the scratch folder. Read "
+            "model/configure.log in the logs. Source scripts/env.sh in a terminal and "
+            "check that cmake finds each package."
+        ),
+    ),
+    (
+        "the complexity measure failed",
+        (
+            "clang-tidy could not measure the complexity. Read metrics/complexity.txt in "
+            "the logs. A compile error there means that the code does not parse."
+        ),
+    ),
 ]
 
 
@@ -124,6 +143,24 @@ def round_warnings(run, stage: dict) -> list[dict]:
     return found
 
 
+def round_base(run, stage: dict) -> dict:
+    """Returns the measures of the base of the round of the stage.
+
+    The base of round 1 is the baseline stage. The base of a later round
+    is the last passed check stage of the round before it.
+    """
+    number = round_of(stage) if stage["kind"] != "baseline" else 0
+    found = baseline_result(run).get("metrics") or {}
+    for s in run.stages():
+        if s["kind"] == "baseline" or s["status"] != "done":
+            continue
+        if s["kind"].endswith(("-check", "-recheck")) and round_of(s) < number:
+            result = s.get("result") or {}
+            if result.get("passed") and result.get("metrics"):
+                found = result["metrics"]
+    return found
+
+
 def context(cfg: QualityStep, run, shell: Shell, stage: dict) -> Context:
     baseline = baseline_result(run)
     ctx = Context(
@@ -141,8 +178,13 @@ def context(cfg: QualityStep, run, shell: Shell, stage: dict) -> Context:
         frozen={
             "cases": baseline.get("case_lists"),
             "interface": baseline.get("interface"),
+            "strength": baseline.get("strength"),
+            "model": baseline.get("model"),
         },
         cfg=cfg,
+        settings=run.settings,
+        guard=build.driver_guard(run.settings) if cfg.guard_id else None,
+        round_base=round_base(run, stage) if cfg.metric_groups else {},
     )
     ctx.facts["out_folder"] = cfg.out
     return ctx
@@ -184,7 +226,7 @@ def mark_last_passing(run, stage: dict, result: dict) -> None:
         if (
             s["status"] == "done"
             and s.get("commit")
-            and s["kind"].endswith(CHECK_FAMILY + ("-tsan",))
+            and s["kind"].endswith(PASSING_FAMILY)
             and (s.get("result") or {}).get("passed")
         ):
             last = s
@@ -249,11 +291,69 @@ def build_and_test(cfg: QualityStep, run, shell: Shell, ctx: Context) -> list[di
         cfg.suites,
         run.step.build_checks,
         [],
+        guard=(cfg.guard_id, ctx.guard) if cfg.guard_id else None,
     )
     # The build adds this worktree's overlay, so the next stage sources the
     # environment again.
     run.env_cache = None
-    return [dict(c, repairable=True) for c in core["checks"]]
+    # A file change cannot fix a driver process.
+    return [dict(c, repairable=c["id"] != cfg.guard_id) for c in core["checks"]]
+
+
+def stopped_early(cfg: QualityStep, found: list[dict]) -> bool:
+    """Tells if a check before the build or the driver check failed, so
+    that no other check runs."""
+    first = {c[0] for c in cfg.pre_checks} | {cfg.guard_id}
+    return any(c["id"] in first and not c["passed"] for c in found)
+
+
+def check_number(check: dict) -> int:
+    match = re.fullmatch(r"Q(\d+)", check["id"])
+    return int(match.group(1)) if match else 0
+
+
+def finish_checks(
+    cfg: QualityStep,
+    run,
+    stage: dict,
+    attempt: dict,
+    found: list[dict],
+    extra: dict,
+    logs: Path,
+) -> None:
+    """Sorts the checks if the step asks, writes checks.md if the step asks,
+    and sets the attempt result. checks.md holds the full result of each
+    check, because the repair prompt carries only the end of a long detail."""
+    if cfg.sort_checks:
+        found.sort(key=check_number)
+    if cfg.checks_md:
+        (logs / "checks.md").write_text(
+            "# Checks\n\n"
+            + "".join(
+                f"## {c['id']}: {'PASS' if c['passed'] else 'FAIL'}\n\n{c['detail']}\n\n"
+                for c in found
+            )
+        )
+    finish(run, stage, attempt, found, extra)
+
+
+def id_of(cfg: QualityStep, function, default: str) -> str:
+    """Returns the id of a check function in the check list of the step."""
+    return next((c[0] for c in cfg.checks if c[1] is function), default)
+
+
+def write_metrics(
+    cfg: QualityStep, run, out_dir: Path, stage: dict, measured: dict
+) -> None:
+    """Writes metrics.md with the measures of each earlier stage and of this
+    stage, for the agents of the next stages."""
+    rows = [
+        (s["id"], s["result"]["metrics"])
+        for s in run.stages()
+        if s["status"] == "done" and (s.get("result") or {}).get("metrics")
+    ]
+    rows.append((stage["id"], measured))
+    atomic_write(out_dir / cfg.out / "metrics.md", report.metrics_text(cfg, rows))
 
 
 # --- Stage handlers -----------------------------------------------------------
@@ -263,28 +363,51 @@ def baseline_stage(
     cfg: QualityStep, run, stage: dict, attempt: dict, out_dir: Path
 ) -> None:
     """Records the base of the run: the warnings, the case list of each
-    target, and the frozen interface. Each check must pass here."""
+    target, the frozen interface, and the other frozen snapshots and
+    measures that the step uses. Each check must pass here."""
     shell = shell_for(run, stage, attempt, out_dir)
     ctx = context(cfg, run, shell, stage)
     if missing_tool(run, stage, attempt, shell, [ctx.colcon[0], ctx.clang[0]]):
         return
+    found: list[dict] = []
+    checks.run_checks(ctx, cfg.pre_checks, found)
+    if not stopped_early(cfg, found):
+        baseline_checks(cfg, run, ctx, found)
+    for check in found:
+        check["repairable"] = False
+    extra = ctx.facts.pop("baseline", {})
+    snapshot = extra.get("interface")
+    if snapshot is not None:
+        atomic_write(shell.cwd / "interface.json", json.dumps(snapshot, indent=2))
+        atomic_write(out_dir / cfg.out / "scope.md", checks.scope_text(ctx))
+    if "metrics" in extra:
+        write_metrics(cfg, run, out_dir, stage, extra["metrics"])
+    finish_checks(cfg, run, stage, attempt, found, extra, shell.cwd)
+
+
+def baseline_checks(cfg: QualityStep, run, ctx: Context, found: list[dict]) -> None:
+    """Runs the checks of the baseline stage and keeps the snapshots in
+    ctx.facts["baseline"]."""
     warnings = build.warning_build(
-        shell,
+        ctx.shell,
         ctx.colcon,
         run.worktree,
         run.run_dir / "warnings",
         cfg.package,
         ctx.timeout_s,
     )
-    found = [
+    found.append(
         {
             "id": "W0",
             "passed": warnings["exit"] == 0,
             "detail": f"{len(warnings['warnings'])} warnings in the package files at "
             f"the run base; full build exit {warnings['exit']}",
         }
-    ]
-    found += build_and_test(cfg, run, shell, ctx)
+    )
+    for entry in build_and_test(cfg, run, ctx.shell, ctx):
+        checks.add_result(found, entry)
+    if stopped_early(cfg, found):
+        return
     checks.run_checks(
         ctx,
         [c for c in cfg.checks if c[0] in cfg.baseline_checks],
@@ -292,36 +415,94 @@ def baseline_stage(
     )
     cases = checks.target_cases(ctx)
     snapshot = checks.interface_snapshot(ctx)
+    declarations = sum(len(v) for v in snapshot["declarations"].values())
     found.append(
         {
             "id": cfg.interface_id,
             "passed": not snapshot["errors"],
             "detail": "; ".join(snapshot["errors"])
-            or f"{sum(len(v) for v in snapshot['declarations'].values())} frozen "
-            f"declarations, {len(snapshot['cmake'])} frozen CMake commands",
+            or (
+                f"{declarations} frozen declarations, {len(snapshot['cmake'])} frozen "
+                f"CMake commands"
+                if cfg.interface_cmake
+                else f"{declarations} frozen declarations"
+            ),
         }
     )
-    for check in found:
-        check["repairable"] = False
-    atomic_write(shell.cwd / "interface.json", json.dumps(snapshot, indent=2))
-    atomic_write(out_dir / cfg.out / "scope.md", checks.scope_text(ctx))
-    finish(
-        run,
-        stage,
-        attempt,
-        found,
-        {
-            "warnings": warnings["warnings"],
-            "case_lists": {t: sorted(c) for t, c in cases.items()},
-            "interface": snapshot,
-        },
-    )
+    extra = {
+        "warnings": warnings["warnings"],
+        "case_lists": {t: sorted(c) for t, c in cases.items()},
+        "interface": snapshot,
+    }
+    if cfg.strength_file:
+        strength = checks.strength_snapshot(ctx)
+        found.append(
+            {
+                "id": id_of(cfg, checks.check_strength, "strength"),
+                "passed": not strength["errors"]
+                and len(strength["constants"]) == len(cfg.frozen_constants),
+                "detail": "; ".join(strength["errors"])
+                or "frozen constants: "
+                + "; ".join(f"{k} {v}" for k, v in strength["constants"].items())
+                + "; EXPECT_ and ASSERT_ calls: "
+                + ", ".join(f"{k} {v}" for k, v in strength["counts"].items()),
+            }
+        )
+        extra["strength"] = strength
+    if cfg.build_model:
+        model = checks.configured(ctx)
+        found.append(
+            {
+                "id": id_of(cfg, checks.check_model, "model"),
+                "passed": not model["error"],
+                "detail": model["error"]
+                or f"the build model has {len(model['model']['targets'])} targets, "
+                f"{len(model['model']['tests'])} test lines, and "
+                f"{len(model['model']['installs'])} install lines",
+            }
+        )
+        extra["model"] = model["model"]
+    if cfg.metric_groups:
+        measured = checks.measure(ctx)
+        sizes = measured["size"]["groups"]
+        found.append(
+            {
+                "id": id_of(cfg, checks.check_comments, "comments"),
+                "passed": True,
+                "detail": "comment lines and words: "
+                + ", ".join(
+                    f"{n} {v['comment_lines']} and {v['comment_words']}"
+                    for n, v in sizes.items()
+                ),
+            }
+        )
+        if cfg.complexity_groups:
+            groups = (measured["complexity"] or {}).get("groups", {})
+            found.append(
+                {
+                    "id": id_of(cfg, checks.check_complexity, "complexity"),
+                    "passed": not measured["error"],
+                    "detail": measured["error"]
+                    or "total cognitive complexity: "
+                    + ", ".join(f"{n} {v['complexity']}" for n, v in groups.items()),
+                }
+            )
+        extra["metrics"] = measured
+    if cfg.cited_file:
+        extra["citations"] = checks.citations(ctx)
+    ctx.facts["baseline"] = extra
 
 
 def check_stage(
-    cfg: QualityStep, run, stage: dict, attempt: dict, out_dir: Path
+    cfg: QualityStep,
+    run,
+    stage: dict,
+    attempt: dict,
+    out_dir: Path,
+    gates: bool = True,
 ) -> None:
-    """Builds and tests, then runs the scope, interface, and design checks."""
+    """Builds and tests, then runs the scope, interface, and design checks.
+    Without gates, the checks that judge a round as a whole do not run."""
     if not baseline_result(run).get("passed"):
         raise Stop(
             "a check stage needs the baseline, and the baseline stage has not passed",
@@ -331,20 +512,30 @@ def check_stage(
     ctx = context(cfg, run, shell, stage)
     if missing_tool(run, stage, attempt, shell, [ctx.colcon[0], ctx.clang[0]]):
         return
-    found = build_and_test(cfg, run, shell, ctx)
-    built = found[0]["passed"]
-    checks.run_checks(ctx, cfg.checks, found, None if built else cfg.source_checks)
-    finish(
-        run,
-        stage,
-        attempt,
-        found,
-        {
-            "cases": ctx.facts.get("cases", {}),
-            "warnings": (ctx.facts.get("warnings") or {}).get("warnings"),
-            "new_warnings": ctx.facts.get("new_warnings"),
-        },
-    )
+    found: list[dict] = []
+    checks.run_checks(ctx, cfg.pre_checks, found)
+    if stopped_early(cfg, found):
+        finish_checks(cfg, run, stage, attempt, found, {}, shell.cwd)
+        return
+    for entry in build_and_test(cfg, run, shell, ctx):
+        checks.add_result(found, entry)
+    if stopped_early(cfg, found):
+        finish_checks(cfg, run, stage, attempt, found, {}, shell.cwd)
+        return
+    built = next(c for c in found if c["id"] == cfg.build_checks[0])["passed"]
+    entries = [c for c in cfg.checks if gates or c[0] not in cfg.round_gates]
+    checks.run_checks(ctx, entries, found, None if built else cfg.source_checks)
+    extra = {
+        "cases": ctx.facts.get("cases", {}),
+        "warnings": (ctx.facts.get("warnings") or {}).get("warnings"),
+        "new_warnings": ctx.facts.get("new_warnings"),
+    }
+    if cfg.metric_groups:
+        extra["metrics"] = checks.measure(ctx)
+        write_metrics(cfg, run, out_dir, stage, extra["metrics"])
+    if cfg.build_model:
+        extra["model_removed"] = ctx.facts.get("model_removed")
+    finish_checks(cfg, run, stage, attempt, found, extra, shell.cwd)
 
 
 def tsan_stage(
@@ -420,10 +611,17 @@ def no_findings(result: dict) -> bool:
     return bool(result.get("passed")) and not result.get("count")
 
 
-def skip_fix(run, stage: dict) -> str | None:
+def skip_fix(cfg: QualityStep, run, stage: dict) -> str | None:
+    """Skips a fix stage that has no finding to answer. With a defect stage,
+    the defect stage answers the defect findings and the fix stage the
+    others."""
     audit = run.state["stages"][f"r{round_of(stage)}-audit"]
-    if not (audit.get("result") or {}).get("findings"):
+    findings = (audit.get("result") or {}).get("findings") or []
+    if not findings:
         return f"The round {round_of(stage)} audit has no findings."
+    if not records.answers(cfg, stage["kind"], findings):
+        which = "defect" if stage["kind"].endswith("-defect") else "non-defect"
+        return f"The round {round_of(stage)} audit has no {which} findings."
     return None
 
 
@@ -462,6 +660,18 @@ def round_kinds(cfg: QualityStep, number: int) -> tuple[dict, dict]:
         "fix_account": fix_by,
         "static_account": static_by,
     }
+    if number in cfg.focus:
+        values["focus"] = cfg.focus[number]
+    values.update(cfg.prompt_values)
+    fix_values = values
+    if cfg.defect:
+        fix_values = {
+            **values,
+            "fix_part": "the findings that are not defects",
+            "fix_categories": "is not `defect`",
+            "fixes_md": f"{folder}/fixes.md",
+            "fixes_json": f"{folder}/fixes.json",
+        }
     scope = cfg.scope
     commit = f"test({scope}): record the round {number}"
     kinds = {
@@ -479,9 +689,9 @@ def round_kinds(cfg: QualityStep, number: int) -> tuple[dict, dict]:
             "prompt": "fix.md",
             "writes": cfg.files,
             "outputs": [f"{folder}/fixes.md", f"{folder}/fixes.json"],
-            "values": values,
+            "values": fix_values,
             "check_outputs": partial(records.check_fixes, cfg),
-            "skip": skip_fix,
+            "skip": partial(skip_fix, cfg),
             "commit": f"refactor(camera): apply the round {number} quality fixes",
         },
         f"{p}-check": {
@@ -565,6 +775,35 @@ def round_kinds(cfg: QualityStep, number: int) -> tuple[dict, dict]:
             "commit": f"{commit} include audit gate ({{id}})",
         },
     }
+    if cfg.defect:
+        kinds[f"{p}-defect"] = {
+            **agent(fix_by),
+            "prompt": "fix.md",
+            "writes": cfg.files,
+            "outputs": [f"{folder}/defect-fixes.md", f"{folder}/defect-fixes.json"],
+            "values": {
+                **values,
+                "fix_part": "the defect findings",
+                "fix_categories": "is `defect`",
+                "fixes_md": f"{folder}/defect-fixes.md",
+                "fixes_json": f"{folder}/defect-fixes.json",
+            },
+            "check_outputs": partial(records.check_fixes, cfg),
+            "skip": partial(skip_fix, cfg),
+            "commit": f"fix(camera): apply the round {number} defect fixes",
+        }
+        kinds[f"{p}-defect-verify"] = {
+            "tool": "harness",
+            "numbered": True,
+            "logs": "checks",
+            "run": partial(check_stage, cfg, gates=False),
+            "skip": unchanged_since(
+                (*CHECK_FAMILY, "-defect-verify"), passed, "passed"
+            ),
+            "repair_limit": "max_fix_repairs",
+            "repair_counter": f"{p}-fix",
+            "commit": f"{commit} checks after the defect fixes ({{id}})",
+        }
     if "tsan" in cfg.round_parts:
         kinds[f"{p}-tsan"] = {
             "tool": "harness",
@@ -607,6 +846,8 @@ def round_kinds(cfg: QualityStep, number: int) -> tuple[dict, dict]:
             f"{p}-includes-gate",
         ],
     }
+    if cfg.defect:
+        repairs[f"{p}-defect-verify"] = [f"{p}-fix-repair", f"{p}-defect-verify"]
     if "tsan" in cfg.round_parts:
         repairs[f"{p}-tsan"] = [
             f"{p}-fix-repair",
@@ -629,6 +870,8 @@ def tools_item(cfg: QualityStep, check, scratch: Path) -> None:
     if "tsan" in cfg.round_parts:
         names.append("setarch")
     names.append(settings["interface"]["clang"][0])
+    if cfg.build_model:
+        names.append((settings.get("build_model") or {}).get("cmake", ["cmake"])[0])
     missing = [n for n in names if not shutil.which(n, path=path)]
     for key in ("tidy", "includes"):
         script = settings[key]["command"][0]
@@ -650,28 +893,78 @@ def tools_item(cfg: QualityStep, check, scratch: Path) -> None:
         )
 
 
-def interface_item(cfg: QualityStep, check, scratch: Path) -> None:
-    """The clang AST dump of each interface header works at the base."""
-    ctx = Context(
+def preflight_context(cfg: QualityStep, check, scratch: Path) -> Context:
+    return Context(
         worktree=check.worktree,
         base="HEAD",
-        shell=None,
+        shell=Shell(check.env, scratch, scratch / "quality.log")
+        if cfg.build_model
+        else None,
         log_dir=scratch,
         colcon=check.settings["build"]["colcon"],
-        timeout_s=60,
+        timeout_s=900,
         run_dir=scratch,
         baseline=[],
         prefix=[],
         step23_base=check.settings.get(cfg.partial_base_setting, ""),
         clang=check.settings["interface"]["clang"],
         cfg=cfg,
+        settings=check.settings,
     )
+
+
+def interface_item(cfg: QualityStep, check, scratch: Path) -> None:
+    """The clang AST dump of each interface header works at the base."""
+    ctx = preflight_context(cfg, check, scratch)
     snapshot = checks.interface_snapshot(ctx)
     count = sum(len(v) for v in snapshot["declarations"].values())
     check.item(
         not snapshot["errors"] and count > 0,
         "interface dump works",
         "; ".join(snapshot["errors"]) or f"{count} frozen declarations",
+    )
+
+
+def model_item(cfg: QualityStep, check, scratch: Path) -> None:
+    """The scratch configure gives the build model and the frozen test
+    values at the base."""
+    ctx = preflight_context(cfg, check, scratch / "model-item")
+    found = checks.configured(ctx)
+    detail = found["error"]
+    if not detail:
+        model = found["model"]
+        detail = (
+            f"{len(model['targets'])} targets, {len(model['tests'])} test lines, "
+            f"{len(model['installs'])} install lines"
+        )
+    strength = (
+        checks.strength_snapshot(ctx)
+        if cfg.strength_file and not found["error"]
+        else {}
+    )
+    errors = strength.get("errors") or []
+    if strength and not errors:
+        detail += f"; {len(strength['constants'])} frozen constants, " + ", ".join(
+            f"{k} {v}" for k, v in strength["counts"].items()
+        )
+    check.item(
+        not found["error"] and not errors,
+        "build model and test strength work",
+        "; ".join([detail, *errors]) + f"; logs in {scratch / 'model-item'}",
+    )
+
+
+def complexity_item(cfg: QualityStep, check, scratch: Path) -> None:
+    """The complexity measure works at the base."""
+    ctx = preflight_context(cfg, check, scratch / "complexity-item")
+    found = checks.measure(ctx)
+    groups = (found["complexity"] or {}).get("groups", {})
+    check.item(
+        not found["error"],
+        "complexity measure works",
+        found["error"]
+        or ", ".join(f"{n} {v['complexity']}" for n, v in groups.items())
+        + f"; log {scratch / 'complexity-item' / 'metrics'}",
     )
 
 
@@ -726,13 +1019,30 @@ def make_step(cfg: QualityStep) -> StepConfig:
             "commit": f"docs({scope}): record the {cfg.words()} report",
         },
     }
+    first = ["baseline"]
+    if cfg.baseline_statics:
+        # A finding at the run base stops the run, because no repair can fix
+        # the run base.
+        for name, tool, handler in (
+            ("tidy", "clang-tidy run", statics.tidy_stage),
+            ("includes", "include audit", statics.includes_stage),
+        ):
+            kinds[f"baseline-{name}"] = {
+                "tool": "harness",
+                "logs": name,
+                "run": handler,
+                "gate": True,
+                "summary": f"{cfg.out}/baseline/{name}-findings.md",
+                "commit": f"test({scope}): record the {tool} at the run base",
+            }
+            first.append(f"baseline-{name}")
     repairs: dict[str, list[str]] = {}
     for number in cfg.rounds:
         round_kind, round_repairs = round_kinds(cfg, number)
         kinds.update(round_kind)
         repairs.update(round_repairs)
     pipeline = [
-        "baseline",
+        *first,
         *[f"r{n}-{part}" for n in cfg.rounds for part in cfg.round_parts],
         "report",
     ]
@@ -773,6 +1083,8 @@ def make_step(cfg: QualityStep) -> StepConfig:
         preflight_items=[
             partial(tools_item, cfg),
             partial(interface_item, cfg),
+            *([partial(model_item, cfg)] if cfg.build_model else []),
+            *([partial(complexity_item, cfg)] if cfg.complexity_groups else []),
             tidy_item,
             includes_item,
         ],

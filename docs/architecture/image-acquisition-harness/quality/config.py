@@ -102,6 +102,88 @@ class QualityStep:
     # The step failure hints, before the shared ones.
     failure_hints: list[tuple[str, str]] = field(default_factory=list)
 
+    # --- Optional features of the step 4 quality pass -------------------------
+
+    # The finding categories that an audit may use.
+    categories: tuple[str, ...] = (
+        "readability",
+        "logic",
+        "naming",
+        "structure",
+        "duplication",
+        "dead-code",
+        "best-practice",
+        "comments",
+        "tests",
+        "types",
+        "regression",
+    )
+    # A defect stage and its checks run before the fix stage of each round.
+    # It applies the findings of the category defect.
+    defect: bool = False
+    # The focus of each round, for the audit prompt and the record rules:
+    # full, or reduction. In a reduction round each finding other than a
+    # defect or a regression must not add lines, and its category must be
+    # one of reduction_categories.
+    focus: dict[int, str] = field(default_factory=dict)
+    reduction_categories: tuple[str, ...] = ()
+    # Each finding and each applied fix states its change in lines, and an
+    # audit may record deferred findings of these kinds.
+    deltas: bool = False
+    deferred_kinds: tuple[str, ...] = ("defect", "design", "split")
+    # More placeholder values of the agent prompts of each round.
+    prompt_values: dict[str, str] = field(default_factory=dict)
+    # The checks that run before the build, as (id, check, repairable).
+    pre_checks: list[tuple[str, Callable, bool]] = field(default_factory=list)
+    # The check id of the driver check around colcon test. Empty for none.
+    guard_id: str = ""
+    # The check ids that judge a round as a whole. A defect check stage does
+    # not run them.
+    round_gates: set[str] = field(default_factory=set)
+    # The check list of a stage is sorted by the number of its id.
+    sort_checks: bool = False
+    # A check stage writes the full result of each check to checks.md.
+    checks_md: bool = False
+    # Stages that run clang-tidy and the include audit at the run base. A
+    # finding stops the run.
+    baseline_statics: bool = False
+    # The groups of files whose size and comments the stages measure, and
+    # the groups whose cognitive complexity they measure.
+    metric_groups: dict[str, list[str]] = field(default_factory=dict)
+    complexity_groups: dict[str, list[str]] = field(default_factory=dict)
+    # The comment reduction that the report compares with the run, from the
+    # run base to the end, as a fraction. 0 for none.
+    comment_target: float = 0.0
+    # The check stages read the build model from a scratch configure, and
+    # the baseline records it.
+    build_model: bool = False
+    # The source file whose compile flags the interface dump uses. Empty
+    # when the interface headers need no flags from the build.
+    interface_flags_from: str = ""
+    # The test file of the test strength check, the namespace of its
+    # constants, and the constants whose type and value are frozen.
+    strength_file: str = ""
+    strength_namespace: str = ""
+    frozen_constants: list[str] = field(default_factory=list)
+    # The library that the CMake layout check knows the section 12 rules
+    # of, the items that it may link, its test target, and the libraries of
+    # the shared install call.
+    layout_library: str = ""
+    layout_links: dict[str, str] = field(default_factory=dict)
+    layout_test: str = ""
+    layout_shared_install: tuple[str, ...] = ()
+    # The test target that runs several times in a row, and the targets
+    # that may have no case beyond the required ones.
+    repeat_target: str = ""
+    exact_targets: tuple[str, ...] = ()
+    # The dependency that the installed manifest must list, the library
+    # that the installed export files must name, and its installed header.
+    manifest_depend: str = ""
+    export_library: str = ""
+    installed_header: str = ""
+    # The CMake file whose design citations the report tracks.
+    cited_file: str = ""
+
     @property
     def pkg(self) -> str:
         return f"src/{self.package}"

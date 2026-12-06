@@ -3,11 +3,13 @@
 #
 #  Purpose:  Holds the checks that each quality step shares: the scope of
 #            each change, the new compiler warnings, the gtest case list of
-#            each target, the required cases, the probe, the rclcpp and
-#            sensor_msgs grep, the frozen interface from a clang AST dump,
-#            the frozen CMake commands, the new suppressions, and the
-#            ThreadSanitizer run. Each check reads the step data from the
-#            QualityStep in its context.
+#            each target, the required cases, the repeated runs, the probe,
+#            the rclcpp and sensor_msgs grep, the frozen interface from a
+#            clang AST dump, the frozen CMake commands, the test strength,
+#            the build model, the CMake layout, the new suppressions, the
+#            comment and complexity gates, the installed manifest and export,
+#            the test environment, and the ThreadSanitizer run. Each check
+#            reads the step data from the QualityStep in its context.
 #
 #  Usage:    from quality import checks
 #
@@ -19,6 +21,7 @@ from __future__ import annotations
 import difflib
 import json
 import re
+import shlex
 import shutil
 import subprocess
 from collections import Counter
@@ -29,6 +32,7 @@ from pathlib import Path
 from core import build
 from core.build import Shell
 
+from quality import buildmodel, complexity, metrics
 from quality.config import QualityStep
 
 # --- Configuration ------------------------------------------------------------
@@ -109,6 +113,11 @@ class Context:
     clang: list[str] = field(default_factory=list)
     frozen: dict = field(default_factory=dict)
     cfg: QualityStep | None = None
+    # The settings of the run, the driver check, and the measures of the
+    # base of the round.
+    settings: dict = field(default_factory=dict)
+    guard: Callable[[], str] | None = None
+    round_base: dict = field(default_factory=dict)
 
 
 # --- Helpers ------------------------------------------------------------------
@@ -498,6 +507,7 @@ def run_clang(
         "-std=c++23",
         "-fsyntax-only",
         *[f"-I{package / d}" for d in ctx.cfg.include_dirs],
+        *ctx.facts.get("clang_flags", []),
         *extra,
         unit,
     ]
@@ -778,6 +788,15 @@ def interface_snapshot(ctx: Context) -> dict:
     """Returns the frozen interface: declarations, probe, and CMake commands."""
     cfg = ctx.cfg
     snapshot: dict = {"declarations": {}, "errors": []}
+    if cfg.interface_flags_from:
+        flags, error = compile_flags(ctx, cfg.interface_flags_from)
+        if error:
+            snapshot["errors"].append(
+                f"the interface dump needs the build flags: {error}"
+            )
+            snapshot["to_string"], snapshot["cmake"] = "", []
+            return snapshot
+        ctx.facts["clang_flags"] = flags
     for rel in cfg.interface:
         lines, error = frozen_lines(ctx, rel)
         if error:
@@ -1096,6 +1115,21 @@ def check_tsan(ctx: Context) -> tuple:
     return passed, detail
 
 
+def add_result(checks: list[dict], entry: dict) -> None:
+    """Appends a check result. A result whose id is already in the list adds
+    to that entry. A failed entry keeps only the details of its failed parts."""
+    earlier = next((c for c in checks if c["id"] == entry["id"]), None)
+    if earlier is None:
+        checks.append(entry)
+    elif entry["passed"] == earlier["passed"]:
+        earlier["detail"] += f"; {entry['detail']}"
+        earlier["repairable"] = earlier["repairable"] and entry["repairable"]
+    elif not entry["passed"]:
+        earlier.update(
+            passed=False, detail=entry["detail"], repairable=entry["repairable"]
+        )
+
+
 def run_checks(
     ctx: Context, entries: list, checks: list[dict], only: set[str] | None = None
 ) -> None:
@@ -1106,7 +1140,742 @@ def run_checks(
         found = function(ctx)
         passed, detail = found[0], found[1]
         flag = found[2] if len(found) > 2 else repairable
-        checks.append(
-            {"id": check_id, "passed": passed, "detail": detail, "repairable": flag}
-        )
         ctx.shell.note(f"# check {check_id}: {'PASS' if passed else 'FAIL'} {detail}")
+        add_result(
+            checks,
+            {"id": check_id, "passed": passed, "detail": detail, "repairable": flag},
+        )
+
+
+# --- Scratch configure --------------------------------------------------------
+
+
+def configured(ctx: Context) -> dict:
+    """Configures the package of the worktree in a scratch folder once for
+    each stage, and returns the build model and the folder of the configure.
+
+    The folder is in the run folder, so that no CMake tree reaches the
+    output folder. The stage logs keep the model and the configure output.
+    """
+    if "configured" in ctx.facts:
+        return ctx.facts["configured"]
+    folder = ctx.run_dir / "configure"
+    shutil.rmtree(folder, ignore_errors=True)
+    cmake = (ctx.settings.get("build_model") or {}).get("cmake", ["cmake"])
+    logs = ctx.log_dir / "model"
+    logs.mkdir(parents=True, exist_ok=True)
+    source = ctx.worktree / ctx.cfg.pkg
+    model, output = buildmodel.snapshot(cmake, source, folder, ctx.shell.env, 600)
+    (logs / "configure.log").write_text(output)
+    if model is not None:
+        (logs / "model.json").write_text(json.dumps(model, indent=2))
+    found = {
+        "model": model,
+        "build": folder / "b",
+        "error": ""
+        if model is not None
+        else f"the scratch configure failed: {output[-400:]}",
+    }
+    ctx.facts["configured"] = found
+    return found
+
+
+FLAG_RE = re.compile(r"^(?:-I|-isystem|-iquote|-D|-std=)")
+
+
+def compile_flags(ctx: Context, rel: str) -> tuple[list[str], str]:
+    """Returns the include, define, and standard flags of one source file
+    from the compile database of the scratch configure."""
+    found = configured(ctx)
+    if found["error"]:
+        return [], found["error"]
+    database = found["build"] / "compile_commands.json"
+    target = (ctx.worktree / rel).resolve()
+    try:
+        entries = json.loads(database.read_text())
+    except (OSError, json.JSONDecodeError) as error:
+        return [], f"{database} is not readable: {error}"
+    for entry in entries:
+        if Path(entry["file"]).resolve() != target:
+            continue
+        argv = entry.get("arguments") or shlex.split(entry["command"])
+        flags: list[str] = []
+        for index, arg in enumerate(argv):
+            if arg in ("-isystem", "-I", "-iquote", "-D") and index + 1 < len(argv):
+                flags += [arg, argv[index + 1]]
+            elif FLAG_RE.match(arg) and arg not in ("-isystem", "-I", "-iquote", "-D"):
+                flags.append(arg)
+        return flags, ""
+    return [], f"the compile database has no entry for {rel}"
+
+
+# --- Test strength ------------------------------------------------------------
+
+ASSERTION_RE = re.compile(r"^(?:EXPECT|ASSERT)_[A-Z0-9_]+$")
+TEST_MACROS = ("TEST", "TEST_F", "TEST_P")
+
+
+def code_tokens(text: str) -> list[str]:
+    """Returns the C++ tokens of text without its comments. A string or char
+    literal is one token, so a brace inside it does not count."""
+    code, _ = metrics.cpp_parts(text)
+    return [
+        m.group(0)
+        for m in metrics.CPP_TOKEN_RE.finditer("\n".join(code))
+        if not m.group(0).isspace()
+    ]
+
+
+def assertion_counts(text: str) -> dict[str, int]:
+    """Returns the EXPECT_ and ASSERT_ calls in the body of each test case,
+    by Suite.Case. A call in a helper that the body calls does not count."""
+    tokens = code_tokens(text)
+    counts: dict[str, int] = {}
+    index = 0
+    while index < len(tokens):
+        if tokens[index] in TEST_MACROS and tokens[index + 1 : index + 2] == ["("]:
+            close = tokens.index(")", index)
+            name = ".".join(t for t in tokens[index + 2 : close] if t != ",")
+            start = tokens.index("{", close)
+            depth, end = 0, start
+            for end in range(start, len(tokens)):
+                depth += {"{": 1, "}": -1}.get(tokens[end], 0)
+                if depth == 0:
+                    break
+            body = tokens[start:end]
+            counts[name] = sum(
+                1
+                for n, token in enumerate(body[:-1])
+                if ASSERTION_RE.match(token) and body[n + 1] == "("
+            )
+            index = end
+        index += 1
+    return counts
+
+
+def constant_values(ctx: Context) -> tuple[dict[str, str], str]:
+    """Returns the type and the value of each frozen test constant, as clang
+    evaluates them.
+
+    A probe includes the test file and copies each constant into a new
+    constexpr variable. The clang AST dump of each copy holds its type and
+    its value, so a rewrite that keeps the value keeps the entry.
+    """
+    cfg = ctx.cfg
+    flags, error = compile_flags(ctx, cfg.strength_file)
+    if error:
+        return {}, error
+    folder = ctx.log_dir / "strength"
+    folder.mkdir(parents=True, exist_ok=True)
+    lines = [
+        f'#include "{(ctx.worktree / cfg.strength_file).resolve()}"',
+        f"using namespace {cfg.strength_namespace};",
+        *[f"constexpr auto quality_value_{n} = {n};" for n in cfg.frozen_constants],
+    ]
+    (folder / "probe.cpp").write_text("\n".join(lines) + "\n")
+    argv = [
+        *ctx.clang,
+        "-x",
+        "c++",
+        "-std=c++23",
+        "-fsyntax-only",
+        *flags,
+        "-Xclang",
+        "-ast-dump",
+        "-Xclang",
+        "-ast-dump-filter=quality_value_",
+        "probe.cpp",
+    ]
+    result = subprocess.run(
+        argv,
+        cwd=folder,
+        capture_output=True,
+        text=True,
+        stdin=subprocess.DEVNULL,
+        check=False,
+    )
+    (folder / "probe.log").write_text(result.stdout + result.stderr)
+    if result.returncode != 0:
+        errors = re.findall(r"error: (.*)", result.stderr)
+        return {}, "the constant probe did not build: " + "; ".join(errors[:4])
+    return parse_values(result.stdout), ""
+
+
+def parse_values(dump: str) -> dict[str, str]:
+    """Reads the type and the value of each quality_value_ copy of a clang
+    AST text dump. A value line has no node address."""
+    values: dict[str, str] = {}
+    for block in re.split(r"^Dumping ", dump, flags=re.MULTILINE)[1:]:
+        lines = block.splitlines()
+        name = lines[0].rstrip(":").rsplit("quality_value_", 1)[-1]
+        types = re.findall(r"'([^']*)'", lines[1]) if len(lines) > 1 else []
+        value = []
+        for line in lines[2:]:
+            if "0x" in line or not line.strip():
+                break
+            value.append(line.lstrip("|`- "))
+        values[name] = f"{types[-1] if types else '?'} = {' '.join(value)}"
+    return values
+
+
+def strength_snapshot(ctx: Context) -> dict:
+    """Returns the frozen constants and the assertion count of each case."""
+    path = ctx.worktree / ctx.cfg.strength_file
+    values, error = constant_values(ctx)
+    found = {
+        "constants": values,
+        "counts": assertion_counts(path.read_text() if path.is_file() else ""),
+        "errors": [error] if error else [],
+    }
+    (ctx.log_dir / "strength").mkdir(parents=True, exist_ok=True)
+    (ctx.log_dir / "strength" / "strength.json").write_text(json.dumps(found, indent=2))
+    return found
+
+
+def check_strength(ctx: Context) -> tuple:
+    """The frozen test constants keep their names, types, and values, and no
+    case has fewer EXPECT_ and ASSERT_ calls than at the run base."""
+    before = ctx.frozen.get("strength") or {}
+    now = strength_snapshot(ctx)
+    ctx.facts["strength"] = now
+    problems = list(now["errors"])
+    for name in ctx.cfg.frozen_constants:
+        old, new = before["constants"].get(name), now["constants"].get(name)
+        if new != old and not now["errors"]:
+            problems.append(f"{name} was {old}, now {new or 'missing'}")
+    for case, count in before["counts"].items():
+        current = now["counts"].get(case)
+        if current is None:
+            problems.append(f"case {case} is missing")
+        elif current < count:
+            problems.append(
+                f"{case} has {current} EXPECT_ and ASSERT_ calls, not {count}"
+            )
+    if problems:
+        return False, "; ".join(problems)
+    total = sum(now["counts"].values())
+    return True, (
+        f"the {len(ctx.cfg.frozen_constants)} frozen constants keep their types and "
+        f"values, and the {len(now['counts'])} cases have {total} EXPECT_ and ASSERT_ "
+        f"calls, none fewer than at the run base"
+    )
+
+
+# --- Build model --------------------------------------------------------------
+
+
+def check_model(ctx: Context) -> tuple:
+    """What other packages and the install see equals the baseline. A
+    removed private item other than a warning option passes and is listed."""
+    found = configured(ctx)
+    if found["error"]:
+        return False, found["error"]
+    problems, removed = buildmodel.compare(ctx.frozen["model"], found["model"])
+    ctx.facts["model_removed"] = removed
+    if problems:
+        more = f"; and {len(problems) - 6} more" if len(problems) > 6 else ""
+        return False, "the build model changed: " + "; ".join(problems[:6]) + more
+    targets = len(found["model"]["targets"])
+    if removed:
+        return True, (
+            f"the {targets} targets, their sources, their interface items, the installs, "
+            f"the exports, and the tests match the baseline; removed private items: "
+            + "; ".join(removed)
+        )
+    return True, (
+        f"the {targets} targets, their sources, their interface and private items, the "
+        f"installs, the exports, and the tests match the baseline"
+    )
+
+
+# --- CMake layout -------------------------------------------------------------
+
+
+@dataclass
+class Command:
+    name: str
+    args: list[str]
+    line: int
+
+
+def cmake_parse(text: str) -> list[Command]:
+    """Returns each command of a CMake file with its arguments and its line.
+
+    It drops comments and keeps a quoted argument as one item. It is
+    enough for the plain CMake of this package, not for each CMake form.
+    """
+    found = []
+    code, _ = metrics.cmake_parts(text)
+    words_re = re.compile(r'"(?:\\.|[^"\\])*"|[()]|[^\s()"]+')
+    tokens = [
+        (m.group(0), n + 1)
+        for n, line in enumerate(code)
+        for m in words_re.finditer(line)
+    ]
+    index = 0
+    while index < len(tokens):
+        word, line = tokens[index]
+        if (
+            re.fullmatch(r"[A-Za-z_]\w*", word)
+            and index + 1 < len(tokens)
+            and tokens[index + 1][0] == "("
+        ):
+            depth, args, end = 0, [], index + 1
+            for end in range(index + 1, len(tokens)):
+                token = tokens[end][0]
+                if token == "(":
+                    depth += 1
+                    if depth == 1:
+                        continue
+                elif token == ")":
+                    depth -= 1
+                    if depth == 0:
+                        break
+                args.append(token)
+            found.append(Command(word.lower(), args, line))
+            index = end
+        index += 1
+    return found
+
+
+def labels(text: str) -> list[tuple[int, str]]:
+    """Returns the labeled block lines, like # --- name ---, with lines."""
+    found = []
+    for number, line in enumerate(text.splitlines(), 1):
+        match = re.match(r"\s*#\s*---\s*(\S+)", line)
+        # The file banner lines are dashes only.
+        if match and re.search(r"[A-Za-z]", match.group(1)):
+            found.append((number, match.group(1)))
+    return found
+
+
+def block_of(found: list[tuple[int, str]], line: int) -> str:
+    """Returns the label of the block that holds a line."""
+    owner = ""
+    for number, name in found:
+        if number > line:
+            break
+        owner = name
+    return owner
+
+
+def layout_problems(cfg: QualityStep, base_text: str, text: str) -> list[str]:
+    """Returns each broken CMake layout rule of design section 12."""
+    problems = []
+    base, now = cmake_parse(base_text), cmake_parse(text)
+    base_labels, now_labels = labels(base_text), labels(text)
+    if [n for _, n in now_labels] != [n for _, n in base_labels]:
+        problems.append(
+            f"the block labels are {[n for _, n in now_labels]}, not "
+            f"{[n for _, n in base_labels]}"
+        )
+    for command in now:
+        if command.name == "add_library" and command.args:
+            owner = block_of(now_labels, command.line)
+            if owner != command.args[0]:
+                problems.append(
+                    f"add_library({command.args[0]} ...) on line {command.line} is in the "
+                    f"block {owner or '(none)'}, not in its own labeled block"
+                )
+
+    def installs(commands: list[Command]) -> list[list[str]]:
+        return sorted(c.args for c in commands if c.name == "install")
+
+    if installs(now) != installs(base):
+        problems.append("the install calls changed from the run base")
+    shared = [
+        c.args
+        for c in now
+        if c.name == "install"
+        and all(t in c.args for t in cfg.layout_shared_install)
+        and c.args[:1] == ["TARGETS"]
+    ]
+    if len(shared) != 1:
+        problems.append(
+            f"{len(shared)} shared install(TARGETS {' '.join(cfg.layout_shared_install)} "
+            f"...) calls, not 1"
+        )
+    exports = [c.args for c in now if c.name.startswith("ament_export_")]
+    base_exports = [c.args for c in base if c.name.startswith("ament_export_")]
+    if exports != base_exports:
+        problems.append(
+            f"the ament_export_* lines changed: {exports} from {base_exports}"
+        )
+    gtest = [
+        c
+        for c in now
+        if c.name == "find_package" and c.args[:1] == ["ament_cmake_gtest"]
+    ]
+    if len(gtest) != 1:
+        problems.append(
+            f"find_package(ament_cmake_gtest ...) appears {len(gtest)} times"
+        )
+    library = cfg.layout_library
+    own = [
+        c
+        for c in now
+        if c.name == "install"
+        and c.args[:2] == ["TARGETS", library]
+        and "EXPORT" in c.args
+        and c.args[c.args.index("EXPORT") + 1 :][:1] == ["export_${PROJECT_NAME}"]
+    ]
+    if len(own) != 1:
+        problems.append(
+            f"no own install(TARGETS {library} EXPORT export_${{PROJECT_NAME}} ...)"
+        )
+    links = [
+        a
+        for c in now
+        if c.name == "target_link_libraries" and c.args[:1] == [library]
+        for a in c.args[1:]
+        if a not in VISIBILITY
+    ]
+    named = {cfg.layout_links.get(a) for a in links}
+    if any(a not in cfg.layout_links for a in links) or named != set(
+        cfg.layout_links.values()
+    ):
+        problems.append(
+            f"{library} links {links}; it must link only {sorted(set(cfg.layout_links.values()))}"
+        )
+    includes = [
+        c.args[1:]
+        for c in now
+        if c.name == "target_include_directories" and c.args[:1] == [library]
+    ]
+    private_src = any(
+        args[:1] == ["PRIVATE"] and any(a.strip('"').endswith("/src") for a in args[1:])
+        for args in includes
+    )
+    public_src = any(
+        args[:1] != ["PRIVATE"] and any("/src" in a for a in args) for args in includes
+    )
+    if not private_src or public_src:
+        problems.append(
+            f"{library} must reach src/ only through a PRIVATE include path; its "
+            f"include calls are {includes}"
+        )
+    problems += test_block_problems(cfg, now, now_labels)
+    return problems
+
+
+def test_block_problems(
+    cfg: QualityStep, now: list[Command], found: list[tuple[int, str]]
+) -> list[str]:
+    """Checks that the test target of the library is added inside an
+    if(BUILD_TESTING) of the block of the library."""
+    stack: list[Command] = []
+    inside = None
+    for command in now:
+        if command.name == "if":
+            stack.append(command)
+        elif command.name == "endif" and stack:
+            stack.pop()
+        elif command.name == "ament_add_gtest" and command.args[:1] == [
+            cfg.layout_test
+        ]:
+            in_block = block_of(found, command.line) == cfg.layout_library
+            guarded = any(
+                c.args == ["BUILD_TESTING"]
+                and block_of(found, c.line) == cfg.layout_library
+                for c in stack
+            )
+            inside = in_block and guarded
+    if inside is None:
+        return [f"no ament_add_gtest({cfg.layout_test} ...)"]
+    if not inside:
+        return [
+            (
+                f"ament_add_gtest({cfg.layout_test} ...) is not inside an "
+                f"if(BUILD_TESTING) of the {cfg.layout_library} block"
+            )
+        ]
+    return []
+
+
+def check_layout(ctx: Context) -> tuple:
+    """The CMake layout rules of design section 12 still hold."""
+    rel = f"{ctx.cfg.pkg}/CMakeLists.txt"
+    code, base_text = git(ctx, "show", f"{ctx.base}:{rel}")
+    if code != 0:
+        return False, f"git show of {rel} failed", False
+    problems = layout_problems(ctx.cfg, base_text, (ctx.worktree / rel).read_text())
+    if problems:
+        return False, "; ".join(problems)
+    return True, (
+        f"each library has its labeled block and its install call, the labels, the "
+        f"install calls, and the ament_export_* lines match the run base, and "
+        f"{ctx.cfg.layout_test} is inside the if(BUILD_TESTING) of its block"
+    )
+
+
+# --- Comments and complexity --------------------------------------------------
+
+
+def measure(ctx: Context) -> dict:
+    """Measures the size, the comments, and the complexity of each group
+    once for each stage. The logs keep the numbers and the tool output."""
+    if "metrics" in ctx.facts:
+        return ctx.facts["metrics"]
+    cfg = ctx.cfg
+    folder = ctx.log_dir / "metrics"
+    folder.mkdir(parents=True, exist_ok=True)
+    found: dict = {
+        "size": metrics.measure_files(
+            metrics.reader(ctx.worktree, None), cfg.metric_groups
+        ),
+        "complexity": None,
+        "error": "",
+    }
+    if cfg.complexity_groups:
+        configure = configured(ctx)
+        if configure["error"]:
+            found["error"] = configure["error"]
+        else:
+            tool = (ctx.settings.get("complexity") or {}).get(
+                "clang_tidy", ["clang-tidy-20"]
+            )
+            measured = complexity.measure(
+                tool,
+                configure["build"],
+                ctx.worktree,
+                cfg.complexity_groups,
+                ctx.shell.env,
+                ctx.timeout_s,
+            )
+            (folder / "complexity.txt").write_text(measured.pop("output"))
+            found["complexity"] = measured
+            found["error"] = measured["error"]
+    (folder / "metrics.json").write_text(json.dumps(found, indent=2))
+    ctx.facts["metrics"] = found
+    return found
+
+
+def check_comments(ctx: Context) -> tuple:
+    """No group has more comment lines or comment words than at the base of
+    the round."""
+    now = measure(ctx)["size"]["groups"]
+    base = ctx.round_base["size"]["groups"]
+    problems, parts = [], []
+    for name, values in now.items():
+        old = base.get(name, values)
+        parts.append(
+            f"{name} {values['comment_lines']} lines and {values['comment_words']} words "
+            f"(base {old['comment_lines']} and {old['comment_words']})"
+        )
+        for key in ("comment_lines", "comment_words"):
+            if values[key] > old[key]:
+                problems.append(
+                    f"{name} {key.replace('_', ' ')} grew from {old[key]} to {values[key]}"
+                )
+    if problems:
+        return False, "; ".join(problems) + "; " + ", ".join(parts)
+    return (
+        True,
+        "no group has more comments than at the base of the round: " + ", ".join(parts),
+    )
+
+
+def check_complexity(ctx: Context) -> tuple:
+    """The total cognitive complexity of no group rose above the base of the
+    round."""
+    found = measure(ctx)
+    if found["error"]:
+        return False, f"the complexity measure failed: {found['error']}"
+    now = found["complexity"]["groups"]
+    base = ctx.round_base["complexity"]["groups"]
+    problems, parts = [], []
+    for name, values in now.items():
+        old = base.get(name, values)["complexity"]
+        parts.append(f"{name} {values['complexity']} (base {old})")
+        if values["complexity"] > old:
+            highest = [
+                f"{f['name']} {f['complexity']}"
+                for f in complexity.top(
+                    [
+                        f
+                        for f in found["complexity"]["functions"]
+                        if f["file"] in ctx.cfg.complexity_groups[name]
+                    ],
+                    3,
+                )
+            ]
+            problems.append(
+                f"{name} complexity rose from {old} to {values['complexity']}; highest: "
+                + ", ".join(highest)
+            )
+    if problems:
+        return False, "; ".join(problems)
+    return True, "no group is more complex than at the base of the round: " + ", ".join(
+        parts
+    )
+
+
+# --- Tests --------------------------------------------------------------------
+
+
+def check_required(ctx: Context) -> tuple:
+    """Each required case of each target passed, and an exact target has no
+    other case."""
+    cases = target_cases(ctx)
+    keep_results(ctx, ctx.worktree / "build", ctx.cfg.targets)
+    flat = {name: state for found in cases.values() for name, state in found.items()}
+    required = [name for names in ctx.cfg.cases.values() for name in names]
+    passed, detail = build.case_check(flat, required)
+    for target in ctx.cfg.exact_targets:
+        extra = sorted(set(cases.get(target, {})) - set(ctx.cfg.cases[target]))
+        if extra:
+            passed = False
+            detail += f"; {target} has cases that the design does not name: {extra}"
+    return passed, detail
+
+
+def check_repeat(ctx: Context) -> tuple:
+    """The repeat target passes the configured number of runs in a row,
+    each read from its own gtest XML."""
+    cfg = ctx.cfg
+    runs = int(ctx.settings["test_repeat_runs"])
+    result = build.repeat_test(
+        ctx.shell,
+        ctx.colcon,
+        ctx.worktree,
+        cfg.package,
+        cfg.repeat_target,
+        runs,
+        cfg.cases[cfg.repeat_target],
+        ctx.timeout_s,
+        ctx.log_dir / "repeat",
+        ctx.guard,
+    )
+    ctx.facts["repeat"] = result
+    if result["guard"]:
+        return False, result["guard"], False
+    if result["passed"]:
+        return True, f"{cfg.repeat_target} passed {runs} runs in a row"
+    bad = ", ".join(f"{n} {s}" for n, s in result["failed_cases"].items())
+    last = result["runs"][-1] if result["runs"] else {}
+    return False, (
+        f"{cfg.repeat_target} failed in run {result['failed_run']} of {runs} "
+        f"(exit {last.get('exit')}): {bad or 'no case result'}"
+    )
+
+
+def check_test_env(ctx: Context) -> tuple:
+    """The stage runs with the test domain and discovery range of test_env.
+    Domain 0 is the domain of the driver on the rig."""
+    env = ctx.shell.env
+    wanted = {k: str(v) for k, v in (ctx.settings.get("test_env") or {}).items()}
+    domain = env.get("ROS_DOMAIN_ID", "")
+    seen = (
+        f"ROS_DOMAIN_ID={domain or 'unset'}, ROS_AUTOMATIC_DISCOVERY_RANGE="
+        f"{env.get('ROS_AUTOMATIC_DISCOVERY_RANGE', 'unset')}"
+    )
+    problems = []
+    if not domain.isdigit() or int(domain) == 0:
+        problems.append("ROS_DOMAIN_ID must be a number other than 0")
+    if env.get("ROS_AUTOMATIC_DISCOVERY_RANGE") != "LOCALHOST":
+        problems.append("ROS_AUTOMATIC_DISCOVERY_RANGE must be LOCALHOST")
+    if any(env.get(k) != v for k, v in wanted.items()) or set(wanted) != {
+        "ROS_DOMAIN_ID",
+        "ROS_AUTOMATIC_DISCOVERY_RANGE",
+    }:
+        problems.append(f"the stage environment does not match test_env {wanted}")
+    if problems:
+        return (
+            False,
+            f"the test environment is wrong ({seen}): " + "; ".join(problems),
+            False,
+        )
+    return True, f"the tests run with {seen}"
+
+
+# --- Regressions --------------------------------------------------------------
+
+
+def check_manifest(ctx: Context) -> tuple:
+    """The installed manifest lists the dependency."""
+    package = ctx.cfg.package
+    path = ctx.worktree / "install" / package / "share" / package / "package.xml"
+    text = path.read_text(errors="replace") if path.is_file() else ""
+    depends = re.findall(r"<depend>\s*([^<\s]+)\s*</depend>", text)
+    if ctx.cfg.manifest_depend in depends:
+        return True, f"the installed manifest lists {ctx.cfg.manifest_depend}"
+    return False, (
+        f"the installed manifest {path.relative_to(ctx.worktree)} lists {depends}, "
+        f"without {ctx.cfg.manifest_depend}"
+    )
+
+
+def check_export(ctx: Context) -> tuple:
+    """The installed export files name the library, and its header is
+    installed."""
+    cfg = ctx.cfg
+    install = ctx.worktree / "install" / cfg.package
+    share = install / "share" / cfg.package / "cmake"
+    exports = sorted(share.glob("export_*.cmake")) if share.is_dir() else []
+    named = any(cfg.export_library in p.read_text(errors="replace") for p in exports)
+    header = install / "include" / cfg.package / cfg.installed_header
+    if named and header.is_file():
+        return (
+            True,
+            f"the installed export files name {cfg.export_library}, and its header is installed",
+        )
+    return False, (
+        f"{cfg.export_library} is {'' if named else 'not '}named in the installed "
+        f"export files {[p.name for p in exports]}; {header.relative_to(ctx.worktree)} is "
+        f"{'installed' if header.is_file() else 'missing'}"
+    )
+
+
+# --- Design citations ---------------------------------------------------------
+
+
+def citations(ctx: Context) -> list[dict]:
+    """Returns each design citation of the cited file, with the cited lines
+    at the run base."""
+    rel = ctx.cfg.cited_file
+    name = Path(rel).name
+    design = show(ctx, ctx.base, ctx.cfg.design).splitlines()
+    text = show(ctx, ctx.base, rel).splitlines()
+    found = []
+    for number, line in enumerate(design, 1):
+        for match in re.finditer(rf"{re.escape(name)}:(\d+)(?:-(\d+))?", line):
+            first = int(match.group(1))
+            last = int(match.group(2) or first)
+            found.append(
+                {
+                    "design_line": number,
+                    "cited": match.group(0),
+                    "first": first,
+                    "last": last,
+                    "text": text[first - 1 : last],
+                }
+            )
+    return found
+
+
+def locate(lines: list[str], text: str) -> str:
+    """Returns the line range of the same lines in text, or how it changed.
+
+    The lines compare without leading and trailing spaces.
+    """
+    want = [line.strip() for line in lines]
+    have = [line.strip() for line in text.splitlines()]
+    if not want:
+        return "no lines cited"
+    hits = [
+        n + 1
+        for n in range(len(have) - len(want) + 1)
+        if have[n : n + len(want)] == want
+    ]
+    if len(hits) == 1:
+        first = hits[0]
+        last = first + len(want) - 1
+        return f"{first}-{last}" if last != first else str(first)
+    if hits:
+        return "several places: " + ", ".join(str(h) for h in hits)
+    firsts = [n + 1 for n, line in enumerate(have) if line == want[0]]
+    return (
+        f"the text changed; its first line is at {', '.join(map(str, firsts))}"
+        if firsts
+        else "the text changed; its first line is gone"
+    )

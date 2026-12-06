@@ -3,10 +3,13 @@
 #
 #  Purpose:  Writes the report of a quality pass from the runner state and
 #            git: for each round, the accounts, the findings by category, the
-#            applied and rejected counts with the reasons, the clang-tidy and
-#            include audit results, the checks, the repairs, ThreadSanitizer,
-#            and the files changed. It ends with the total diff stat from the
-#            run base and the final state of each check.
+#            applied and rejected counts with the reasons, the line deltas,
+#            the clang-tidy and include audit results, the checks, the
+#            repairs, ThreadSanitizer, and the files changed. Then the size,
+#            comment, and complexity measures after each stage, the comment
+#            target, the design citations, the deferred findings, and the
+#            removed private build items, when the step has them. It ends
+#            with the total diff stat and the final state of each check.
 #
 #  Usage:    from quality import report; report.render(run, cfg)
 #
@@ -16,9 +19,11 @@
 from __future__ import annotations
 
 from collections import Counter
+from pathlib import Path
 
 from core.common import now, stamp
 
+from quality import checks
 from quality.config import QualityStep
 
 # --- Helpers ------------------------------------------------------------------
@@ -122,10 +127,13 @@ def findings_lines(audit: dict) -> list[str]:
     return lines
 
 
-def fixes_lines(fix: dict, audit: dict) -> list[str]:
+def fixes_lines(fix: dict, audit: dict, label: str = "fix") -> list[str]:
     if fix["status"] == "skipped":
         return [
-            f"The fix stage was skipped. {(fix.get('result') or {}).get('detail', '')}",
+            (
+                f"The {label} stage was skipped. "
+                f"{(fix.get('result') or {}).get('detail', '')}"
+            ),
             "",
         ]
     result = fix.get("result") or {}
@@ -133,7 +141,7 @@ def fixes_lines(fix: dict, audit: dict) -> list[str]:
     by_id = {f["id"]: f for f in (audit.get("result") or {}).get("findings", [])}
     lines = [
         (
-            f"The fix stage on {account_of(fix)} applied {result.get('applied', 0)} "
+            f"The {label} stage on {account_of(fix)} applied {result.get('applied', 0)} "
             f"findings and rejected {result.get('rejected', 0)}."
         ),
         "",
@@ -220,11 +228,20 @@ def round_section(run, stages: list[dict], number: int, cfg: QualityStep) -> lis
         findings_lines(audit) if audit.get("result") else ["The audit did not run.", ""]
     )
     lines += ["### Fixes", ""]
+    if cfg.defect:
+        defect = run.state["stages"].get(f"{prefix}-defect") or {"status": "not run"}
+        lines += (
+            fixes_lines(defect, audit, "defect")
+            if defect["status"] in ("done", "skipped")
+            else ["The defect stage did not run.", ""]
+        )
     lines += (
         fixes_lines(fix, audit)
         if fix["status"] in ("done", "skipped")
         else ["The fix stage did not run.", ""]
     )
+    if cfg.deltas:
+        lines += delta_lines(run, inside, audit, prefix, cfg)
     lines += ["### Static tools", ""]
     lines.append(
         stage_line(last_of(inside, (f"{prefix}-tidy",)), "clang-tidy after the fixes")
@@ -343,7 +360,285 @@ def render(run, cfg: QualityStep) -> str:
     ]
     for number in cfg.rotation:
         lines += round_section(run, stages, number, cfg)
+    if cfg.metric_groups:
+        lines += measure_section(run, stages, cfg, baseline)
+    if cfg.cited_file:
+        lines += citation_lines(run, cfg, baseline)
+    if cfg.deltas:
+        lines += deferred_lines(run, cfg)
+    if cfg.build_model:
+        lines += removed_lines(stages)
     lines += final_lines(run, stages, cfg)
     used = ", ".join(f"{k} {v}" for k, v in run.state["repairs"].items() if v)
     lines += [f"Repair rounds used: {used or 'none'}.", ""]
     return "\n".join(lines)
+
+
+# --- Line deltas and measures -------------------------------------------------
+
+
+def delta_lines(run, inside: list[dict], audit: dict, prefix: str, cfg) -> list[str]:
+    """Gives the expected change in lines of the applied findings of each
+    fix stage, the change that its record states, and the measured change of
+    the round."""
+    findings = {f["id"]: f for f in (audit.get("result") or {}).get("findings", [])}
+    lines = [
+        (
+            "| Stage | Applied | Expected code lines | Expected comment lines | "
+            "Recorded code lines | Recorded comment lines |"
+        ),
+        "|---|---|---|---|---|---|",
+    ]
+    for part in ("defect", "fix"):
+        stage = run.state["stages"].get(f"{prefix}-{part}") or {}
+        result = stage.get("result") or {}
+        applied = [
+            f["id"] for f in result.get("fixes", []) if f.get("status") == "applied"
+        ]
+        expected_code = sum(findings.get(i, {}).get("code_delta", 0) for i in applied)
+        expected_comment = sum(
+            findings.get(i, {}).get("comment_delta", 0) for i in applied
+        )
+        actual = result.get("actual") or {}
+        lines.append(
+            f"| {prefix}-{part} | {len(applied)} | {expected_code} | {expected_comment} | "
+            f"{actual.get('code', '-')} | {actual.get('comment', '-')} |"
+        )
+    measured = [
+        s
+        for s in inside
+        if s["status"] == "done" and (s.get("result") or {}).get("metrics")
+    ]
+    base = round_base_metrics(run, prefix)
+    if measured and base:
+        end = measured[-1]["result"]["metrics"]["size"]["groups"]
+        start = base["size"]["groups"]
+        lines += [
+            "",
+            f"Measured from the base of the round to {measured[-1]['id']}: "
+            + "; ".join(
+                f"{name} code lines {start[name]['code_lines']} to {v['code_lines']}, "
+                f"comment lines {start[name]['comment_lines']} to {v['comment_lines']}"
+                for name, v in end.items()
+                if name in start
+            )
+            + ".",
+        ]
+    return lines + [""]
+
+
+def round_base_metrics(run, prefix: str) -> dict:
+    number = int(prefix[1:])
+    found = ((run.state["stages"].get("baseline") or {}).get("result") or {}).get(
+        "metrics"
+    ) or {}
+    for s in run.stages():
+        kind = s["kind"]
+        if not kind.startswith("r") or not kind.endswith(("-check", "-recheck")):
+            continue
+        result = s.get("result") or {}
+        if (
+            s["status"] == "done"
+            and int(kind.split("-")[0][1:]) < number
+            and result.get("passed")
+            and result.get("metrics")
+        ):
+            found = result["metrics"]
+    return found
+
+
+MEASURES = (
+    ("code_lines", "Code lines"),
+    ("comment_lines", "Comment lines"),
+    ("comment_words", "Comment words"),
+    ("code_tokens", "Code tokens"),
+)
+
+
+def metrics_tables(cfg, rows: list[tuple[str, dict]]) -> list[str]:
+    """Returns the measure table of each group and the line count of each
+    file, with one row for each stage that measured."""
+    lines = []
+    for group in cfg.metric_groups:
+        complexity = group in cfg.complexity_groups
+        head = "| Stage | " + " | ".join(label for _, label in MEASURES)
+        head += " | Complexity |" if complexity else " |"
+        lines += [
+            f"### {group}",
+            "",
+            head,
+            "|---" * (len(MEASURES) + 1 + complexity) + "|",
+        ]
+        for stage_id, measured in rows:
+            values = measured["size"]["groups"].get(group, {})
+            cells = [str(values.get(key, "-")) for key, _ in MEASURES]
+            if complexity:
+                groups = (measured.get("complexity") or {}).get("groups", {})
+                cells.append(str(groups.get(group, {}).get("complexity", "-")))
+            lines.append(f"| {stage_id} | " + " | ".join(cells) + " |")
+        lines.append("")
+    files = sorted({rel for members in cfg.metric_groups.values() for rel in members})
+    lines += [
+        "### Lines of each file",
+        "",
+        "| Stage | " + " | ".join(f"`{Path(rel).name}`" for rel in files) + " |",
+        "|---" * (len(files) + 1) + "|",
+    ]
+    for stage_id, measured in rows:
+        sizes = measured["size"]["files"]
+        lines.append(
+            f"| {stage_id} | "
+            + " | ".join(str(sizes.get(rel, {}).get("lines", "-")) for rel in files)
+            + " |"
+        )
+    return lines + [""]
+
+
+def metrics_text(cfg, rows: list[tuple[str, dict]]) -> str:
+    """Returns metrics.md, which the agents read."""
+    lines = [
+        "# Size, comments, and complexity",
+        "",
+        (
+            "The runner writes this file after each stage that measures the code. A "
+            "comment line is a line that holds a comment. The file banner, the CMake "
+            "block labels, and the namespace closer comments do not count. Complexity "
+            "is the total cognitive complexity that clang-tidy 20 gives."
+        ),
+        "",
+    ]
+    reference = cfg.prompt_values.get("reference_density")
+    if reference:
+        lines += [
+            (
+                f"The reference code has {cfg.prompt_values['reference_comment_lines']} "
+                f"comment lines in {cfg.prompt_values['reference_code_lines']} code lines, "
+                f"{reference} comment lines per code line."
+            ),
+            "",
+        ]
+    return "\n".join(lines + metrics_tables(cfg, rows))
+
+
+def measured_rows(stages: list[dict]) -> list[tuple[str, dict]]:
+    return [
+        (s["id"], s["result"]["metrics"])
+        for s in stages
+        if s["status"] == "done" and (s.get("result") or {}).get("metrics")
+    ]
+
+
+def measure_section(run, stages: list[dict], cfg, baseline: dict) -> list[str]:
+    rows = measured_rows(stages)
+    lines = ["## Size, comments, and complexity", ""]
+    if not rows:
+        return lines + ["No stage measured the code.", ""]
+    lines += metrics_tables(cfg, rows)
+    start, end = rows[0][1], rows[-1][1]
+    before = sum(v["comment_lines"] for v in start["size"]["groups"].values())
+    after = sum(v["comment_lines"] for v in end["size"]["groups"].values())
+    cut = (before - after) / before if before else 0.0
+    met = cut >= cfg.comment_target
+    lines += [
+        "## Run target",
+        "",
+        (
+            f"The target is at least {cfg.comment_target:.0%} fewer comment lines in the "
+            f"files in scope, from the run base to the end. The files had {before} "
+            f"comment lines at the run base and have {after} after {rows[-1][0]}. That "
+            f"is {cut:.0%} fewer. The run {'met' if met else 'did not meet'} the target."
+        ),
+        "",
+    ]
+    reference = cfg.prompt_values.get("reference_density")
+    if reference:
+        lines += [
+            f"The reference code has {reference} comment lines per code line.",
+            "",
+        ]
+    for label, measured in (("run base", start), ("end", end)):
+        found = (measured.get("complexity") or {}).get("functions") or []
+        if not found:
+            continue
+        highest = sorted(found, key=lambda f: (-f["complexity"], f["file"], f["line"]))[
+            :5
+        ]
+        lines += [
+            f"The five most complex functions at the {label}:",
+            "",
+            *[
+                f"- {f['name']}: {f['complexity']}, {f['lines']} lines "
+                f"(`{Path(f['file']).name}:{f['line']}`)"
+                for f in highest
+            ],
+            "",
+        ]
+    return lines
+
+
+def citation_lines(run, cfg, baseline: dict) -> list[str]:
+    """Gives each design citation of the cited file: the cited lines at the
+    run base and the lines of the same text at the end."""
+    found = baseline.get("citations") or []
+    path = run.worktree / cfg.cited_file
+    text = path.read_text() if path.is_file() else ""
+    lines = [
+        f"## Design citations of `{Path(cfg.cited_file).name}`",
+        "",
+        (
+            f"The design cites `{cfg.cited_file}` by line number {len(found)} times. Each "
+            "row gives the cited lines at the run base and the lines of the same text "
+            "now. Use it to update the design."
+        ),
+        "",
+        "| Design line | Citation | First cited text at the run base | Lines now |",
+        "|---|---|---|---|",
+    ]
+    for entry in found:
+        filled = [line.strip() for line in entry["text"] if line.strip()]
+        first = filled[0] if filled else "(no text: blank lines or past the end)"
+        lines.append(
+            f"| {entry['design_line']} | `{entry['cited']}` | `{cell(first)}` | "
+            f"{cell(checks.locate(entry['text'], text))} |"
+        )
+    return lines + [""]
+
+
+def deferred_lines(run, cfg) -> list[str]:
+    lines = ["## Deferred findings", ""]
+    found = []
+    for number in cfg.rounds:
+        audit = run.state["stages"].get(f"r{number}-audit") or {}
+        found += (audit.get("result") or {}).get("deferred") or []
+    if not found:
+        return lines + ["No audit deferred a finding.", ""]
+    lines += [
+        "| Id | Kind | File | Line | Finding | Detail |",
+        "|---|---|---|---|---|---|",
+    ]
+    for entry in found:
+        lines.append(
+            f"| {entry.get('id')} | {entry.get('kind')} | "
+            f"`{Path(str(entry.get('file'))).name}` | {entry.get('line', '-')} | "
+            f"{cell(entry.get('text', ''))} | {cell(entry.get('detail', ''))} |"
+        )
+    return lines + [""]
+
+
+def removed_lines(stages: list[dict]) -> list[str]:
+    lines = ["## Removed private build items", ""]
+    last = None
+    for s in stages:
+        if s["status"] == "done" and "model_removed" in (s.get("result") or {}):
+            last = s
+    removed = ((last or {}).get("result") or {}).get("model_removed") or []
+    if not removed:
+        return lines + ["The run removed no private build item.", ""]
+    lines += [
+        (
+            f"The build model check of {last['id']} lists these private items, which the "
+            f"run base has and the end does not:"
+        ),
+        "",
+    ]
+    return lines + [f"- {item}" for item in removed] + [""]

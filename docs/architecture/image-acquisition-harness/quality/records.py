@@ -5,7 +5,9 @@
 #            findings.json of an audit stage and fixes.json of a fix stage.
 #            A finding must name its file, line, function, and category, and
 #            say what is wrong, the change, and why behavior stays the same.
-#            A fix record must answer each finding.
+#            A fix record must answer each finding. With line deltas, each
+#            finding and each applied fix states its change in lines, and an
+#            audit may list deferred findings.
 #
 #  Usage:    from quality import records
 #            A kind with "check_outputs": partial(records.check_findings, cfg).
@@ -43,6 +45,10 @@ MIN_TEXT = {"function": 2, "problem": 20, "change": 30, "why_safe": 30}
 VERDICTS = ("kept", "changed")
 STATUSES = ("applied", "rejected")
 MIN_REASON = 15
+# The shortest text of the fields that a delta or a category requires.
+MIN_REQUIRED = {"buys": 15, "constraint": 15, "scenario": 30, "check": 15}
+# The categories that may add lines in a reduction round.
+GROWTH_ALLOWED = ("defect", "regression")
 
 
 def record_path(run, stage: dict, out_dir: Path, name: str) -> Path:
@@ -65,14 +71,34 @@ def round_number(stage: dict) -> int:
 
 
 def applied_before(run, number: int) -> list[str]:
-    """Returns the ids of the findings that earlier rounds applied."""
+    """Returns the ids of the findings that earlier rounds applied, in the
+    defect stage or in the fix stage."""
     ids = []
     for earlier in range(1, number):
-        fix = run.state["stages"].get(f"r{earlier}-fix") or {}
-        for entry in (fix.get("result") or {}).get("fixes", []):
-            if entry.get("status") == "applied":
-                ids.append(entry["id"])
+        for part in ("defect", "fix"):
+            fix = run.state["stages"].get(f"r{earlier}-{part}") or {}
+            for entry in (fix.get("result") or {}).get("fixes", []):
+                if entry.get("status") == "applied":
+                    ids.append(entry["id"])
     return ids
+
+
+def is_whole(value) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def text_of(record: dict, key: str) -> str:
+    value = record.get(key)
+    return value.strip() if isinstance(value, str) else ""
+
+
+def answers(cfg: QualityStep, kind: str, findings: list[dict]) -> list[dict]:
+    """Returns the findings that a stage of the kind answers. With a defect
+    stage, it answers the defect findings and the fix stage the others."""
+    if not cfg.defect:
+        return findings
+    defect = kind.endswith("-defect")
+    return [f for f in findings if (f.get("category") == "defect") == defect]
 
 
 # --- Audit findings -----------------------------------------------------------
@@ -89,10 +115,10 @@ def finding_problems(cfg: QualityStep, finding, number: int) -> list[str]:
         problems.append(f"{name}: file {finding.get('file')!r} is not a file in scope")
     if not isinstance(finding.get("line"), int) or finding["line"] < 1:
         problems.append(f"{name}: line must be a positive number")
-    if finding.get("category") not in CATEGORIES:
+    if finding.get("category") not in cfg.categories:
         problems.append(
             f"{name}: category {finding.get('category')!r} is not one of "
-            f"{', '.join(CATEGORIES)}"
+            f"{', '.join(cfg.categories)}"
         )
     for key, least in MIN_TEXT.items():
         text = finding.get(key)
@@ -100,6 +126,72 @@ def finding_problems(cfg: QualityStep, finding, number: int) -> list[str]:
             problems.append(
                 f"{name}: {key} is missing or shorter than {least} characters"
             )
+    if cfg.deltas:
+        problems += delta_problems(cfg, finding, number)
+    return problems
+
+
+def delta_problems(cfg: QualityStep, finding: dict, number: int) -> list[str]:
+    """Checks the line deltas of a finding and the fields that they need."""
+    name = finding.get("id", "?")
+    code, comment = finding.get("code_delta"), finding.get("comment_delta")
+    if not is_whole(code) or not is_whole(comment):
+        return [f"{name}: code_delta and comment_delta must be whole numbers"]
+    problems = []
+    needed = []
+    if code > 0 or comment > 0:
+        needed.append("buys")
+    if comment > 0:
+        needed.append("constraint")
+    if finding.get("category") == "defect":
+        needed.append("scenario")
+    for key in needed:
+        if len(text_of(finding, key)) < MIN_REQUIRED[key]:
+            problems.append(
+                f"{name}: {key} is missing or shorter than {MIN_REQUIRED[key]} characters"
+            )
+    if cfg.focus.get(number) == "reduction" and finding.get("category") not in (
+        GROWTH_ALLOWED
+    ):
+        if finding.get("category") not in cfg.reduction_categories:
+            problems.append(
+                f"{name}: category {finding.get('category')!r} is not a reduction "
+                f"category: {', '.join(cfg.reduction_categories)}"
+            )
+        if code + comment > 0:
+            problems.append(
+                f"{name}: a reduction round finding must not add lines; it adds "
+                f"{code + comment}"
+            )
+    return problems
+
+
+def deferred_problems(cfg: QualityStep, deferred, number: int) -> list[str]:
+    """Checks the deferred findings: a defect with its scenario, a design
+    conflict with its section, or a split with its points and names."""
+    if not isinstance(deferred, list):
+        return ["findings.json deferred is not a list"]
+    problems = []
+    for entry in deferred:
+        if not isinstance(entry, dict):
+            problems.append(f"deferred {entry!r} is not an object")
+            continue
+        name = entry.get("id", "?")
+        if not re.fullmatch(rf"r{number}-d\d+", str(entry.get("id", ""))):
+            problems.append(f"deferred id {name!r} is not r{number}-d<number>")
+        if entry.get("kind") not in cfg.deferred_kinds:
+            problems.append(
+                f"{name}: kind must be one of {', '.join(cfg.deferred_kinds)}"
+            )
+        if entry.get("file") not in cfg.files:
+            problems.append(
+                f"{name}: file {entry.get('file')!r} is not a file in scope"
+            )
+        for key, least in (("text", 20), ("detail", 10)):
+            if len(text_of(entry, key)) < least:
+                problems.append(
+                    f"{name}: {key} is missing or shorter than {least} characters"
+                )
     return problems
 
 
@@ -150,6 +242,9 @@ def check_findings(
                 f"earlier_fixes {name} changed behavior, but no regression "
                 f"finding has regression_of {name}"
             )
+    deferred = data.get("deferred", []) if cfg.deltas else []
+    if cfg.deltas:
+        problems += deferred_problems(cfg, deferred, number)
     if not problems:
         attempt["result"] = {
             "passed": True,
@@ -157,6 +252,12 @@ def check_findings(
             "earlier_fixes": earlier,
             "by_category": dict(Counter(f["category"] for f in findings)),
         }
+        if cfg.deltas:
+            attempt["result"]["deferred"] = deferred
+            attempt["result"]["expected"] = {
+                "code": sum(f["code_delta"] for f in findings),
+                "comment": sum(f["comment_delta"] for f in findings),
+            }
     return problems
 
 
@@ -166,28 +267,30 @@ def check_findings(
 def check_fixes(
     cfg: QualityStep, run, stage: dict, attempt: dict, out_dir: Path
 ) -> list[str]:
-    """Checks that fixes.json answers each finding of the round once."""
+    """Checks that fixes.json answers each finding of the stage once."""
     number = round_number(stage)
     audit = run.state["stages"][f"r{number}-audit"]
-    wanted = [f["id"] for f in (audit.get("result") or {}).get("findings", [])]
-    data, error = load(record_path(run, stage, out_dir, "fixes.json"))
+    findings = (audit.get("result") or {}).get("findings", [])
+    wanted = [f["id"] for f in answers(cfg, stage["kind"], findings)]
+    path = record_path(run, stage, out_dir, "fixes.json")
+    record = path.name
+    data, error = load(path)
     if data is None:
         return [error]
     fixes = data.get("fixes")
     if not isinstance(fixes, list):
-        return ["fixes.json fixes is not a list"]
+        return [f"{record} fixes is not a list"]
     problems = []
     answered = Counter(f.get("id") for f in fixes if isinstance(f, dict))
+    problems += [f"{record} has no answer for {i}" for i in wanted if i not in answered]
     problems += [
-        f"fixes.json has no answer for {i}" for i in wanted if i not in answered
+        f"{record} answers {i} {n} times" for i, n in answered.items() if n > 1
     ]
+    other = (
+        "the audit does not have" if not cfg.defect else "this stage does not answer"
+    )
     problems += [
-        f"fixes.json answers {i} {n} times" for i, n in answered.items() if n > 1
-    ]
-    problems += [
-        f"fixes.json answers {i}, which the audit does not have"
-        for i in answered
-        if i not in wanted
+        f"{record} answers {i}, which {other}" for i in answered if i not in wanted
     ]
     for entry in fixes:
         if not isinstance(entry, dict):
@@ -197,10 +300,20 @@ def check_fixes(
             problems.append(f"{entry.get('id')}: status must be applied or rejected")
         if len(str(entry.get("reason", "")).strip()) < MIN_REASON:
             problems.append(f"{entry.get('id')}: reason is missing or too short")
+        if cfg.deltas and entry.get("status") == "applied":
+            if len(text_of(entry, "check")) < MIN_REQUIRED["check"]:
+                problems.append(f"{entry.get('id')}: check is missing or too short")
+            if not is_whole(entry.get("code_delta")) or not is_whole(
+                entry.get("comment_delta")
+            ):
+                problems.append(
+                    f"{entry.get('id')}: code_delta and comment_delta must be whole "
+                    f"numbers"
+                )
     applied = [f for f in fixes if isinstance(f, dict) and f.get("status") == "applied"]
     if applied and not attempt.get("changed"):
         problems.append(
-            f"fixes.json marks {len(applied)} findings applied, but no file changed"
+            f"{record} marks {len(applied)} findings applied, but no file changed"
         )
     if not problems:
         attempt["result"] = {
@@ -209,4 +322,9 @@ def check_fixes(
             "applied": len(applied),
             "rejected": len(fixes) - len(applied),
         }
+        if cfg.deltas:
+            attempt["result"]["actual"] = {
+                "code": sum(f["code_delta"] for f in applied),
+                "comment": sum(f["comment_delta"] for f in applied),
+            }
     return problems
