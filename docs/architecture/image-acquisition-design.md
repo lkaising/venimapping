@@ -1656,7 +1656,7 @@ class WorkerExitMark final {
 2. The delay widens the time between the end of the worker function and the thread exit. A call that returns before the worker exits then reads `exited` as false.
 3. The mark needs no hook in the controller.
 
-The start test hook holds `start` at a known point. `detail::ControllerTestAccess::set_before_init_wait` sets it (section 8, "Start test hook").
+The start test hook holds `start` at a known point. `detail::ControllerTestAccess::set_before_init_wait` sets it (section 8, "Lifecycle and shutdown", "Start test hook").
 
 1. The hook runs at `start` step 2, after the step 1 unlock and before the step 3 lock. `start` holds no controller lock there.
 2. The test sets the hook before it makes the thread that calls `start`.
