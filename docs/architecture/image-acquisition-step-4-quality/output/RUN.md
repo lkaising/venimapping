@@ -3,7 +3,7 @@
 The runner writes this file. Do not edit it by hand.
 
 - Status: running
-- Updated: 2026-12-05T22:27:52-05:00
+- Updated: 2026-12-05T22:27:53-05:00
 - Run base commit: f593b709b25
 - Last completed checkpoint: r2-audit (639965de386)
 - Push pending: False
@@ -42,7 +42,7 @@ If the workstation restarted, run this command from the worktree root. The runne
 | r1-includes-gate-1 | harness | skipped | 0 |  |  |
 | r2-audit | claude (personal) | done | 1 | pass | 639965de38 |
 | r2-defect | codex | skipped | 0 |  |  |
-| r2-defect-verify-1 | harness | pending | 0 |  |  |
+| r2-defect-verify-1 | harness | skipped | 0 |  |  |
 | r2-fix | codex | pending | 0 |  |  |
 | r2-check-1 | harness | pending | 0 |  |  |
 | r2-tidy-1 | harness | pending | 0 |  |  |
