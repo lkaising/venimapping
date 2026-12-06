@@ -516,6 +516,25 @@ def sanitizer_reports(output: str) -> dict[str, list[str]]:
 # --- Installed consumer -------------------------------------------------------
 
 
+def cmake_errors(output: str, limit: int = 6) -> list[str]:
+    """Returns each CMake error with up to limit indented message lines
+    below it, on one line, so that a check detail shows the cause and not
+    only the place."""
+    found, lines = [], output.splitlines()
+    for index, line in enumerate(lines):
+        if not line.startswith("CMake Error"):
+            continue
+        text = [line.strip()]
+        for after in lines[index + 1:]:
+            if not after.strip():
+                continue
+            if not after[0].isspace() or len(text) > limit:
+                break
+            text.append(after.strip())
+        found.append(" ".join(text))
+    return found
+
+
 def installed_consumer(shell: Shell, project: Path, folder: Path,
                        setup: Path, timeout_s: float) -> dict:
     """Configures and builds the separate CMake project at project into
@@ -535,9 +554,7 @@ def installed_consumer(shell: Shell, project: Path, folder: Path,
         ["bash", "-c", script, "_", str(setup), "cmake", "-S", str(project),
          "-B", str(folder)], timeout_s, cwd=folder)
     result["configure_exit"] = code
-    result["errors"] = [line.strip() for line in output.splitlines()
-                        if "Error" in line or "error:" in line
-                        or "not found" in line]
+    result["errors"] = cmake_errors(output)
     if code != 0:
         return result
     code, output, _ = shell.run(

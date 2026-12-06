@@ -192,3 +192,15 @@ def test_installed_consumer_reports_an_undefined_symbol(tmp_path):
     assert result["build_exit"] == 1
     assert result["undefined"] == [
         "main.cpp:(.text+0x1a): undefined reference to `create'"]
+
+
+def test_cmake_errors_keeps_the_message_below_each_error():
+    output = ("-- Found rclcpp\nCMake Error at CMakeLists.txt:7 "
+              "(target_link_libraries):\n  Target \"consumer\" links to:\n\n"
+              "    pkg::lib\n\n  but the target was not found.\n\n"
+              "-- Generating done\nCMake Error at CMakeLists.txt:9 (message):"
+              "\n  links rclcpp\n")
+    assert build.cmake_errors(output) == [
+        "CMake Error at CMakeLists.txt:7 (target_link_libraries): Target "
+        "\"consumer\" links to: pkg::lib but the target was not found.",
+        "CMake Error at CMakeLists.txt:9 (message): links rclcpp"]
