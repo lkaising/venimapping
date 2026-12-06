@@ -1,0 +1,802 @@
+# check Q15: PASS the tests run with ROS_DOMAIN_ID=42, ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST
+
+$ colcon build --symlink-install --packages-select venimapping_camera --event-handlers console_cohesion+
+Starting >>> venimapping_camera
+--- output: venimapping_camera
+-- Found ament_cmake: 2.5.6 (/home/labuser/workspace/upstream/ros2-jazzy/install/ament_cmake/share/ament_cmake/cmake)
+-- Override CMake install command with custom implementation using symlinks instead of copying resources
+-- Found rclcpp: 28.1.21 (/home/labuser/workspace/upstream/ros2-jazzy/install/rclcpp/share/rclcpp/cmake)
+-- Found rosidl_generator_c: 4.6.9 (/home/labuser/workspace/upstream/ros2-jazzy/install/rosidl_generator_c/share/rosidl_generator_c/cmake)
+-- Found rosidl_generator_cpp: 4.6.9 (/home/labuser/workspace/upstream/ros2-jazzy/install/rosidl_generator_cpp/share/rosidl_generator_cpp/cmake)
+-- Using all available rosidl_typesupport_c: rosidl_typesupport_introspection_c;rosidl_typesupport_fastrtps_c
+-- Using all available rosidl_typesupport_cpp: rosidl_typesupport_introspection_cpp;rosidl_typesupport_fastrtps_cpp
+-- Found rmw_implementation_cmake: 7.3.3 (/home/labuser/workspace/upstream/ros2-jazzy/install/rmw_implementation_cmake/share/rmw_implementation_cmake/cmake)
+-- Found rmw_cyclonedds_cpp: 2.2.3 (/home/labuser/workspace/upstream/ros2-jazzy/install/rmw_cyclonedds_cpp/share/rmw_cyclonedds_cpp/cmake)
+-- Using RMW implementation 'rmw_cyclonedds_cpp' as default
+-- Found vimbax_camera_msgs: 1.0.1 (/home/labuser/workspace/upstream/vimbax-ros2-driver/install/vimbax_camera_msgs/share/vimbax_camera_msgs/cmake)
+-- Found sensor_msgs: 5.3.8 (/home/labuser/workspace/upstream/ros2-jazzy/install/sensor_msgs/share/sensor_msgs/cmake)
+-- Found ament_cmake_gtest: 2.5.6 (/home/labuser/workspace/upstream/ros2-jazzy/install/ament_cmake_gtest/share/ament_cmake_gtest/cmake)
+-- Found gtest sources under '/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor': C++ tests using 'Google Test' will be built
+-- Configuring done (0.6s)
+-- Generating done (0.0s)
+-- Build files have been written to: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera
+[ 28%] Built target gtest_main
+[ 28%] Built target venimapping_camera_frame_api
+[ 28%] Built target gtest
+[ 48%] Built target venimapping_camera_vimbax_gateway
+[ 72%] Built target test_image_frame
+[ 72%] Built target test_acquisition_error
+[ 76%] Built target test_frame_fanout
+[ 80%] Building CXX object CMakeFiles/venimapping_camera_vimbax_frame_source.dir/src/vimbax_frame_source.cpp.o
+[ 88%] Built target camera_gateway_probe
+[ 92%] Linking CXX static library libvenimapping_camera_vimbax_frame_source.a
+[ 92%] Built target venimapping_camera_vimbax_frame_source
+[ 96%] Building CXX object CMakeFiles/test_vimbax_frame_source.dir/test/vimbax_frame_source_test.cpp.o
+[100%] Linking CXX executable test_vimbax_frame_source
+[100%] Built target test_vimbax_frame_source
+-- Install configuration: ""
+-- Execute custom install script
+-- Up-to-date symlink: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/install/venimapping_camera/lib/venimapping_camera/camera_gateway_probe
+-- Up-to-date symlink: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/install/venimapping_camera/share/venimapping_camera/environment/library_path.sh
+-- Up-to-date symlink: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/install/venimapping_camera/share/venimapping_camera/environment/library_path.dsv
+-- Up-to-date symlink: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/install/venimapping_camera/share/ament_index/resource_index/package_run_dependencies/venimapping_camera
+-- Up-to-date symlink: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/install/venimapping_camera/share/ament_index/resource_index/parent_prefix_path/venimapping_camera
+-- Up-to-date symlink: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/install/venimapping_camera/share/venimapping_camera/environment/ament_prefix_path.sh
+-- Up-to-date symlink: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/install/venimapping_camera/share/venimapping_camera/environment/ament_prefix_path.dsv
+-- Up-to-date symlink: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/install/venimapping_camera/share/venimapping_camera/environment/path.sh
+-- Up-to-date symlink: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/install/venimapping_camera/share/venimapping_camera/environment/path.dsv
+-- Up-to-date symlink: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/install/venimapping_camera/share/venimapping_camera/local_setup.bash
+-- Up-to-date symlink: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/install/venimapping_camera/share/venimapping_camera/local_setup.sh
+-- Up-to-date symlink: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/install/venimapping_camera/share/venimapping_camera/local_setup.zsh
+-- Up-to-date symlink: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/install/venimapping_camera/share/venimapping_camera/local_setup.dsv
+-- Symlinking: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/install/venimapping_camera/share/venimapping_camera/package.dsv
+-- Up-to-date symlink: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/install/venimapping_camera/share/ament_index/resource_index/packages/venimapping_camera
+-- Up-to-date symlink: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/install/venimapping_camera/share/venimapping_camera/cmake/ament_cmake_export_targets-extras.cmake
+-- Up-to-date symlink: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/install/venimapping_camera/share/venimapping_camera/cmake/ament_cmake_export_dependencies-extras.cmake
+-- Up-to-date symlink: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/install/venimapping_camera/share/venimapping_camera/cmake/venimapping_cameraConfig.cmake
+-- Up-to-date symlink: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/install/venimapping_camera/share/venimapping_camera/cmake/venimapping_cameraConfig-version.cmake
+-- Up-to-date symlink: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/install/venimapping_camera/share/venimapping_camera/package.xml
+-- Up-to-date: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/install/venimapping_camera/lib/libvenimapping_camera_frame_api.a
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/install/venimapping_camera/lib/libvenimapping_camera_vimbax_frame_source.a
+-- Up-to-date: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/install/venimapping_camera/include/venimapping_camera
+-- Up-to-date: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/install/venimapping_camera/include/venimapping_camera/venimapping_camera
+-- Up-to-date: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/install/venimapping_camera/include/venimapping_camera/venimapping_camera/image_frame.hpp
+-- Up-to-date: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/install/venimapping_camera/include/venimapping_camera/venimapping_camera/camera_gateway.hpp
+-- Up-to-date: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/install/venimapping_camera/include/venimapping_camera/venimapping_camera/types
+-- Up-to-date: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/install/venimapping_camera/include/venimapping_camera/venimapping_camera/types/expected.hpp
+-- Up-to-date: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/install/venimapping_camera/include/venimapping_camera/venimapping_camera/types/feature_access_mode.hpp
+-- Up-to-date: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/install/venimapping_camera/include/venimapping_camera/venimapping_camera/types/feature_int_info.hpp
+-- Up-to-date: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/install/venimapping_camera/include/venimapping_camera/venimapping_camera/types/feature_raw_value.hpp
+-- Up-to-date: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/install/venimapping_camera/include/venimapping_camera/venimapping_camera/types/acquisition_error.hpp
+-- Up-to-date: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/install/venimapping_camera/include/venimapping_camera/venimapping_camera/types/error.hpp
+-- Up-to-date: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/install/venimapping_camera/include/venimapping_camera/venimapping_camera/types/feature_float_info.hpp
+-- Up-to-date: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/install/venimapping_camera/include/venimapping_camera/venimapping_camera/types/feature_module.hpp
+-- Up-to-date: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/install/venimapping_camera/include/venimapping_camera/venimapping_camera/types/camera_status.hpp
+-- Up-to-date: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/install/venimapping_camera/include/venimapping_camera/venimapping_camera/types/feature_list.hpp
+-- Up-to-date: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/install/venimapping_camera/include/venimapping_camera/venimapping_camera/types/feature_info_list.hpp
+-- Up-to-date: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/install/venimapping_camera/include/venimapping_camera/venimapping_camera/types/feature_enum_info.hpp
+-- Up-to-date: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/install/venimapping_camera/include/venimapping_camera/venimapping_camera/vimbax_camera_gateway.hpp
+-- Up-to-date: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/install/venimapping_camera/include/venimapping_camera/venimapping_camera/frame_source.hpp
+-- Up-to-date: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/install/venimapping_camera/include/venimapping_camera/venimapping_camera/vimbax_frame_source.hpp
+-- Up-to-date: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/install/venimapping_camera/lib/libvenimapping_camera_vimbax_gateway.a
+-- Up-to-date: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/install/venimapping_camera/share/venimapping_camera/cmake/export_venimapping_cameraExport.cmake
+-- Up-to-date: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/install/venimapping_camera/share/venimapping_camera/cmake/export_venimapping_cameraExport-noconfig.cmake
+---
+Finished <<< venimapping_camera [8.78s]
+
+Summary: 1 package finished [8.91s]
+[exit 0, 9.12 s]
+
+# check Q2: PASS colcon build --packages-select venimapping_camera ended with exit 0
+
+$ colcon test --packages-select venimapping_camera --return-code-on-test-failure --event-handlers console_cohesion+
+Starting >>> venimapping_camera
+--- output: venimapping_camera
+UpdateCTestConfiguration  from :/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/CTestConfiguration.ini
+Parse Config file:/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/CTestConfiguration.ini
+   Site: ws01
+   Build name: (empty)
+ Add coverage exclude regular expressions.
+Create new tag: 20261206-0331 - Experimental
+UpdateCTestConfiguration  from :/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/CTestConfiguration.ini
+Parse Config file:/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/CTestConfiguration.ini
+Test project /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera
+Constructing a list of tests
+Done constructing a list of tests
+Updating test list for fixtures
+Added 0 tests to meet fixture requirements
+Checking test dependency graph...
+Checking test dependency graph end
+test 1
+    Start 1: test_acquisition_error
+
+1: Test command: /usr/bin/python3 "-u" "/home/labuser/workspace/upstream/ros2-jazzy/install/ament_cmake_test/share/ament_cmake_test/cmake/run_test.py" "/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/test_results/venimapping_camera/test_acquisition_error.gtest.xml" "--package-name" "venimapping_camera" "--output-file" "/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/ament_cmake_gtest/test_acquisition_error.txt" "--command" "/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/test_acquisition_error" "--gtest_output=xml:/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/test_results/venimapping_camera/test_acquisition_error.gtest.xml"
+1: Working Directory: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera
+1: Test timeout computed to be: 60
+1: -- run_test.py: invoking following command in '/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera':
+1:  - /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/test_acquisition_error --gtest_output=xml:/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/test_results/venimapping_camera/test_acquisition_error.gtest.xml
+1: Running main() from /home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/src/gtest_main.cc
+1: [==========] Running 2 tests from 1 test suite.
+1: [----------] Global test environment set-up.
+1: [----------] 2 tests from AcquisitionError
+1: [ RUN      ] AcquisitionError.FixedNumbers
+1: [       OK ] AcquisitionError.FixedNumbers (0 ms)
+1: [ RUN      ] AcquisitionError.Factory
+1: [       OK ] AcquisitionError.Factory (0 ms)
+1: [----------] 2 tests from AcquisitionError (0 ms total)
+1: 
+1: [----------] Global test environment tear-down
+1: [==========] 2 tests from 1 test suite ran. (0 ms total)
+1: [  PASSED  ] 2 tests.
+1: -- run_test.py: return code 0
+1: -- run_test.py: inject classname prefix into gtest result file '/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/test_results/venimapping_camera/test_acquisition_error.gtest.xml'
+1: -- run_test.py: verify result file '/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/test_results/venimapping_camera/test_acquisition_error.gtest.xml'
+1/4 Test #1: test_acquisition_error ...........   Passed    0.08 sec
+test 2
+    Start 2: test_image_frame
+
+2: Test command: /usr/bin/python3 "-u" "/home/labuser/workspace/upstream/ros2-jazzy/install/ament_cmake_test/share/ament_cmake_test/cmake/run_test.py" "/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/test_results/venimapping_camera/test_image_frame.gtest.xml" "--package-name" "venimapping_camera" "--output-file" "/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/ament_cmake_gtest/test_image_frame.txt" "--command" "/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/test_image_frame" "--gtest_output=xml:/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/test_results/venimapping_camera/test_image_frame.gtest.xml"
+2: Working Directory: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera
+2: Test timeout computed to be: 60
+2: -- run_test.py: invoking following command in '/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera':
+2:  - /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/test_image_frame --gtest_output=xml:/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/test_results/venimapping_camera/test_image_frame.gtest.xml
+2: Running main() from /home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/src/gtest_main.cc
+2: [==========] Running 3 tests from 1 test suite.
+2: [----------] Global test environment set-up.
+2: [----------] 3 tests from ImageFrame
+2: [ RUN      ] ImageFrame.RejectsBadLayout
+2: [       OK ] ImageFrame.RejectsBadLayout (0 ms)
+2: [ RUN      ] ImageFrame.CopySharesOwner
+2: [       OK ] ImageFrame.CopySharesOwner (0 ms)
+2: [ RUN      ] ImageFrame.OutlivesOwnerHandle
+2: [       OK ] ImageFrame.OutlivesOwnerHandle (0 ms)
+2: [----------] 3 tests from ImageFrame (0 ms total)
+2: 
+2: [----------] Global test environment tear-down
+2: [==========] 3 tests from 1 test suite ran. (0 ms total)
+2: [  PASSED  ] 3 tests.
+2: -- run_test.py: return code 0
+2: -- run_test.py: inject classname prefix into gtest result file '/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/test_results/venimapping_camera/test_image_frame.gtest.xml'
+2: -- run_test.py: verify result file '/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/test_results/venimapping_camera/test_image_frame.gtest.xml'
+2/4 Test #2: test_image_frame .................   Passed    0.08 sec
+test 3
+    Start 3: test_frame_fanout
+
+3: Test command: /usr/bin/python3 "-u" "/home/labuser/workspace/upstream/ros2-jazzy/install/ament_cmake_test/share/ament_cmake_test/cmake/run_test.py" "/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/test_results/venimapping_camera/test_frame_fanout.gtest.xml" "--package-name" "venimapping_camera" "--output-file" "/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/ament_cmake_gtest/test_frame_fanout.txt" "--command" "/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/test_frame_fanout" "--gtest_output=xml:/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/test_results/venimapping_camera/test_frame_fanout.gtest.xml"
+3: Working Directory: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera
+3: Test timeout computed to be: 60
+3: -- run_test.py: invoking following command in '/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera':
+3:  - /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/test_frame_fanout --gtest_output=xml:/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/test_results/venimapping_camera/test_frame_fanout.gtest.xml
+3: Running main() from /home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/src/gtest_main.cc
+3: [==========] Running 14 tests from 1 test suite.
+3: [----------] Global test environment set-up.
+3: [----------] 14 tests from Fanout
+3: [ RUN      ] Fanout.SequenceFromOne
+3: [       OK ] Fanout.SequenceFromOne (0 ms)
+3: [ RUN      ] Fanout.ClosedAdmissionDiscards
+3: [       OK ] Fanout.ClosedAdmissionDiscards (0 ms)
+3: [ RUN      ] Fanout.BoundaryDiscards
+3: [       OK ] Fanout.BoundaryDiscards (0 ms)
+3: [ RUN      ] Fanout.StampBasisDiscards
+3: [       OK ] Fanout.StampBasisDiscards (0 ms)
+3: [ RUN      ] Fanout.EpochAndBits
+3: [       OK ] Fanout.EpochAndBits (0 ms)
+3: [ RUN      ] Fanout.DropOldest
+3: [       OK ] Fanout.DropOldest (1 ms)
+3: [ RUN      ] Fanout.CapacityRange
+3: [       OK ] Fanout.CapacityRange (0 ms)
+3: [ RUN      ] Fanout.CloseWakesTake
+3: [       OK ] Fanout.CloseWakesTake (1 ms)
+3: [ RUN      ] Fanout.CloseAdmissionClears
+3: [       OK ] Fanout.CloseAdmissionClears (0 ms)
+3: [ RUN      ] Fanout.WrongThread
+3: [       OK ] Fanout.WrongThread (0 ms)
+3: [ RUN      ] Fanout.SubscribeAfterPush
+3: [       OK ] Fanout.SubscribeAfterPush (0 ms)
+3: [ RUN      ] Fanout.InFlightPushAfterLink
+3: [       OK ] Fanout.InFlightPushAfterLink (0 ms)
+3: [ RUN      ] Fanout.CallbackDuration
+3: [       OK ] Fanout.CallbackDuration (0 ms)
+3: [ RUN      ] Fanout.SourceGone
+3: [       OK ] Fanout.SourceGone (1 ms)
+3: [----------] 14 tests from Fanout (4 ms total)
+3: 
+3: [----------] Global test environment tear-down
+3: [==========] 14 tests from 1 test suite ran. (4 ms total)
+3: [  PASSED  ] 14 tests.
+3: -- run_test.py: return code 0
+3: -- run_test.py: inject classname prefix into gtest result file '/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/test_results/venimapping_camera/test_frame_fanout.gtest.xml'
+3: -- run_test.py: verify result file '/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/test_results/venimapping_camera/test_frame_fanout.gtest.xml'
+3/4 Test #3: test_frame_fanout ................   Passed    0.08 sec
+test 4
+    Start 4: test_vimbax_frame_source
+
+4: Test command: /usr/bin/python3 "-u" "/home/labuser/workspace/upstream/ros2-jazzy/install/ament_cmake_test/share/ament_cmake_test/cmake/run_test.py" "/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/test_results/venimapping_camera/test_vimbax_frame_source.gtest.xml" "--package-name" "venimapping_camera" "--output-file" "/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/ament_cmake_gtest/test_vimbax_frame_source.txt" "--command" "/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/test_vimbax_frame_source" "--gtest_output=xml:/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/test_results/venimapping_camera/test_vimbax_frame_source.gtest.xml"
+4: Working Directory: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera
+4: Test timeout computed to be: 60
+4: -- run_test.py: invoking following command in '/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera':
+4:  - /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/test_vimbax_frame_source --gtest_output=xml:/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/test_results/venimapping_camera/test_vimbax_frame_source.gtest.xml
+4: Running main() from /home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/src/gtest_main.cc
+4: [==========] Running 9 tests from 1 test suite.
+4: [----------] Global test environment set-up.
+4: [----------] 9 tests from Adapter
+4: [ RUN      ] Adapter.TopicName
+4: [       OK ] Adapter.TopicName (13 ms)
+4: [ RUN      ] Adapter.EmptyNamespace
+4: [       OK ] Adapter.EmptyNamespace (3 ms)
+4: [ RUN      ] Adapter.QosMatches
+4: [       OK ] Adapter.QosMatches (8 ms)
+4: [ RUN      ] Adapter.QosIsBestEffort
+4: [       OK ] Adapter.QosIsBestEffort (6 ms)
+4: [ RUN      ] Adapter.Conversion
+4: [       OK ] Adapter.Conversion (5 ms)
+4: [ RUN      ] Adapter.SequenceAcrossDiscards
+4: [       OK ] Adapter.SequenceAcrossDiscards (19 ms)
+4: [ RUN      ] Adapter.StampBasis
+4: [       OK ] Adapter.StampBasis (15 ms)
+4: [ RUN      ] Adapter.NoPixelCopy
+4: [       OK ] Adapter.NoPixelCopy (14 ms)
+4: [ RUN      ] Adapter.TransportLostPresent
+4: [       OK ] Adapter.TransportLostPresent (4 ms)
+4: [----------] 9 tests from Adapter (91 ms total)
+4: 
+4: [----------] Global test environment tear-down
+4: [==========] 9 tests from 1 test suite ran. (91 ms total)
+4: [  PASSED  ] 9 tests.
+4: -- run_test.py: return code 0
+4: -- run_test.py: inject classname prefix into gtest result file '/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/test_results/venimapping_camera/test_vimbax_frame_source.gtest.xml'
+4: -- run_test.py: verify result file '/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/test_results/venimapping_camera/test_vimbax_frame_source.gtest.xml'
+4/4 Test #4: test_vimbax_frame_source .........   Passed    0.19 sec
+
+100% tests passed, 0 tests failed out of 4
+
+Label Time Summary:
+gtest    =   0.42 sec*proc (4 tests)
+
+Total Test time (real) =   0.42 sec
+---
+Finished <<< venimapping_camera [0.46s]
+
+Summary: 1 package finished [0.60s]
+[exit 0, 0.79 s]
+
+$ colcon test-result --test-result-base build/venimapping_camera --verbose
+Summary: 32 tests, 0 errors, 0 failures, 0 skipped
+[exit 0, 0.18 s]
+
+# check Q4: PASS colcon test exit 0, test-result exit 0, Summary: 32 tests, 0 errors, 0 failures, 0 skipped, AcquisitionError, ImageFrame, Fanout, Adapter results found: True
+
+# check Q15: PASS no driver process before or after colcon test
+
+# check Q1: PASS 4 changed files since the run base, each in scope
+
+$ colcon build --packages-select venimapping_camera --build-base /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality-run/warnings/b --install-base /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality-run/warnings/i --event-handlers console_cohesion+ --cmake-args -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+Starting >>> venimapping_camera
+--- output: venimapping_camera
+-- The CXX compiler identification is GNU 13.3.0
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Check for working CXX compiler: /usr/bin/c++ - skipped
+-- Detecting CXX compile features
+-- Detecting CXX compile features - done
+-- Found ament_cmake: 2.5.6 (/home/labuser/workspace/upstream/ros2-jazzy/install/ament_cmake/share/ament_cmake/cmake)
+-- Found Python3: /usr/bin/python3 (found version "3.12.3") found components: Interpreter 
+-- Found rclcpp: 28.1.21 (/home/labuser/workspace/upstream/ros2-jazzy/install/rclcpp/share/rclcpp/cmake)
+-- Found rosidl_generator_c: 4.6.9 (/home/labuser/workspace/upstream/ros2-jazzy/install/rosidl_generator_c/share/rosidl_generator_c/cmake)
+-- Found rosidl_generator_cpp: 4.6.9 (/home/labuser/workspace/upstream/ros2-jazzy/install/rosidl_generator_cpp/share/rosidl_generator_cpp/cmake)
+-- Using all available rosidl_typesupport_c: rosidl_typesupport_introspection_c;rosidl_typesupport_fastrtps_c
+-- Using all available rosidl_typesupport_cpp: rosidl_typesupport_introspection_cpp;rosidl_typesupport_fastrtps_cpp
+-- Found rmw_implementation_cmake: 7.3.3 (/home/labuser/workspace/upstream/ros2-jazzy/install/rmw_implementation_cmake/share/rmw_implementation_cmake/cmake)
+-- Found rmw_cyclonedds_cpp: 2.2.3 (/home/labuser/workspace/upstream/ros2-jazzy/install/rmw_cyclonedds_cpp/share/rmw_cyclonedds_cpp/cmake)
+-- Using RMW implementation 'rmw_cyclonedds_cpp' as default
+-- Found vimbax_camera_msgs: 1.0.1 (/home/labuser/workspace/upstream/vimbax-ros2-driver/install/vimbax_camera_msgs/share/vimbax_camera_msgs/cmake)
+-- Found sensor_msgs: 5.3.8 (/home/labuser/workspace/upstream/ros2-jazzy/install/sensor_msgs/share/sensor_msgs/cmake)
+-- Found ament_cmake_gtest: 2.5.6 (/home/labuser/workspace/upstream/ros2-jazzy/install/ament_cmake_gtest/share/ament_cmake_gtest/cmake)
+-- Found gtest sources under '/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor': C++ tests using 'Google Test' will be built
+-- The C compiler identification is GNU 13.3.0
+-- Detecting C compiler ABI info
+-- Detecting C compiler ABI info - done
+-- Check for working C compiler: /usr/bin/cc - skipped
+-- Detecting C compile features
+-- Detecting C compile features - done
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD - Success
+-- Found Threads: TRUE  
+-- Configuring done (1.3s)
+-- Generating done (0.0s)
+-- Build files have been written to: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality-run/warnings/b/venimapping_camera
+[ 32%] Building CXX object CMakeFiles/venimapping_camera_vimbax_gateway.dir/src/gateway_support/gateway_errors.cpp.o
+[ 32%] Building CXX object CMakeFiles/venimapping_camera_vimbax_gateway.dir/src/gateway_support/vimbax_response_conversion.cpp.o
+[ 32%] Building CXX object CMakeFiles/venimapping_camera_vimbax_gateway.dir/src/vimbax_camera_gateway.cpp.o
+[ 32%] Building CXX object CMakeFiles/venimapping_camera_frame_api.dir/src/frame_support/frame_fanout.cpp.o
+[ 32%] Building CXX object gtest/CMakeFiles/gtest.dir/src/gtest-all.cc.o
+[ 32%] Building CXX object CMakeFiles/venimapping_camera_vimbax_gateway.dir/src/gateway_support/vimbax_service_calls.cpp.o
+[ 32%] Building CXX object gtest/CMakeFiles/gtest_main.dir/src/gtest_main.cc.o
+[ 32%] Building CXX object CMakeFiles/venimapping_camera_frame_api.dir/src/image_frame.cpp.o
+[ 36%] Linking CXX static library libgtest_main.a
+[ 36%] Built target gtest_main
+[ 40%] Linking CXX static library libvenimapping_camera_frame_api.a
+[ 40%] Built target venimapping_camera_frame_api
+[ 44%] Building CXX object CMakeFiles/venimapping_camera_vimbax_frame_source.dir/src/vimbax_frame_source.cpp.o
+[ 48%] Linking CXX static library libgtest.a
+[ 48%] Built target gtest
+[ 64%] Building CXX object CMakeFiles/test_image_frame.dir/test/image_frame_test.cpp.o
+[ 64%] Building CXX object CMakeFiles/test_frame_fanout.dir/test/frame_fanout_test.cpp.o
+[ 64%] Building CXX object CMakeFiles/test_frame_fanout.dir/test/fakes/test_clock.cpp.o
+[ 64%] Building CXX object CMakeFiles/test_acquisition_error.dir/test/acquisition_error_test.cpp.o
+[ 68%] Linking CXX executable test_acquisition_error
+[ 68%] Built target test_acquisition_error
+[ 72%] Linking CXX executable test_image_frame
+[ 72%] Built target test_image_frame
+[ 76%] Linking CXX executable test_frame_fanout
+[ 76%] Built target test_frame_fanout
+[ 80%] Linking CXX static library libvenimapping_camera_vimbax_frame_source.a
+[ 80%] Built target venimapping_camera_vimbax_frame_source
+[ 84%] Building CXX object CMakeFiles/test_vimbax_frame_source.dir/test/vimbax_frame_source_test.cpp.o
+[ 88%] Linking CXX executable test_vimbax_frame_source
+[ 88%] Built target test_vimbax_frame_source
+[ 92%] Linking CXX static library libvenimapping_camera_vimbax_gateway.a
+[ 92%] Built target venimapping_camera_vimbax_gateway
+[ 96%] Building CXX object CMakeFiles/camera_gateway_probe.dir/probes/camera_gateway_probe.cpp.o
+[100%] Linking CXX executable camera_gateway_probe
+[100%] Built target camera_gateway_probe
+-- Install configuration: ""
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality-run/warnings/i/venimapping_camera/lib/libvenimapping_camera_frame_api.a
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality-run/warnings/i/venimapping_camera/lib/libvenimapping_camera_vimbax_frame_source.a
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality-run/warnings/i/venimapping_camera/include/venimapping_camera
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality-run/warnings/i/venimapping_camera/include/venimapping_camera/venimapping_camera
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality-run/warnings/i/venimapping_camera/include/venimapping_camera/venimapping_camera/image_frame.hpp
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality-run/warnings/i/venimapping_camera/include/venimapping_camera/venimapping_camera/camera_gateway.hpp
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality-run/warnings/i/venimapping_camera/include/venimapping_camera/venimapping_camera/types
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality-run/warnings/i/venimapping_camera/include/venimapping_camera/venimapping_camera/types/expected.hpp
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality-run/warnings/i/venimapping_camera/include/venimapping_camera/venimapping_camera/types/feature_access_mode.hpp
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality-run/warnings/i/venimapping_camera/include/venimapping_camera/venimapping_camera/types/feature_int_info.hpp
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality-run/warnings/i/venimapping_camera/include/venimapping_camera/venimapping_camera/types/feature_raw_value.hpp
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality-run/warnings/i/venimapping_camera/include/venimapping_camera/venimapping_camera/types/acquisition_error.hpp
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality-run/warnings/i/venimapping_camera/include/venimapping_camera/venimapping_camera/types/error.hpp
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality-run/warnings/i/venimapping_camera/include/venimapping_camera/venimapping_camera/types/feature_float_info.hpp
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality-run/warnings/i/venimapping_camera/include/venimapping_camera/venimapping_camera/types/feature_module.hpp
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality-run/warnings/i/venimapping_camera/include/venimapping_camera/venimapping_camera/types/camera_status.hpp
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality-run/warnings/i/venimapping_camera/include/venimapping_camera/venimapping_camera/types/feature_list.hpp
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality-run/warnings/i/venimapping_camera/include/venimapping_camera/venimapping_camera/types/feature_info_list.hpp
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality-run/warnings/i/venimapping_camera/include/venimapping_camera/venimapping_camera/types/feature_enum_info.hpp
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality-run/warnings/i/venimapping_camera/include/venimapping_camera/venimapping_camera/vimbax_camera_gateway.hpp
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality-run/warnings/i/venimapping_camera/include/venimapping_camera/venimapping_camera/frame_source.hpp
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality-run/warnings/i/venimapping_camera/include/venimapping_camera/venimapping_camera/vimbax_frame_source.hpp
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality-run/warnings/i/venimapping_camera/lib/libvenimapping_camera_vimbax_gateway.a
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality-run/warnings/i/venimapping_camera/lib/venimapping_camera/camera_gateway_probe
+-- Set non-toolchain portion of runtime path of "/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality-run/warnings/i/venimapping_camera/lib/venimapping_camera/camera_gateway_probe" to ""
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality-run/warnings/i/venimapping_camera/share/venimapping_camera/environment/library_path.sh
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality-run/warnings/i/venimapping_camera/share/venimapping_camera/environment/library_path.dsv
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality-run/warnings/i/venimapping_camera/share/ament_index/resource_index/package_run_dependencies/venimapping_camera
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality-run/warnings/i/venimapping_camera/share/ament_index/resource_index/parent_prefix_path/venimapping_camera
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality-run/warnings/i/venimapping_camera/share/venimapping_camera/environment/ament_prefix_path.sh
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality-run/warnings/i/venimapping_camera/share/venimapping_camera/environment/ament_prefix_path.dsv
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality-run/warnings/i/venimapping_camera/share/venimapping_camera/environment/path.sh
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality-run/warnings/i/venimapping_camera/share/venimapping_camera/environment/path.dsv
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality-run/warnings/i/venimapping_camera/share/venimapping_camera/local_setup.bash
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality-run/warnings/i/venimapping_camera/share/venimapping_camera/local_setup.sh
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality-run/warnings/i/venimapping_camera/share/venimapping_camera/local_setup.zsh
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality-run/warnings/i/venimapping_camera/share/venimapping_camera/local_setup.dsv
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality-run/warnings/i/venimapping_camera/share/venimapping_camera/package.dsv
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality-run/warnings/i/venimapping_camera/share/ament_index/resource_index/packages/venimapping_camera
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality-run/warnings/i/venimapping_camera/share/venimapping_camera/cmake/export_venimapping_cameraExport.cmake
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality-run/warnings/i/venimapping_camera/share/venimapping_camera/cmake/export_venimapping_cameraExport-noconfig.cmake
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality-run/warnings/i/venimapping_camera/share/venimapping_camera/cmake/ament_cmake_export_targets-extras.cmake
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality-run/warnings/i/venimapping_camera/share/venimapping_camera/cmake/ament_cmake_export_dependencies-extras.cmake
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality-run/warnings/i/venimapping_camera/share/venimapping_camera/cmake/venimapping_cameraConfig.cmake
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality-run/warnings/i/venimapping_camera/share/venimapping_camera/cmake/venimapping_cameraConfig-version.cmake
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality-run/warnings/i/venimapping_camera/share/venimapping_camera/package.xml
+---
+Finished <<< venimapping_camera [15.2s]
+
+Summary: 1 package finished [15.4s]
+[exit 0, 15.56 s]
+
+# 0 warnings in the files of venimapping_camera, 0 in other files, in the full build
+
+# check Q3: PASS no new warning: 0 in the package files, 0 at the run base
+
+# check Q4: PASS each target has its 28 baseline cases, and each passed
+
+# check Q5: PASS each of the 28 required cases passed
+
+$ colcon test --packages-select venimapping_camera --ctest-args -R '^test_vimbax_frame_source$' --return-code-on-test-failure --event-handlers console_cohesion+
+Starting >>> venimapping_camera
+--- output: venimapping_camera
+UpdateCTestConfiguration  from :/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/CTestConfiguration.ini
+Parse Config file:/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/CTestConfiguration.ini
+   Site: ws01
+   Build name: (empty)
+ Add coverage exclude regular expressions.
+Create new tag: 20261206-0332 - Experimental
+UpdateCTestConfiguration  from :/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/CTestConfiguration.ini
+Parse Config file:/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/CTestConfiguration.ini
+Test project /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera
+Constructing a list of tests
+Done constructing a list of tests
+Updating test list for fixtures
+Added 0 tests to meet fixture requirements
+Checking test dependency graph...
+Checking test dependency graph end
+test 4
+    Start 4: test_vimbax_frame_source
+
+4: Test command: /usr/bin/python3 "-u" "/home/labuser/workspace/upstream/ros2-jazzy/install/ament_cmake_test/share/ament_cmake_test/cmake/run_test.py" "/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/test_results/venimapping_camera/test_vimbax_frame_source.gtest.xml" "--package-name" "venimapping_camera" "--output-file" "/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/ament_cmake_gtest/test_vimbax_frame_source.txt" "--command" "/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/test_vimbax_frame_source" "--gtest_output=xml:/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/test_results/venimapping_camera/test_vimbax_frame_source.gtest.xml"
+4: Working Directory: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera
+4: Test timeout computed to be: 60
+4: -- run_test.py: invoking following command in '/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera':
+4:  - /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/test_vimbax_frame_source --gtest_output=xml:/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/test_results/venimapping_camera/test_vimbax_frame_source.gtest.xml
+4: Running main() from /home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/src/gtest_main.cc
+4: [==========] Running 9 tests from 1 test suite.
+4: [----------] Global test environment set-up.
+4: [----------] 9 tests from Adapter
+4: [ RUN      ] Adapter.TopicName
+4: [       OK ] Adapter.TopicName (13 ms)
+4: [ RUN      ] Adapter.EmptyNamespace
+4: [       OK ] Adapter.EmptyNamespace (4 ms)
+4: [ RUN      ] Adapter.QosMatches
+4: [       OK ] Adapter.QosMatches (4 ms)
+4: [ RUN      ] Adapter.QosIsBestEffort
+4: [       OK ] Adapter.QosIsBestEffort (5 ms)
+4: [ RUN      ] Adapter.Conversion
+4: [       OK ] Adapter.Conversion (3 ms)
+4: [ RUN      ] Adapter.SequenceAcrossDiscards
+4: [       OK ] Adapter.SequenceAcrossDiscards (19 ms)
+4: [ RUN      ] Adapter.StampBasis
+4: [       OK ] Adapter.StampBasis (13 ms)
+4: [ RUN      ] Adapter.NoPixelCopy
+4: [       OK ] Adapter.NoPixelCopy (13 ms)
+4: [ RUN      ] Adapter.TransportLostPresent
+4: [       OK ] Adapter.TransportLostPresent (4 ms)
+4: [----------] 9 tests from Adapter (82 ms total)
+4: 
+4: [----------] Global test environment tear-down
+4: [==========] 9 tests from 1 test suite ran. (83 ms total)
+4: [  PASSED  ] 9 tests.
+4: -- run_test.py: return code 0
+4: -- run_test.py: inject classname prefix into gtest result file '/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/test_results/venimapping_camera/test_vimbax_frame_source.gtest.xml'
+4: -- run_test.py: verify result file '/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/test_results/venimapping_camera/test_vimbax_frame_source.gtest.xml'
+1/1 Test #4: test_vimbax_frame_source .........   Passed    0.18 sec
+
+The following tests passed:
+	test_vimbax_frame_source
+
+100% tests passed, 0 tests failed out of 1
+
+Label Time Summary:
+gtest    =   0.18 sec*proc (1 test)
+
+Total Test time (real) =   0.18 sec
+---
+Finished <<< venimapping_camera [0.22s]
+
+Summary: 1 package finished [0.36s]
+[exit 0, 0.55 s]
+
+# run 1 of 5 of test_vimbax_frame_source: exit 0, 9 cases, not passed: none
+
+$ colcon test --packages-select venimapping_camera --ctest-args -R '^test_vimbax_frame_source$' --return-code-on-test-failure --event-handlers console_cohesion+
+Starting >>> venimapping_camera
+--- output: venimapping_camera
+UpdateCTestConfiguration  from :/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/CTestConfiguration.ini
+Parse Config file:/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/CTestConfiguration.ini
+   Site: ws01
+   Build name: (empty)
+ Add coverage exclude regular expressions.
+Create new tag: 20261206-0332 - Experimental
+UpdateCTestConfiguration  from :/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/CTestConfiguration.ini
+Parse Config file:/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/CTestConfiguration.ini
+Test project /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera
+Constructing a list of tests
+Done constructing a list of tests
+Updating test list for fixtures
+Added 0 tests to meet fixture requirements
+Checking test dependency graph...
+Checking test dependency graph end
+test 4
+    Start 4: test_vimbax_frame_source
+
+4: Test command: /usr/bin/python3 "-u" "/home/labuser/workspace/upstream/ros2-jazzy/install/ament_cmake_test/share/ament_cmake_test/cmake/run_test.py" "/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/test_results/venimapping_camera/test_vimbax_frame_source.gtest.xml" "--package-name" "venimapping_camera" "--output-file" "/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/ament_cmake_gtest/test_vimbax_frame_source.txt" "--command" "/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/test_vimbax_frame_source" "--gtest_output=xml:/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/test_results/venimapping_camera/test_vimbax_frame_source.gtest.xml"
+4: Working Directory: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera
+4: Test timeout computed to be: 60
+4: -- run_test.py: invoking following command in '/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera':
+4:  - /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/test_vimbax_frame_source --gtest_output=xml:/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/test_results/venimapping_camera/test_vimbax_frame_source.gtest.xml
+4: Running main() from /home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/src/gtest_main.cc
+4: [==========] Running 9 tests from 1 test suite.
+4: [----------] Global test environment set-up.
+4: [----------] 9 tests from Adapter
+4: [ RUN      ] Adapter.TopicName
+4: [       OK ] Adapter.TopicName (9 ms)
+4: [ RUN      ] Adapter.EmptyNamespace
+4: [       OK ] Adapter.EmptyNamespace (4 ms)
+4: [ RUN      ] Adapter.QosMatches
+4: [       OK ] Adapter.QosMatches (4 ms)
+4: [ RUN      ] Adapter.QosIsBestEffort
+4: [       OK ] Adapter.QosIsBestEffort (4 ms)
+4: [ RUN      ] Adapter.Conversion
+4: [       OK ] Adapter.Conversion (3 ms)
+4: [ RUN      ] Adapter.SequenceAcrossDiscards
+4: [       OK ] Adapter.SequenceAcrossDiscards (20 ms)
+4: [ RUN      ] Adapter.StampBasis
+4: [       OK ] Adapter.StampBasis (14 ms)
+4: [ RUN      ] Adapter.NoPixelCopy
+4: [       OK ] Adapter.NoPixelCopy (14 ms)
+4: [ RUN      ] Adapter.TransportLostPresent
+4: [       OK ] Adapter.TransportLostPresent (4 ms)
+4: [----------] 9 tests from Adapter (80 ms total)
+4: 
+4: [----------] Global test environment tear-down
+4: [==========] 9 tests from 1 test suite ran. (80 ms total)
+4: [  PASSED  ] 9 tests.
+4: -- run_test.py: return code 0
+4: -- run_test.py: inject classname prefix into gtest result file '/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/test_results/venimapping_camera/test_vimbax_frame_source.gtest.xml'
+4: -- run_test.py: verify result file '/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/test_results/venimapping_camera/test_vimbax_frame_source.gtest.xml'
+1/1 Test #4: test_vimbax_frame_source .........   Passed    0.18 sec
+
+The following tests passed:
+	test_vimbax_frame_source
+
+100% tests passed, 0 tests failed out of 1
+
+Label Time Summary:
+gtest    =   0.18 sec*proc (1 test)
+
+Total Test time (real) =   0.18 sec
+---
+Finished <<< venimapping_camera [0.22s]
+
+Summary: 1 package finished [0.36s]
+[exit 0, 0.54 s]
+
+# run 2 of 5 of test_vimbax_frame_source: exit 0, 9 cases, not passed: none
+
+$ colcon test --packages-select venimapping_camera --ctest-args -R '^test_vimbax_frame_source$' --return-code-on-test-failure --event-handlers console_cohesion+
+Starting >>> venimapping_camera
+--- output: venimapping_camera
+UpdateCTestConfiguration  from :/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/CTestConfiguration.ini
+Parse Config file:/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/CTestConfiguration.ini
+   Site: ws01
+   Build name: (empty)
+ Add coverage exclude regular expressions.
+Create new tag: 20261206-0332 - Experimental
+UpdateCTestConfiguration  from :/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/CTestConfiguration.ini
+Parse Config file:/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/CTestConfiguration.ini
+Test project /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera
+Constructing a list of tests
+Done constructing a list of tests
+Updating test list for fixtures
+Added 0 tests to meet fixture requirements
+Checking test dependency graph...
+Checking test dependency graph end
+test 4
+    Start 4: test_vimbax_frame_source
+
+4: Test command: /usr/bin/python3 "-u" "/home/labuser/workspace/upstream/ros2-jazzy/install/ament_cmake_test/share/ament_cmake_test/cmake/run_test.py" "/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/test_results/venimapping_camera/test_vimbax_frame_source.gtest.xml" "--package-name" "venimapping_camera" "--output-file" "/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/ament_cmake_gtest/test_vimbax_frame_source.txt" "--command" "/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/test_vimbax_frame_source" "--gtest_output=xml:/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/test_results/venimapping_camera/test_vimbax_frame_source.gtest.xml"
+4: Working Directory: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera
+4: Test timeout computed to be: 60
+4: -- run_test.py: invoking following command in '/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera':
+4:  - /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/test_vimbax_frame_source --gtest_output=xml:/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/test_results/venimapping_camera/test_vimbax_frame_source.gtest.xml
+4: Running main() from /home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/src/gtest_main.cc
+4: [==========] Running 9 tests from 1 test suite.
+4: [----------] Global test environment set-up.
+4: [----------] 9 tests from Adapter
+4: [ RUN      ] Adapter.TopicName
+4: [       OK ] Adapter.TopicName (9 ms)
+4: [ RUN      ] Adapter.EmptyNamespace
+4: [       OK ] Adapter.EmptyNamespace (4 ms)
+4: [ RUN      ] Adapter.QosMatches
+4: [       OK ] Adapter.QosMatches (5 ms)
+4: [ RUN      ] Adapter.QosIsBestEffort
+4: [       OK ] Adapter.QosIsBestEffort (7 ms)
+4: [ RUN      ] Adapter.Conversion
+4: [       OK ] Adapter.Conversion (3 ms)
+4: [ RUN      ] Adapter.SequenceAcrossDiscards
+4: [       OK ] Adapter.SequenceAcrossDiscards (18 ms)
+4: [ RUN      ] Adapter.StampBasis
+4: [       OK ] Adapter.StampBasis (14 ms)
+4: [ RUN      ] Adapter.NoPixelCopy
+4: [       OK ] Adapter.NoPixelCopy (14 ms)
+4: [ RUN      ] Adapter.TransportLostPresent
+4: [       OK ] Adapter.TransportLostPresent (4 ms)
+4: [----------] 9 tests from Adapter (83 ms total)
+4: 
+4: [----------] Global test environment tear-down
+4: [==========] 9 tests from 1 test suite ran. (83 ms total)
+4: [  PASSED  ] 9 tests.
+4: -- run_test.py: return code 0
+4: -- run_test.py: inject classname prefix into gtest result file '/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/test_results/venimapping_camera/test_vimbax_frame_source.gtest.xml'
+4: -- run_test.py: verify result file '/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/test_results/venimapping_camera/test_vimbax_frame_source.gtest.xml'
+1/1 Test #4: test_vimbax_frame_source .........   Passed    0.18 sec
+
+The following tests passed:
+	test_vimbax_frame_source
+
+100% tests passed, 0 tests failed out of 1
+
+Label Time Summary:
+gtest    =   0.18 sec*proc (1 test)
+
+Total Test time (real) =   0.18 sec
+---
+Finished <<< venimapping_camera [0.22s]
+
+Summary: 1 package finished [0.36s]
+[exit 0, 0.54 s]
+
+# run 3 of 5 of test_vimbax_frame_source: exit 0, 9 cases, not passed: none
+
+$ colcon test --packages-select venimapping_camera --ctest-args -R '^test_vimbax_frame_source$' --return-code-on-test-failure --event-handlers console_cohesion+
+Starting >>> venimapping_camera
+--- output: venimapping_camera
+UpdateCTestConfiguration  from :/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/CTestConfiguration.ini
+Parse Config file:/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/CTestConfiguration.ini
+   Site: ws01
+   Build name: (empty)
+ Add coverage exclude regular expressions.
+Create new tag: 20261206-0332 - Experimental
+UpdateCTestConfiguration  from :/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/CTestConfiguration.ini
+Parse Config file:/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/CTestConfiguration.ini
+Test project /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera
+Constructing a list of tests
+Done constructing a list of tests
+Updating test list for fixtures
+Added 0 tests to meet fixture requirements
+Checking test dependency graph...
+Checking test dependency graph end
+test 4
+    Start 4: test_vimbax_frame_source
+
+4: Test command: /usr/bin/python3 "-u" "/home/labuser/workspace/upstream/ros2-jazzy/install/ament_cmake_test/share/ament_cmake_test/cmake/run_test.py" "/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/test_results/venimapping_camera/test_vimbax_frame_source.gtest.xml" "--package-name" "venimapping_camera" "--output-file" "/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/ament_cmake_gtest/test_vimbax_frame_source.txt" "--command" "/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/test_vimbax_frame_source" "--gtest_output=xml:/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/test_results/venimapping_camera/test_vimbax_frame_source.gtest.xml"
+4: Working Directory: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera
+4: Test timeout computed to be: 60
+4: -- run_test.py: invoking following command in '/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera':
+4:  - /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/test_vimbax_frame_source --gtest_output=xml:/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/test_results/venimapping_camera/test_vimbax_frame_source.gtest.xml
+4: Running main() from /home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/src/gtest_main.cc
+4: [==========] Running 9 tests from 1 test suite.
+4: [----------] Global test environment set-up.
+4: [----------] 9 tests from Adapter
+4: [ RUN      ] Adapter.TopicName
+4: [       OK ] Adapter.TopicName (7 ms)
+4: [ RUN      ] Adapter.EmptyNamespace
+4: [       OK ] Adapter.EmptyNamespace (3 ms)
+4: [ RUN      ] Adapter.QosMatches
+4: [       OK ] Adapter.QosMatches (4 ms)
+4: [ RUN      ] Adapter.QosIsBestEffort
+4: [       OK ] Adapter.QosIsBestEffort (3 ms)
+4: [ RUN      ] Adapter.Conversion
+4: [       OK ] Adapter.Conversion (3 ms)
+4: [ RUN      ] Adapter.SequenceAcrossDiscards
+4: [       OK ] Adapter.SequenceAcrossDiscards (20 ms)
+4: [ RUN      ] Adapter.StampBasis
+4: [       OK ] Adapter.StampBasis (14 ms)
+4: [ RUN      ] Adapter.NoPixelCopy
+4: [       OK ] Adapter.NoPixelCopy (3 ms)
+4: [ RUN      ] Adapter.TransportLostPresent
+4: [       OK ] Adapter.TransportLostPresent (3 ms)
+4: [----------] 9 tests from Adapter (65 ms total)
+4: 
+4: [----------] Global test environment tear-down
+4: [==========] 9 tests from 1 test suite ran. (65 ms total)
+4: [  PASSED  ] 9 tests.
+4: -- run_test.py: return code 0
+4: -- run_test.py: inject classname prefix into gtest result file '/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/test_results/venimapping_camera/test_vimbax_frame_source.gtest.xml'
+4: -- run_test.py: verify result file '/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/test_results/venimapping_camera/test_vimbax_frame_source.gtest.xml'
+1/1 Test #4: test_vimbax_frame_source .........   Passed    0.16 sec
+
+The following tests passed:
+	test_vimbax_frame_source
+
+100% tests passed, 0 tests failed out of 1
+
+Label Time Summary:
+gtest    =   0.16 sec*proc (1 test)
+
+Total Test time (real) =   0.16 sec
+---
+Finished <<< venimapping_camera [0.20s]
+
+Summary: 1 package finished [0.34s]
+[exit 0, 0.53 s]
+
+# run 4 of 5 of test_vimbax_frame_source: exit 0, 9 cases, not passed: none
+
+$ colcon test --packages-select venimapping_camera --ctest-args -R '^test_vimbax_frame_source$' --return-code-on-test-failure --event-handlers console_cohesion+
+Starting >>> venimapping_camera
+--- output: venimapping_camera
+UpdateCTestConfiguration  from :/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/CTestConfiguration.ini
+Parse Config file:/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/CTestConfiguration.ini
+   Site: ws01
+   Build name: (empty)
+ Add coverage exclude regular expressions.
+Create new tag: 20261206-0332 - Experimental
+UpdateCTestConfiguration  from :/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/CTestConfiguration.ini
+Parse Config file:/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/CTestConfiguration.ini
+Test project /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera
+Constructing a list of tests
+Done constructing a list of tests
+Updating test list for fixtures
+Added 0 tests to meet fixture requirements
+Checking test dependency graph...
+Checking test dependency graph end
+test 4
+    Start 4: test_vimbax_frame_source
+
+4: Test command: /usr/bin/python3 "-u" "/home/labuser/workspace/upstream/ros2-jazzy/install/ament_cmake_test/share/ament_cmake_test/cmake/run_test.py" "/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/test_results/venimapping_camera/test_vimbax_frame_source.gtest.xml" "--package-name" "venimapping_camera" "--output-file" "/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/ament_cmake_gtest/test_vimbax_frame_source.txt" "--command" "/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/test_vimbax_frame_source" "--gtest_output=xml:/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/test_results/venimapping_camera/test_vimbax_frame_source.gtest.xml"
+4: Working Directory: /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera
+4: Test timeout computed to be: 60
+4: -- run_test.py: invoking following command in '/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera':
+4:  - /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/test_vimbax_frame_source --gtest_output=xml:/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/test_results/venimapping_camera/test_vimbax_frame_source.gtest.xml
+4: Running main() from /home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/src/gtest_main.cc
+4: [==========] Running 9 tests from 1 test suite.
+4: [----------] Global test environment set-up.
+4: [----------] 9 tests from Adapter
+4: [ RUN      ] Adapter.TopicName
+4: [       OK ] Adapter.TopicName (8 ms)
+4: [ RUN      ] Adapter.EmptyNamespace
+4: [       OK ] Adapter.EmptyNamespace (3 ms)
+4: [ RUN      ] Adapter.QosMatches
+4: [       OK ] Adapter.QosMatches (6 ms)
+4: [ RUN      ] Adapter.QosIsBestEffort
+4: [       OK ] Adapter.QosIsBestEffort (6 ms)
+4: [ RUN      ] Adapter.Conversion
+4: [       OK ] Adapter.Conversion (5 ms)
+4: [ RUN      ] Adapter.SequenceAcrossDiscards
+4: [       OK ] Adapter.SequenceAcrossDiscards (20 ms)
+4: [ RUN      ] Adapter.StampBasis
+4: [       OK ] Adapter.StampBasis (15 ms)
+4: [ RUN      ] Adapter.NoPixelCopy
+4: [       OK ] Adapter.NoPixelCopy (16 ms)
+4: [ RUN      ] Adapter.TransportLostPresent
+4: [       OK ] Adapter.TransportLostPresent (3 ms)
+4: [----------] 9 tests from Adapter (85 ms total)
+4: 
+4: [----------] Global test environment tear-down
+4: [==========] 9 tests from 1 test suite ran. (85 ms total)
+4: [  PASSED  ] 9 tests.
+4: -- run_test.py: return code 0
+4: -- run_test.py: inject classname prefix into gtest result file '/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/test_results/venimapping_camera/test_vimbax_frame_source.gtest.xml'
+4: -- run_test.py: verify result file '/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/build/venimapping_camera/test_results/venimapping_camera/test_vimbax_frame_source.gtest.xml'
+1/1 Test #4: test_vimbax_frame_source .........   Passed    0.18 sec
+
+The following tests passed:
+	test_vimbax_frame_source
+
+100% tests passed, 0 tests failed out of 1
+
+Label Time Summary:
+gtest    =   0.18 sec*proc (1 test)
+
+Total Test time (real) =   0.18 sec
+---
+Finished <<< venimapping_camera [0.22s]
+
+Summary: 1 package finished [0.36s]
+[exit 0, 0.54 s]
+
+# run 5 of 5 of test_vimbax_frame_source: exit 0, 9 cases, not passed: none
+
+# check Q6: PASS test_vimbax_frame_source passed 5 runs in a row
+
+# check Q7: PASS 16 frozen declarations match the baseline
+
+# check Q8: PASS the 5 frozen constants keep their types and values, and the 9 cases have 55 EXPECT_ and ASSERT_ calls, none fewer than at the run base
+
+# check Q9: PASS the 11 targets, their sources, their interface items, the installs, the exports, and the tests match the baseline; removed private items: camera_gateway_probe LINK_LIBRARIES PRIVATE rclcpp::rclcpp; venimapping_camera_vimbax_gateway INCLUDE_DIRECTORIES PRIVATE <source>/src
+
+# check Q10: FAIL venimapping_camera_vimbax_frame_source must reach src/ only through a PRIVATE include path; its include calls are [['PRIVATE', 'src']]
+
+# check Q11: PASS no file in scope adds a NOLINT, a pragma, or a disabled or skipped test
+
+# check Q12: PASS no group has more comments than at the base of the round: production 9 lines and 103 words (base 10 and 116), tests 14 lines and 164 words (base 17 and 191), cmake 1 lines and 6 words (base 1 and 6)
+
+# check Q13: PASS no group is more complex than at the base of the round: production 6 (base 6), tests 14 (base 18)
+
+# check Q14: PASS the installed manifest lists sensor_msgs
+
+# check Q14: PASS the installed export files name venimapping_camera_vimbax_frame_source, and its header is installed
+
+# check Q14: PASS git grep printed nothing and exited 1
+
+# check Q14: PASS src/venimapping_camera/probes/camera_gateway_probe.cpp unchanged since the run base; install/venimapping_camera/lib/venimapping_camera/camera_gateway_probe exists
+
