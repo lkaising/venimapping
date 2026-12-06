@@ -238,6 +238,13 @@ missing. The core now names such a target in the check detail, for the
 colcon test, each repeated run, and each sanitizer run, so that the repair
 and Logan see the cause.
 
+ament `run_test.py` writes a failed `<package>.<target>.gtest.missing_result`
+case before the test runs, and gtest replaces the file when it ends. A
+target that ctest stops or that AddressSanitizer aborts keeps that case.
+The real-tool checks showed both. The `controller-cases`, `tsan`, and
+`asan` checks do not count it as an extra case. They say that the target
+wrote no gtest result.
+
 ## Exit checks
 
 Each check is a plain Python function with a default `repairable` flag. A
@@ -374,9 +381,13 @@ count and the same check names, rendered prompts, and committed `RUN.md` and
    do not change.
 3. Installed consumer: `build.installed_consumer` deletes a scratch folder,
    then configures and builds a separate CMake project into it with a setup
-   file sourced first, and returns the exits, the CMake error lines, and the
+   file sourced first, and returns the exits, the CMake errors, and the
    undefined symbols. Exit check 4 needs it. It is generic, so steps 6 and 7
    can run it again as a regression guard.
+4. `build.cmake_errors` returns each `CMake Error` line with the indented
+   message lines below it. The consumer and the no-ROS checks put it in
+   their detail, so that a repair sees the cause, for example the target
+   name that the consumer could not find.
 
 The sanitizer runs needed no core change. `build.sanitizer_test` already
 takes the sanitizer name and a prefix, the preflight already runs one item
@@ -460,18 +471,31 @@ worktree, and a run folder with no folder named `build`, `install`, or
 ## Not tested by the dry run
 
 The fakes write their own output, so the task that built this harness ran
-real-tool checks in scratch copies of the package, outside the worktree:
+real-tool checks with the real `colcon` and `cmake`, in a scratch copy of
+the package at `d2c0c64` outside the worktree, with `scripts/env.sh`
+sourced and `test_env` set. The copy had a stand-in step 5 block: a small
+ROS-free `venimapping_camera_acquisition` with its own install call and a
+configure-time check, a test target `test_acquisition_controller`, and a
+consumer project.
 
-1. Sanitizers: a small test target with a heap use after free and a data
-   race. The real sanitizer function showed each report on its case under
-   ASan and TSan, and both runs passed after the faults were removed.
-2. Installed consumer: a small ROS-free library with its own install call
-   and a consumer that links it. The real check passed, and it failed at
-   configure without the install call.
-3. No-ROS check: the small library linked to `rclcpp`. The harness check
-   failed, and a configure-time check stopped the configure step.
-4. CMake check: a changed shared install call failed the check and was
-   named.
+1. Sanitizers, with `build.sanitizer_test` under `setarch x86_64 -R`. With
+   a data race and a heap use after free in two cases, ThreadSanitizer
+   reported the race on its case, and AddressSanitizer reported the use
+   after free on its case and aborted. Without the faults, both runs passed
+   each case with no report. Each full sanitizer build of the package took
+   about 25 s with ThreadSanitizer and 34 s with AddressSanitizer on this
+   workstation. A second target with `TIMEOUT 3` showed that
+   `build.ctest_timeouts` reads the real ctest line.
+2. Installed consumer: `check_consumer` passed with the install call. It
+   failed at configure without it, with the CMake error that names
+   `venimapping_camera::venimapping_camera_acquisition`.
+3. No-ROS check: `check_no_ros` passed on the stand-in block. With
+   `rclcpp::rclcpp` linked, the configure-time check stopped the configure
+   step, and the harness check failed. Without the configure-time check, the
+   harness check failed on the missing read, the `rclcpp` link, and the ROS
+   include paths.
+4. CMake check: a changed shared install call failed `check_cmake`, and the
+   detail names the call.
 
 ## Design questions
 

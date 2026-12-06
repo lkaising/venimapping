@@ -233,6 +233,20 @@ def worktree_cases(ctx: Context) -> dict[str, dict[str, str]]:
     return ctx.facts["cases"]
 
 
+def no_result(cases: dict[str, str]) -> tuple[list[str], str]:
+    """Splits off the case that ament writes before a test target runs.
+
+    run_test.py writes a failed <package>.<target>.gtest.missing_result
+    case first, and gtest replaces the file when it ends. A target that
+    ctest stops or a sanitizer aborts keeps it. It is not a test case of
+    the target, so the extra case rule does not count it.
+    """
+    found = sorted(n for n in cases if n.endswith(".missing_result"))
+    note = ("; the target wrote no gtest result, so ament recorded "
+            + ", ".join(found)) if found else ""
+    return found, note
+
+
 def timeout_note(timeouts: list[str], target: str) -> str:
     """Names a ctest timeout of target, so that a repair can see it."""
     if target not in timeouts:
@@ -614,13 +628,14 @@ def check_controller_cases(ctx: Context) -> tuple:
     other case."""
     cases = worktree_cases(ctx)[TARGET]
     passed, detail = build.case_check(cases, CONTROLLER_CASES)
-    extra = sorted(set(cases) - set(CONTROLLER_CASES))
+    pseudo, note = no_result(cases)
+    extra = sorted(set(cases) - set(CONTROLLER_CASES) - set(pseudo))
     if extra:
         passed = False
         detail += (f"; {TARGET} has cases that the design does not name for "
                    f"step 5: " + ", ".join(f"{n} {cases[n]}" for n in extra))
     if not passed:
-        detail += timeout_note(ctx.facts.get("timeouts", []), TARGET)
+        detail += note + timeout_note(ctx.facts.get("timeouts", []), TARGET)
     return passed, detail
 
 
@@ -682,10 +697,8 @@ def check_no_ros(ctx: Context) -> tuple:
     reads = traced_reads(trace, cmake, block_range(text))
     ctx.facts["no_ros"] = {"configure_exit": code, "reads": reads}
     if code != 0:
-        errors = [line.strip() for line in output.splitlines()
-                  if "CMake Error" in line or "rclcpp" in line]
         return False, (f"the scratch configure of {PKG} ended with exit "
-                       f"{code}: " + " | ".join(errors[:4])[:500]
+                       f"{code}: " + " | ".join(build.cmake_errors(output))[:500]
                        + ("; the configure-time check read LINK_LIBRARIES "
                           "of the acquisition target" if reads else ""))
     problems = []
@@ -836,8 +849,10 @@ def sanitizer_check(ctx: Context, check_id: str, sanitizer: str,
         return False, (f"the {runtime} run cannot start: "
                        f"{result['fatal'][0]}"), False
     passed, detail = build.case_check(result["cases"], CONTROLLER_CASES)
+    pseudo, note = no_result(result["cases"])
     others = {n: s for n, s in result["cases"].items()
-              if n not in CONTROLLER_CASES and s != "passed"}
+              if n not in CONTROLLER_CASES and n not in pseudo
+              and s != "passed"}
     if others:
         passed = False
         detail += "; other cases did not pass: " + ", ".join(
@@ -856,7 +871,7 @@ def sanitizer_check(ctx: Context, check_id: str, sanitizer: str,
     elif passed:
         detail = f"{detail} under {runtime}, with no report"
     if not passed:
-        detail += timeout_note(result.get("timeouts", []), TARGET)
+        detail += note + timeout_note(result.get("timeouts", []), TARGET)
     return passed, detail
 
 
