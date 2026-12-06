@@ -1,0 +1,28 @@
+# ------------------------------------------------------------------------------
+#  Filename: complexity.yaml
+#
+#  Purpose:  Configures clang-tidy 20 for the complexity measure of a quality
+#            pass: the cognitive complexity and the size of each function,
+#            each at threshold 0, so that each function is reported. gtest
+#            assertion macros expand to branches, so the measure ignores code
+#            inside macros. The assertion count has its own check.
+#
+#  Usage:    clang-tidy-20 --config-file=complexity.yaml -p <build> <file>
+#
+#  Copyright (C) 2026 Logan Kaising.  All rights reserved.
+# ------------------------------------------------------------------------------
+Checks: '-*,readability-function-cognitive-complexity,readability-function-size'
+WarningsAsErrors: ''
+CheckOptions:
+  - key: readability-function-cognitive-complexity.Threshold
+    value: 0
+  - key: readability-function-cognitive-complexity.IgnoreMacros
+    value: true
+  - key: readability-function-cognitive-complexity.DescribeBasicIncrements
+    value: false
+  - key: readability-function-size.LineThreshold
+    value: 0
+  - key: readability-function-size.StatementThreshold
+    value: 0
+  - key: readability-function-size.BranchThreshold
+    value: 0

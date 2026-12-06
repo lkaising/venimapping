@@ -1,0 +1,609 @@
+$ clang-tidy-20 --config-file=/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/docs/architecture/image-acquisition-harness/quality/complexity.yaml -p /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality-run/configure/complexity-database --header-filter=vimbax_frame_source\.hpp --quiet /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/src/vimbax_frame_source.cpp /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/src/vimbax_frame_source.cpp:31:27: warning: function 'image_topic' has cognitive complexity of 1 (threshold 0) [readability-function-cognitive-complexity]
+   31 | [[nodiscard]] std::string image_topic(std::string_view camera_namespace)
+      |                           ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/src/vimbax_frame_source.cpp:31:27: warning: function 'image_topic' exceeds recommended size/complexity thresholds [readability-function-size]
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/src/vimbax_frame_source.cpp:31:27: note: 6 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/src/vimbax_frame_source.cpp:31:27: note: 4 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/src/vimbax_frame_source.cpp:31:27: note: 1 branches (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/src/vimbax_frame_source.cpp:46:32: warning: function 'realtime_ns' exceeds recommended size/complexity thresholds [readability-function-size]
+   46 |     [[nodiscard]] std::int64_t realtime_ns() const override
+      |                                ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/src/vimbax_frame_source.cpp:46:32: note: 6 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/src/vimbax_frame_source.cpp:46:32: note: 1 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/src/vimbax_frame_source.cpp:55:57: warning: function 'steady_now' exceeds recommended size/complexity thresholds [readability-function-size]
+   55 |     [[nodiscard]] std::chrono::steady_clock::time_point steady_now() const override
+      |                                                         ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/src/vimbax_frame_source.cpp:55:57: note: 2 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/src/vimbax_frame_source.cpp:55:57: note: 1 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/src/vimbax_frame_source.cpp:71:31: warning: function 'create_reader' has cognitive complexity of 1 (threshold 0) [readability-function-cognitive-complexity]
+   71 | void VimbaXFrameSource::Impl::create_reader(rclcpp::Node& node, const std::string& topic)
+      |                               ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/src/vimbax_frame_source.cpp:71:31: warning: function 'create_reader' exceeds recommended size/complexity thresholds [readability-function-size]
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/src/vimbax_frame_source.cpp:71:31: note: 26 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/src/vimbax_frame_source.cpp:71:31: note: 12 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/src/vimbax_frame_source.cpp:100:31: warning: function 'on_image' exceeds recommended size/complexity thresholds [readability-function-size]
+  100 | void VimbaXFrameSource::Impl::on_image(std::shared_ptr<const sensor_msgs::msg::Image> message)
+      |                               ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/src/vimbax_frame_source.cpp:100:31: note: 20 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/src/vimbax_frame_source.cpp:100:31: note: 4 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/src/vimbax_frame_source.cpp:123:65: warning: function 'create' has cognitive complexity of 3 (threshold 0) [readability-function-cognitive-complexity]
+  123 | Expected<std::unique_ptr<VimbaXFrameSource>> VimbaXFrameSource::create(
+      |                                                                 ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/src/vimbax_frame_source.cpp:123:65: warning: function 'create' exceeds recommended size/complexity thresholds [readability-function-size]
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/src/vimbax_frame_source.cpp:123:65: note: 25 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/src/vimbax_frame_source.cpp:123:65: note: 9 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/src/vimbax_frame_source.cpp:123:65: note: 1 branches (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/src/vimbax_frame_source.cpp:160:65: warning: function 'subscribe' exceeds recommended size/complexity thresholds [readability-function-size]
+  160 | Expected<std::unique_ptr<FrameSubscription>> VimbaXFrameSource::subscribe(
+      |                                                                 ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/src/vimbax_frame_source.cpp:160:65: note: 2 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/src/vimbax_frame_source.cpp:160:65: note: 1 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/src/vimbax_frame_source.cpp:166:32: warning: function 'matched_publishers' has cognitive complexity of 1 (threshold 0) [readability-function-cognitive-complexity]
+  166 | std::size_t VimbaXFrameSource::matched_publishers() const
+      |                                ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/src/vimbax_frame_source.cpp:166:32: warning: function 'matched_publishers' exceeds recommended size/complexity thresholds [readability-function-size]
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/src/vimbax_frame_source.cpp:166:32: note: 8 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/src/vimbax_frame_source.cpp:166:32: note: 3 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/src/vimbax_frame_source.cpp:177:31: warning: function 'open_admission' exceeds recommended size/complexity thresholds [readability-function-size]
+  177 | EpochStart VimbaXFrameSource::open_admission(std::uint8_t significant_bits)
+      |                               ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/src/vimbax_frame_source.cpp:177:31: note: 2 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/src/vimbax_frame_source.cpp:177:31: note: 1 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/src/vimbax_frame_source.cpp:182:25: warning: function 'close_admission' exceeds recommended size/complexity thresholds [readability-function-size]
+  182 | void VimbaXFrameSource::close_admission() noexcept
+      |                         ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/src/vimbax_frame_source.cpp:182:25: note: 2 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/src/vimbax_frame_source.cpp:182:25: note: 1 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/src/vimbax_frame_source.cpp:187:37: warning: function 'stats' exceeds recommended size/complexity thresholds [readability-function-size]
+  187 | FrameSourceStats VimbaXFrameSource::stats() const
+      |                                     ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/src/vimbax_frame_source.cpp:187:37: note: 2 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/src/vimbax_frame_source.cpp:187:37: note: 1 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:51:8: warning: function 'SetUp' exceeds recommended size/complexity thresholds [readability-function-size]
+   51 |   void SetUp() override { rclcpp::init(0, nullptr); }
+      |        ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:51:8: note: 1 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:52:8: warning: function 'TearDown' exceeds recommended size/complexity thresholds [readability-function-size]
+   52 |   void TearDown() override { static_cast<void>(rclcpp::shutdown()); }
+      |        ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:52:8: note: 1 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:56:13: warning: function 'test_namespace' exceeds recommended size/complexity thresholds [readability-function-size]
+   56 | std::string test_namespace()
+      |             ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:56:13: note: 2 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:56:13: note: 1 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:61:13: warning: function 'test_node_name' exceeds recommended size/complexity thresholds [readability-function-size]
+   61 | std::string test_node_name()
+      |             ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:61:13: note: 2 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:61:13: note: 1 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:66:13: warning: function 'test_topic' exceeds recommended size/complexity thresholds [readability-function-size]
+   66 | std::string test_topic()
+      |             ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:66:13: note: 2 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:66:13: note: 1 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:71:31: warning: function 'make_node' exceeds recommended size/complexity thresholds [readability-function-size]
+   71 | std::shared_ptr<rclcpp::Node> make_node(const rclcpp::NodeOptions& options = rclcpp::NodeOptions{})
+      |                               ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:71:31: note: 2 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:71:31: note: 1 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:76:36: warning: function 'make_source' has cognitive complexity of 1 (threshold 0) [readability-function-cognitive-complexity]
+   76 | std::unique_ptr<VimbaXFrameSource> make_source(rclcpp::Node& node,
+      |                                    ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:76:36: warning: function 'make_source' exceeds recommended size/complexity thresholds [readability-function-size]
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:76:36: note: 7 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:76:36: note: 6 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:76:36: note: 1 branches (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:88:37: warning: function 'make_driver_publisher' exceeds recommended size/complexity thresholds [readability-function-size]
+   88 | rclcpp::Publisher<Image>::SharedPtr make_driver_publisher(rclcpp::Node& node)
+      |                                     ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:88:37: note: 4 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:88:37: note: 3 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:95:36: warning: function 'subscribe' has cognitive complexity of 1 (threshold 0) [readability-function-cognitive-complexity]
+   95 | std::unique_ptr<FrameSubscription> subscribe(FrameSource& source)
+      |                                    ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:95:36: warning: function 'subscribe' exceeds recommended size/complexity thresholds [readability-function-size]
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:95:36: note: 7 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:95:36: note: 6 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:95:36: note: 1 branches (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:108:6: warning: function 'wait_until' has cognitive complexity of 5 (threshold 0) [readability-function-cognitive-complexity]
+  108 | bool wait_until(std::chrono::milliseconds limit, Ready ready)
+      |      ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:108:6: warning: function 'wait_until' exceeds recommended size/complexity thresholds [readability-function-size]
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:108:6: note: 14 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:108:6: note: 13 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:108:6: note: 3 branches (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:127:6: warning: function 'wait_for_match' has cognitive complexity of 1 (threshold 0) [readability-function-cognitive-complexity]
+  127 | bool wait_for_match(const FrameSource& source,
+      |      ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:127:6: warning: function 'wait_for_match' exceeds recommended size/complexity thresholds [readability-function-size]
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:127:6: note: 4 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:127:6: note: 2 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:131:34: warning: lambda has cognitive complexity of 1 (threshold 0) [readability-function-cognitive-complexity]
+  131 |   return wait_until(kMatchLimit, [&source, &publisher, readers] {
+      |                                  ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:137:42: warning: function 'find_reader' has cognitive complexity of 4 (threshold 0) [readability-function-cognitive-complexity]
+  137 | std::optional<rclcpp::TopicEndpointInfo> find_reader(const rclcpp::Node& node,
+      |                                          ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:137:42: warning: function 'find_reader' exceeds recommended size/complexity thresholds [readability-function-size]
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:137:42: note: 7 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:137:42: note: 7 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:137:42: note: 2 branches (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:148:14: warning: function 'host_now_ns' exceeds recommended size/complexity thresholds [readability-function-size]
+  148 | std::int64_t host_now_ns()
+      |              ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:148:14: note: 4 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:148:14: note: 1 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:156:14: warning: function 'admitted_stamp' exceeds recommended size/complexity thresholds [readability-function-size]
+  156 | std::int64_t admitted_stamp(const EpochStart& epoch)
+      |              ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:156:14: note: 2 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:156:14: note: 1 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:161:24: warning: function 'make_image' has cognitive complexity of 1 (threshold 0) [readability-function-cognitive-complexity]
+  161 | std::unique_ptr<Image> make_image(std::int64_t stamp_ns)
+      |                        ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:161:24: warning: function 'make_image' exceeds recommended size/complexity thresholds [readability-function-size]
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:161:24: note: 15 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:161:24: note: 15 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:161:24: note: 1 branches (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:179:27: warning: function 'take_frame' has cognitive complexity of 2 (threshold 0) [readability-function-cognitive-complexity]
+  179 | std::optional<ImageFrame> take_frame(FrameSubscription& subscription)
+      |                           ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:179:27: warning: function 'take_frame' exceeds recommended size/complexity thresholds [readability-function-size]
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:179:27: note: 10 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:179:27: note: 9 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:179:27: note: 2 branches (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:196:12: warning: function 'Spinner' has cognitive complexity of 2 (threshold 0) [readability-function-cognitive-complexity]
+  196 |   explicit Spinner(const std::shared_ptr<rclcpp::Node>& node)
+      |            ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:196:12: warning: function 'Spinner' exceeds recommended size/complexity thresholds [readability-function-size]
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:196:12: note: 8 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:196:12: note: 5 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:196:12: note: 1 branches (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:200:27: warning: lambda has cognitive complexity of 1 (threshold 0) [readability-function-cognitive-complexity]
+  200 |     thread_ = std::thread{[this] {
+      |                           ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:207:3: warning: function '~Spinner' has cognitive complexity of 1 (threshold 0) [readability-function-cognitive-complexity]
+  207 |   ~Spinner()
+      |   ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:207:3: warning: function '~Spinner' exceeds recommended size/complexity thresholds [readability-function-size]
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:207:3: note: 5 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:207:3: note: 4 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:207:3: note: 1 branches (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:226:1: warning: function 'TestBody' exceeds recommended size/complexity thresholds [readability-function-size]
+  226 | TEST_F(Adapter, TopicName)
+      | ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/gtest.h:2208:41: note: expanded from macro 'TEST_F'
+ 2208 | #define TEST_F(test_fixture, test_name) GTEST_TEST_F(test_fixture, test_name)
+      |                                         ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/gtest.h:2205:3: note: expanded from macro 'GTEST_TEST_F'
+ 2205 |   GTEST_TEST_(test_fixture, test_name, test_fixture, \
+      |   ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/internal/gtest-internal.h:1558:60: note: expanded from macro 'GTEST_TEST_'
+ 1558 |   void GTEST_TEST_CLASS_NAME_(test_suite_name, test_name)::TestBody()
+      |                                                            ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:226:1: note: 9 lines including whitespace and comments (threshold 0)
+  226 | TEST_F(Adapter, TopicName)
+      | ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/gtest.h:2208:41: note: expanded from macro 'TEST_F'
+ 2208 | #define TEST_F(test_fixture, test_name) GTEST_TEST_F(test_fixture, test_name)
+      |                                         ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/gtest.h:2205:3: note: expanded from macro 'GTEST_TEST_F'
+ 2205 |   GTEST_TEST_(test_fixture, test_name, test_fixture, \
+      |   ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/internal/gtest-internal.h:1558:60: note: expanded from macro 'GTEST_TEST_'
+ 1558 |   void GTEST_TEST_CLASS_NAME_(test_suite_name, test_name)::TestBody()
+      |                                                            ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:226:1: note: 18 statements (threshold 0)
+  226 | TEST_F(Adapter, TopicName)
+      | ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/gtest.h:2208:41: note: expanded from macro 'TEST_F'
+ 2208 | #define TEST_F(test_fixture, test_name) GTEST_TEST_F(test_fixture, test_name)
+      |                                         ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/gtest.h:2205:3: note: expanded from macro 'GTEST_TEST_F'
+ 2205 |   GTEST_TEST_(test_fixture, test_name, test_fixture, \
+      |   ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/internal/gtest-internal.h:1558:60: note: expanded from macro 'GTEST_TEST_'
+ 1558 |   void GTEST_TEST_CLASS_NAME_(test_suite_name, test_name)::TestBody()
+      |                                                            ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:226:1: note: 4 branches (threshold 0)
+  226 | TEST_F(Adapter, TopicName)
+      | ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/gtest.h:2208:41: note: expanded from macro 'TEST_F'
+ 2208 | #define TEST_F(test_fixture, test_name) GTEST_TEST_F(test_fixture, test_name)
+      |                                         ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/gtest.h:2205:3: note: expanded from macro 'GTEST_TEST_F'
+ 2205 |   GTEST_TEST_(test_fixture, test_name, test_fixture, \
+      |   ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/internal/gtest-internal.h:1558:60: note: expanded from macro 'GTEST_TEST_'
+ 1558 |   void GTEST_TEST_CLASS_NAME_(test_suite_name, test_name)::TestBody()
+      |                                                            ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:238:1: warning: function 'TestBody' exceeds recommended size/complexity thresholds [readability-function-size]
+  238 | TEST_F(Adapter, EmptyNamespace)
+      | ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/gtest.h:2208:41: note: expanded from macro 'TEST_F'
+ 2208 | #define TEST_F(test_fixture, test_name) GTEST_TEST_F(test_fixture, test_name)
+      |                                         ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/gtest.h:2205:3: note: expanded from macro 'GTEST_TEST_F'
+ 2205 |   GTEST_TEST_(test_fixture, test_name, test_fixture, \
+      |   ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/internal/gtest-internal.h:1558:60: note: expanded from macro 'GTEST_TEST_'
+ 1558 |   void GTEST_TEST_CLASS_NAME_(test_suite_name, test_name)::TestBody()
+      |                                                            ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:238:1: note: 6 lines including whitespace and comments (threshold 0)
+  238 | TEST_F(Adapter, EmptyNamespace)
+      | ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/gtest.h:2208:41: note: expanded from macro 'TEST_F'
+ 2208 | #define TEST_F(test_fixture, test_name) GTEST_TEST_F(test_fixture, test_name)
+      |                                         ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/gtest.h:2205:3: note: expanded from macro 'GTEST_TEST_F'
+ 2205 |   GTEST_TEST_(test_fixture, test_name, test_fixture, \
+      |   ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/internal/gtest-internal.h:1558:60: note: expanded from macro 'GTEST_TEST_'
+ 1558 |   void GTEST_TEST_CLASS_NAME_(test_suite_name, test_name)::TestBody()
+      |                                                            ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:238:1: note: 16 statements (threshold 0)
+  238 | TEST_F(Adapter, EmptyNamespace)
+      | ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/gtest.h:2208:41: note: expanded from macro 'TEST_F'
+ 2208 | #define TEST_F(test_fixture, test_name) GTEST_TEST_F(test_fixture, test_name)
+      |                                         ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/gtest.h:2205:3: note: expanded from macro 'GTEST_TEST_F'
+ 2205 |   GTEST_TEST_(test_fixture, test_name, test_fixture, \
+      |   ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/internal/gtest-internal.h:1558:60: note: expanded from macro 'GTEST_TEST_'
+ 1558 |   void GTEST_TEST_CLASS_NAME_(test_suite_name, test_name)::TestBody()
+      |                                                            ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:238:1: note: 4 branches (threshold 0)
+  238 | TEST_F(Adapter, EmptyNamespace)
+      | ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/gtest.h:2208:41: note: expanded from macro 'TEST_F'
+ 2208 | #define TEST_F(test_fixture, test_name) GTEST_TEST_F(test_fixture, test_name)
+      |                                         ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/gtest.h:2205:3: note: expanded from macro 'GTEST_TEST_F'
+ 2205 |   GTEST_TEST_(test_fixture, test_name, test_fixture, \
+      |   ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/internal/gtest-internal.h:1558:60: note: expanded from macro 'GTEST_TEST_'
+ 1558 |   void GTEST_TEST_CLASS_NAME_(test_suite_name, test_name)::TestBody()
+      |                                                            ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:247:1: warning: function 'TestBody' exceeds recommended size/complexity thresholds [readability-function-size]
+  247 | TEST_F(Adapter, QosMatches)
+      | ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/gtest.h:2208:41: note: expanded from macro 'TEST_F'
+ 2208 | #define TEST_F(test_fixture, test_name) GTEST_TEST_F(test_fixture, test_name)
+      |                                         ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/gtest.h:2205:3: note: expanded from macro 'GTEST_TEST_F'
+ 2205 |   GTEST_TEST_(test_fixture, test_name, test_fixture, \
+      |   ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/internal/gtest-internal.h:1558:60: note: expanded from macro 'GTEST_TEST_'
+ 1558 |   void GTEST_TEST_CLASS_NAME_(test_suite_name, test_name)::TestBody()
+      |                                                            ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:247:1: note: 13 lines including whitespace and comments (threshold 0)
+  247 | TEST_F(Adapter, QosMatches)
+      | ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/gtest.h:2208:41: note: expanded from macro 'TEST_F'
+ 2208 | #define TEST_F(test_fixture, test_name) GTEST_TEST_F(test_fixture, test_name)
+      |                                         ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/gtest.h:2205:3: note: expanded from macro 'GTEST_TEST_F'
+ 2205 |   GTEST_TEST_(test_fixture, test_name, test_fixture, \
+      |   ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/internal/gtest-internal.h:1558:60: note: expanded from macro 'GTEST_TEST_'
+ 1558 |   void GTEST_TEST_CLASS_NAME_(test_suite_name, test_name)::TestBody()
+      |                                                            ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:247:1: note: 25 statements (threshold 0)
+  247 | TEST_F(Adapter, QosMatches)
+      | ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/gtest.h:2208:41: note: expanded from macro 'TEST_F'
+ 2208 | #define TEST_F(test_fixture, test_name) GTEST_TEST_F(test_fixture, test_name)
+      |                                         ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/gtest.h:2205:3: note: expanded from macro 'GTEST_TEST_F'
+ 2205 |   GTEST_TEST_(test_fixture, test_name, test_fixture, \
+      |   ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/internal/gtest-internal.h:1558:60: note: expanded from macro 'GTEST_TEST_'
+ 1558 |   void GTEST_TEST_CLASS_NAME_(test_suite_name, test_name)::TestBody()
+      |                                                            ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:247:1: note: 6 branches (threshold 0)
+  247 | TEST_F(Adapter, QosMatches)
+      | ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/gtest.h:2208:41: note: expanded from macro 'TEST_F'
+ 2208 | #define TEST_F(test_fixture, test_name) GTEST_TEST_F(test_fixture, test_name)
+      |                                         ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/gtest.h:2205:3: note: expanded from macro 'GTEST_TEST_F'
+ 2205 |   GTEST_TEST_(test_fixture, test_name, test_fixture, \
+      |   ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/internal/gtest-internal.h:1558:60: note: expanded from macro 'GTEST_TEST_'
+ 1558 |   void GTEST_TEST_CLASS_NAME_(test_suite_name, test_name)::TestBody()
+      |                                                            ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:263:1: warning: function 'TestBody' exceeds recommended size/complexity thresholds [readability-function-size]
+  263 | TEST_F(Adapter, QosIsBestEffort)
+      | ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/gtest.h:2208:41: note: expanded from macro 'TEST_F'
+ 2208 | #define TEST_F(test_fixture, test_name) GTEST_TEST_F(test_fixture, test_name)
+      |                                         ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/gtest.h:2205:3: note: expanded from macro 'GTEST_TEST_F'
+ 2205 |   GTEST_TEST_(test_fixture, test_name, test_fixture, \
+      |   ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/internal/gtest-internal.h:1558:60: note: expanded from macro 'GTEST_TEST_'
+ 1558 |   void GTEST_TEST_CLASS_NAME_(test_suite_name, test_name)::TestBody()
+      |                                                            ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:263:1: note: 17 lines including whitespace and comments (threshold 0)
+  263 | TEST_F(Adapter, QosIsBestEffort)
+      | ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/gtest.h:2208:41: note: expanded from macro 'TEST_F'
+ 2208 | #define TEST_F(test_fixture, test_name) GTEST_TEST_F(test_fixture, test_name)
+      |                                         ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/gtest.h:2205:3: note: expanded from macro 'GTEST_TEST_F'
+ 2205 |   GTEST_TEST_(test_fixture, test_name, test_fixture, \
+      |   ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/internal/gtest-internal.h:1558:60: note: expanded from macro 'GTEST_TEST_'
+ 1558 |   void GTEST_TEST_CLASS_NAME_(test_suite_name, test_name)::TestBody()
+      |                                                            ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:263:1: note: 48 statements (threshold 0)
+  263 | TEST_F(Adapter, QosIsBestEffort)
+      | ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/gtest.h:2208:41: note: expanded from macro 'TEST_F'
+ 2208 | #define TEST_F(test_fixture, test_name) GTEST_TEST_F(test_fixture, test_name)
+      |                                         ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/gtest.h:2205:3: note: expanded from macro 'GTEST_TEST_F'
+ 2205 |   GTEST_TEST_(test_fixture, test_name, test_fixture, \
+      |   ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/internal/gtest-internal.h:1558:60: note: expanded from macro 'GTEST_TEST_'
+ 1558 |   void GTEST_TEST_CLASS_NAME_(test_suite_name, test_name)::TestBody()
+      |                                                            ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:263:1: note: 12 branches (threshold 0)
+  263 | TEST_F(Adapter, QosIsBestEffort)
+      | ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/gtest.h:2208:41: note: expanded from macro 'TEST_F'
+ 2208 | #define TEST_F(test_fixture, test_name) GTEST_TEST_F(test_fixture, test_name)
+      |                                         ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/gtest.h:2205:3: note: expanded from macro 'GTEST_TEST_F'
+ 2205 |   GTEST_TEST_(test_fixture, test_name, test_fixture, \
+      |   ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/internal/gtest-internal.h:1558:60: note: expanded from macro 'GTEST_TEST_'
+ 1558 |   void GTEST_TEST_CLASS_NAME_(test_suite_name, test_name)::TestBody()
+      |                                                            ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:283:1: warning: function 'TestBody' exceeds recommended size/complexity thresholds [readability-function-size]
+  283 | TEST_F(Adapter, Conversion)
+      | ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/gtest.h:2208:41: note: expanded from macro 'TEST_F'
+ 2208 | #define TEST_F(test_fixture, test_name) GTEST_TEST_F(test_fixture, test_name)
+      |                                         ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/gtest.h:2205:3: note: expanded from macro 'GTEST_TEST_F'
+ 2205 |   GTEST_TEST_(test_fixture, test_name, test_fixture, \
+      |   ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/internal/gtest-internal.h:1558:60: note: expanded from macro 'GTEST_TEST_'
+ 1558 |   void GTEST_TEST_CLASS_NAME_(test_suite_name, test_name)::TestBody()
+      |                                                            ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:283:1: note: 28 lines including whitespace and comments (threshold 0)
+  283 | TEST_F(Adapter, Conversion)
+      | ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/gtest.h:2208:41: note: expanded from macro 'TEST_F'
+ 2208 | #define TEST_F(test_fixture, test_name) GTEST_TEST_F(test_fixture, test_name)
+      |                                         ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/gtest.h:2205:3: note: expanded from macro 'GTEST_TEST_F'
+ 2205 |   GTEST_TEST_(test_fixture, test_name, test_fixture, \
+      |   ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/internal/gtest-internal.h:1558:60: note: expanded from macro 'GTEST_TEST_'
+ 1558 |   void GTEST_TEST_CLASS_NAME_(test_suite_name, test_name)::TestBody()
+      |                                                            ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:283:1: note: 96 statements (threshold 0)
+  283 | TEST_F(Adapter, Conversion)
+      | ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/gtest.h:2208:41: note: expanded from macro 'TEST_F'
+ 2208 | #define TEST_F(test_fixture, test_name) GTEST_TEST_F(test_fixture, test_name)
+      |                                         ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/gtest.h:2205:3: note: expanded from macro 'GTEST_TEST_F'
+ 2205 |   GTEST_TEST_(test_fixture, test_name, test_fixture, \
+      |   ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/internal/gtest-internal.h:1558:60: note: expanded from macro 'GTEST_TEST_'
+ 1558 |   void GTEST_TEST_CLASS_NAME_(test_suite_name, test_name)::TestBody()
+      |                                                            ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:283:1: note: 24 branches (threshold 0)
+  283 | TEST_F(Adapter, Conversion)
+      | ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/gtest.h:2208:41: note: expanded from macro 'TEST_F'
+ 2208 | #define TEST_F(test_fixture, test_name) GTEST_TEST_F(test_fixture, test_name)
+      |                                         ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/gtest.h:2205:3: note: expanded from macro 'GTEST_TEST_F'
+ 2205 |   GTEST_TEST_(test_fixture, test_name, test_fixture, \
+      |   ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/internal/gtest-internal.h:1558:60: note: expanded from macro 'GTEST_TEST_'
+ 1558 |   void GTEST_TEST_CLASS_NAME_(test_suite_name, test_name)::TestBody()
+      |                                                            ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:314:1: warning: function 'TestBody' exceeds recommended size/complexity thresholds [readability-function-size]
+  314 | TEST_F(Adapter, SequenceAcrossDiscards)
+      | ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/gtest.h:2208:41: note: expanded from macro 'TEST_F'
+ 2208 | #define TEST_F(test_fixture, test_name) GTEST_TEST_F(test_fixture, test_name)
+      |                                         ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/gtest.h:2205:3: note: expanded from macro 'GTEST_TEST_F'
+ 2205 |   GTEST_TEST_(test_fixture, test_name, test_fixture, \
+      |   ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/internal/gtest-internal.h:1558:60: note: expanded from macro 'GTEST_TEST_'
+ 1558 |   void GTEST_TEST_CLASS_NAME_(test_suite_name, test_name)::TestBody()
+      |                                                            ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:314:1: note: 29 lines including whitespace and comments (threshold 0)
+  314 | TEST_F(Adapter, SequenceAcrossDiscards)
+      | ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/gtest.h:2208:41: note: expanded from macro 'TEST_F'
+ 2208 | #define TEST_F(test_fixture, test_name) GTEST_TEST_F(test_fixture, test_name)
+      |                                         ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/gtest.h:2205:3: note: expanded from macro 'GTEST_TEST_F'
+ 2205 |   GTEST_TEST_(test_fixture, test_name, test_fixture, \
+      |   ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/internal/gtest-internal.h:1558:60: note: expanded from macro 'GTEST_TEST_'
+ 1558 |   void GTEST_TEST_CLASS_NAME_(test_suite_name, test_name)::TestBody()
+      |                                                            ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:314:1: note: 90 statements (threshold 0)
+  314 | TEST_F(Adapter, SequenceAcrossDiscards)
+      | ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/gtest.h:2208:41: note: expanded from macro 'TEST_F'
+ 2208 | #define TEST_F(test_fixture, test_name) GTEST_TEST_F(test_fixture, test_name)
+      |                                         ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/gtest.h:2205:3: note: expanded from macro 'GTEST_TEST_F'
+ 2205 |   GTEST_TEST_(test_fixture, test_name, test_fixture, \
+      |   ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/internal/gtest-internal.h:1558:60: note: expanded from macro 'GTEST_TEST_'
+ 1558 |   void GTEST_TEST_CLASS_NAME_(test_suite_name, test_name)::TestBody()
+      |                                                            ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:314:1: note: 22 branches (threshold 0)
+  314 | TEST_F(Adapter, SequenceAcrossDiscards)
+      | ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/gtest.h:2208:41: note: expanded from macro 'TEST_F'
+ 2208 | #define TEST_F(test_fixture, test_name) GTEST_TEST_F(test_fixture, test_name)
+      |                                         ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/gtest.h:2205:3: note: expanded from macro 'GTEST_TEST_F'
+ 2205 |   GTEST_TEST_(test_fixture, test_name, test_fixture, \
+      |   ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/internal/gtest-internal.h:1558:60: note: expanded from macro 'GTEST_TEST_'
+ 1558 |   void GTEST_TEST_CLASS_NAME_(test_suite_name, test_name)::TestBody()
+      |                                                            ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:346:1: warning: function 'TestBody' exceeds recommended size/complexity thresholds [readability-function-size]
+  346 | TEST_F(Adapter, StampBasis)
+      | ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/gtest.h:2208:41: note: expanded from macro 'TEST_F'
+ 2208 | #define TEST_F(test_fixture, test_name) GTEST_TEST_F(test_fixture, test_name)
+      |                                         ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/gtest.h:2205:3: note: expanded from macro 'GTEST_TEST_F'
+ 2205 |   GTEST_TEST_(test_fixture, test_name, test_fixture, \
+      |   ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/internal/gtest-internal.h:1558:60: note: expanded from macro 'GTEST_TEST_'
+ 1558 |   void GTEST_TEST_CLASS_NAME_(test_suite_name, test_name)::TestBody()
+      |                                                            ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:346:1: note: 19 lines including whitespace and comments (threshold 0)
+  346 | TEST_F(Adapter, StampBasis)
+      | ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/gtest.h:2208:41: note: expanded from macro 'TEST_F'
+ 2208 | #define TEST_F(test_fixture, test_name) GTEST_TEST_F(test_fixture, test_name)
+      |                                         ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/gtest.h:2205:3: note: expanded from macro 'GTEST_TEST_F'
+ 2205 |   GTEST_TEST_(test_fixture, test_name, test_fixture, \
+      |   ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/internal/gtest-internal.h:1558:60: note: expanded from macro 'GTEST_TEST_'
+ 1558 |   void GTEST_TEST_CLASS_NAME_(test_suite_name, test_name)::TestBody()
+      |                                                            ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:346:1: note: 50 statements (threshold 0)
+  346 | TEST_F(Adapter, StampBasis)
+      | ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/gtest.h:2208:41: note: expanded from macro 'TEST_F'
+ 2208 | #define TEST_F(test_fixture, test_name) GTEST_TEST_F(test_fixture, test_name)
+      |                                         ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/gtest.h:2205:3: note: expanded from macro 'GTEST_TEST_F'
+ 2205 |   GTEST_TEST_(test_fixture, test_name, test_fixture, \
+      |   ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/internal/gtest-internal.h:1558:60: note: expanded from macro 'GTEST_TEST_'
+ 1558 |   void GTEST_TEST_CLASS_NAME_(test_suite_name, test_name)::TestBody()
+      |                                                            ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:346:1: note: 12 branches (threshold 0)
+  346 | TEST_F(Adapter, StampBasis)
+      | ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/gtest.h:2208:41: note: expanded from macro 'TEST_F'
+ 2208 | #define TEST_F(test_fixture, test_name) GTEST_TEST_F(test_fixture, test_name)
+      |                                         ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/gtest.h:2205:3: note: expanded from macro 'GTEST_TEST_F'
+ 2205 |   GTEST_TEST_(test_fixture, test_name, test_fixture, \
+      |   ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/internal/gtest-internal.h:1558:60: note: expanded from macro 'GTEST_TEST_'
+ 1558 |   void GTEST_TEST_CLASS_NAME_(test_suite_name, test_name)::TestBody()
+      |                                                            ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:368:1: warning: function 'TestBody' exceeds recommended size/complexity thresholds [readability-function-size]
+  368 | TEST_F(Adapter, NoPixelCopy)
+      | ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/gtest.h:2208:41: note: expanded from macro 'TEST_F'
+ 2208 | #define TEST_F(test_fixture, test_name) GTEST_TEST_F(test_fixture, test_name)
+      |                                         ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/gtest.h:2205:3: note: expanded from macro 'GTEST_TEST_F'
+ 2205 |   GTEST_TEST_(test_fixture, test_name, test_fixture, \
+      |   ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/internal/gtest-internal.h:1558:60: note: expanded from macro 'GTEST_TEST_'
+ 1558 |   void GTEST_TEST_CLASS_NAME_(test_suite_name, test_name)::TestBody()
+      |                                                            ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:368:1: note: 43 lines including whitespace and comments (threshold 0)
+  368 | TEST_F(Adapter, NoPixelCopy)
+      | ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/gtest.h:2208:41: note: expanded from macro 'TEST_F'
+ 2208 | #define TEST_F(test_fixture, test_name) GTEST_TEST_F(test_fixture, test_name)
+      |                                         ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/gtest.h:2205:3: note: expanded from macro 'GTEST_TEST_F'
+ 2205 |   GTEST_TEST_(test_fixture, test_name, test_fixture, \
+      |   ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/internal/gtest-internal.h:1558:60: note: expanded from macro 'GTEST_TEST_'
+ 1558 |   void GTEST_TEST_CLASS_NAME_(test_suite_name, test_name)::TestBody()
+      |                                                            ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:368:1: note: 74 statements (threshold 0)
+  368 | TEST_F(Adapter, NoPixelCopy)
+      | ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/gtest.h:2208:41: note: expanded from macro 'TEST_F'
+ 2208 | #define TEST_F(test_fixture, test_name) GTEST_TEST_F(test_fixture, test_name)
+      |                                         ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/gtest.h:2205:3: note: expanded from macro 'GTEST_TEST_F'
+ 2205 |   GTEST_TEST_(test_fixture, test_name, test_fixture, \
+      |   ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/internal/gtest-internal.h:1558:60: note: expanded from macro 'GTEST_TEST_'
+ 1558 |   void GTEST_TEST_CLASS_NAME_(test_suite_name, test_name)::TestBody()
+      |                                                            ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:368:1: note: 16 branches (threshold 0)
+  368 | TEST_F(Adapter, NoPixelCopy)
+      | ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/gtest.h:2208:41: note: expanded from macro 'TEST_F'
+ 2208 | #define TEST_F(test_fixture, test_name) GTEST_TEST_F(test_fixture, test_name)
+      |                                         ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/gtest.h:2205:3: note: expanded from macro 'GTEST_TEST_F'
+ 2205 |   GTEST_TEST_(test_fixture, test_name, test_fixture, \
+      |   ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/internal/gtest-internal.h:1558:60: note: expanded from macro 'GTEST_TEST_'
+ 1558 |   void GTEST_TEST_CLASS_NAME_(test_suite_name, test_name)::TestBody()
+      |                                                            ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:414:1: warning: function 'TestBody' exceeds recommended size/complexity thresholds [readability-function-size]
+  414 | TEST_F(Adapter, TransportLostPresent)
+      | ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/gtest.h:2208:41: note: expanded from macro 'TEST_F'
+ 2208 | #define TEST_F(test_fixture, test_name) GTEST_TEST_F(test_fixture, test_name)
+      |                                         ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/gtest.h:2205:3: note: expanded from macro 'GTEST_TEST_F'
+ 2205 |   GTEST_TEST_(test_fixture, test_name, test_fixture, \
+      |   ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/internal/gtest-internal.h:1558:60: note: expanded from macro 'GTEST_TEST_'
+ 1558 |   void GTEST_TEST_CLASS_NAME_(test_suite_name, test_name)::TestBody()
+      |                                                            ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:414:1: note: 21 lines including whitespace and comments (threshold 0)
+  414 | TEST_F(Adapter, TransportLostPresent)
+      | ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/gtest.h:2208:41: note: expanded from macro 'TEST_F'
+ 2208 | #define TEST_F(test_fixture, test_name) GTEST_TEST_F(test_fixture, test_name)
+      |                                         ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/gtest.h:2205:3: note: expanded from macro 'GTEST_TEST_F'
+ 2205 |   GTEST_TEST_(test_fixture, test_name, test_fixture, \
+      |   ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/internal/gtest-internal.h:1558:60: note: expanded from macro 'GTEST_TEST_'
+ 1558 |   void GTEST_TEST_CLASS_NAME_(test_suite_name, test_name)::TestBody()
+      |                                                            ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:414:1: note: 41 statements (threshold 0)
+  414 | TEST_F(Adapter, TransportLostPresent)
+      | ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/gtest.h:2208:41: note: expanded from macro 'TEST_F'
+ 2208 | #define TEST_F(test_fixture, test_name) GTEST_TEST_F(test_fixture, test_name)
+      |                                         ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/gtest.h:2205:3: note: expanded from macro 'GTEST_TEST_F'
+ 2205 |   GTEST_TEST_(test_fixture, test_name, test_fixture, \
+      |   ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/internal/gtest-internal.h:1558:60: note: expanded from macro 'GTEST_TEST_'
+ 1558 |   void GTEST_TEST_CLASS_NAME_(test_suite_name, test_name)::TestBody()
+      |                                                            ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp:414:1: note: 10 branches (threshold 0)
+  414 | TEST_F(Adapter, TransportLostPresent)
+      | ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/gtest.h:2208:41: note: expanded from macro 'TEST_F'
+ 2208 | #define TEST_F(test_fixture, test_name) GTEST_TEST_F(test_fixture, test_name)
+      |                                         ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/gtest.h:2205:3: note: expanded from macro 'GTEST_TEST_F'
+ 2205 |   GTEST_TEST_(test_fixture, test_name, test_fixture, \
+      |   ^
+/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include/gtest/internal/gtest-internal.h:1558:60: note: expanded from macro 'GTEST_TEST_'
+ 1558 |   void GTEST_TEST_CLASS_NAME_(test_suite_name, test_name)::TestBody()
+      |                                                            ^
+[1/2] Processing file /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/src/vimbax_frame_source.cpp.
+10198 warnings generated.
+[2/2] Processing file /home/labuser/workspace/projects/venimapping-image-acq-step-4-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp.
+21646 warnings generated.

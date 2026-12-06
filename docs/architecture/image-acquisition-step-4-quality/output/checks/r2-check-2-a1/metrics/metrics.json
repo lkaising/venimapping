@@ -1,0 +1,465 @@
+{
+  "size": {
+    "files": {
+      "src/venimapping_camera/CMakeLists.txt": {
+        "lines": 124,
+        "code_lines": 81,
+        "comment_lines": 1,
+        "comment_words": 6,
+        "code_tokens": 201
+      },
+      "src/venimapping_camera/include/venimapping_camera/vimbax_frame_source.hpp": {
+        "lines": 47,
+        "code_lines": 26,
+        "comment_lines": 2,
+        "comment_words": 22,
+        "code_tokens": 198
+      },
+      "src/venimapping_camera/src/vimbax_frame_source.cpp": {
+        "lines": 169,
+        "code_lines": 123,
+        "comment_lines": 7,
+        "comment_words": 81,
+        "code_tokens": 844
+      },
+      "src/venimapping_camera/test/vimbax_frame_source_test.cpp": {
+        "lines": 384,
+        "code_lines": 313,
+        "comment_lines": 14,
+        "comment_words": 164,
+        "code_tokens": 2736
+      }
+    },
+    "groups": {
+      "production": {
+        "lines": 216,
+        "code_lines": 149,
+        "comment_lines": 9,
+        "comment_words": 103,
+        "code_tokens": 1042
+      },
+      "tests": {
+        "lines": 384,
+        "code_lines": 313,
+        "comment_lines": 14,
+        "comment_words": 164,
+        "code_tokens": 2736
+      },
+      "cmake": {
+        "lines": 124,
+        "code_lines": 81,
+        "comment_lines": 1,
+        "comment_words": 6,
+        "code_tokens": 201
+      }
+    }
+  },
+  "complexity": {
+    "functions": [
+      {
+        "file": "src/venimapping_camera/src/vimbax_frame_source.cpp",
+        "line": 27,
+        "col": 27,
+        "name": "image_topic",
+        "complexity": 1,
+        "lines": 6,
+        "statements": 4,
+        "branches": 1
+      },
+      {
+        "file": "src/venimapping_camera/src/vimbax_frame_source.cpp",
+        "line": 41,
+        "col": 32,
+        "name": "realtime_ns",
+        "complexity": 0,
+        "lines": 3,
+        "statements": 1,
+        "branches": 0
+      },
+      {
+        "file": "src/venimapping_camera/src/vimbax_frame_source.cpp",
+        "line": 47,
+        "col": 57,
+        "name": "steady_now",
+        "complexity": 0,
+        "lines": 2,
+        "statements": 1,
+        "branches": 0
+      },
+      {
+        "file": "src/venimapping_camera/src/vimbax_frame_source.cpp",
+        "line": 62,
+        "col": 31,
+        "name": "create_reader",
+        "complexity": 1,
+        "lines": 20,
+        "statements": 11,
+        "branches": 0
+      },
+      {
+        "file": "src/venimapping_camera/src/vimbax_frame_source.cpp",
+        "line": 85,
+        "col": 31,
+        "name": "on_image",
+        "complexity": 0,
+        "lines": 15,
+        "statements": 4,
+        "branches": 0
+      },
+      {
+        "file": "src/venimapping_camera/src/vimbax_frame_source.cpp",
+        "line": 103,
+        "col": 65,
+        "name": "create",
+        "complexity": 3,
+        "lines": 23,
+        "statements": 9,
+        "branches": 1
+      },
+      {
+        "file": "src/venimapping_camera/src/vimbax_frame_source.cpp",
+        "line": 138,
+        "col": 65,
+        "name": "subscribe",
+        "complexity": 0,
+        "lines": 2,
+        "statements": 1,
+        "branches": 0
+      },
+      {
+        "file": "src/venimapping_camera/src/vimbax_frame_source.cpp",
+        "line": 144,
+        "col": 32,
+        "name": "matched_publishers",
+        "complexity": 1,
+        "lines": 7,
+        "statements": 3,
+        "branches": 0
+      },
+      {
+        "file": "src/venimapping_camera/src/vimbax_frame_source.cpp",
+        "line": 154,
+        "col": 31,
+        "name": "open_admission",
+        "complexity": 0,
+        "lines": 2,
+        "statements": 1,
+        "branches": 0
+      },
+      {
+        "file": "src/venimapping_camera/src/vimbax_frame_source.cpp",
+        "line": 159,
+        "col": 25,
+        "name": "close_admission",
+        "complexity": 0,
+        "lines": 2,
+        "statements": 1,
+        "branches": 0
+      },
+      {
+        "file": "src/venimapping_camera/src/vimbax_frame_source.cpp",
+        "line": 164,
+        "col": 37,
+        "name": "stats",
+        "complexity": 0,
+        "lines": 2,
+        "statements": 1,
+        "branches": 0
+      },
+      {
+        "file": "src/venimapping_camera/test/vimbax_frame_source_test.cpp",
+        "line": 47,
+        "col": 8,
+        "name": "SetUp",
+        "complexity": 0,
+        "lines": 0,
+        "statements": 1,
+        "branches": 0
+      },
+      {
+        "file": "src/venimapping_camera/test/vimbax_frame_source_test.cpp",
+        "line": 48,
+        "col": 8,
+        "name": "TearDown",
+        "complexity": 0,
+        "lines": 0,
+        "statements": 1,
+        "branches": 0
+      },
+      {
+        "file": "src/venimapping_camera/test/vimbax_frame_source_test.cpp",
+        "line": 51,
+        "col": 13,
+        "name": "test_namespace",
+        "complexity": 0,
+        "lines": 2,
+        "statements": 1,
+        "branches": 0
+      },
+      {
+        "file": "src/venimapping_camera/test/vimbax_frame_source_test.cpp",
+        "line": 56,
+        "col": 13,
+        "name": "test_topic",
+        "complexity": 0,
+        "lines": 2,
+        "statements": 1,
+        "branches": 0
+      },
+      {
+        "file": "src/venimapping_camera/test/vimbax_frame_source_test.cpp",
+        "line": 61,
+        "col": 31,
+        "name": "make_node",
+        "complexity": 0,
+        "lines": 3,
+        "statements": 2,
+        "branches": 0
+      },
+      {
+        "file": "src/venimapping_camera/test/vimbax_frame_source_test.cpp",
+        "line": 67,
+        "col": 36,
+        "name": "make_source",
+        "complexity": 0,
+        "lines": 4,
+        "statements": 9,
+        "branches": 2
+      },
+      {
+        "file": "src/venimapping_camera/test/vimbax_frame_source_test.cpp",
+        "line": 76,
+        "col": 37,
+        "name": "make_driver_publisher",
+        "complexity": 0,
+        "lines": 3,
+        "statements": 2,
+        "branches": 0
+      },
+      {
+        "file": "src/venimapping_camera/test/vimbax_frame_source_test.cpp",
+        "line": 82,
+        "col": 36,
+        "name": "subscribe",
+        "complexity": 0,
+        "lines": 4,
+        "statements": 9,
+        "branches": 2
+      },
+      {
+        "file": "src/venimapping_camera/test/vimbax_frame_source_test.cpp",
+        "line": 91,
+        "col": 6,
+        "name": "wait_until",
+        "complexity": 5,
+        "lines": 13,
+        "statements": 12,
+        "branches": 3
+      },
+      {
+        "file": "src/venimapping_camera/test/vimbax_frame_source_test.cpp",
+        "line": 108,
+        "col": 6,
+        "name": "wait_for_match",
+        "complexity": 1,
+        "lines": 4,
+        "statements": 2,
+        "branches": 0
+      },
+      {
+        "file": "src/venimapping_camera/test/vimbax_frame_source_test.cpp",
+        "line": 112,
+        "col": 34,
+        "name": "lambda",
+        "complexity": 1,
+        "lines": 0,
+        "statements": 0,
+        "branches": 0
+      },
+      {
+        "file": "src/venimapping_camera/test/vimbax_frame_source_test.cpp",
+        "line": 117,
+        "col": 42,
+        "name": "find_graph_reader",
+        "complexity": 2,
+        "lines": 6,
+        "statements": 4,
+        "branches": 0
+      },
+      {
+        "file": "src/venimapping_camera/test/vimbax_frame_source_test.cpp",
+        "line": 121,
+        "col": 53,
+        "name": "lambda",
+        "complexity": 1,
+        "lines": 0,
+        "statements": 0,
+        "branches": 0
+      },
+      {
+        "file": "src/venimapping_camera/test/vimbax_frame_source_test.cpp",
+        "line": 127,
+        "col": 14,
+        "name": "host_now_ns",
+        "complexity": 0,
+        "lines": 2,
+        "statements": 1,
+        "branches": 0
+      },
+      {
+        "file": "src/venimapping_camera/test/vimbax_frame_source_test.cpp",
+        "line": 132,
+        "col": 14,
+        "name": "admitted_stamp",
+        "complexity": 0,
+        "lines": 2,
+        "statements": 1,
+        "branches": 0
+      },
+      {
+        "file": "src/venimapping_camera/test/vimbax_frame_source_test.cpp",
+        "line": 137,
+        "col": 24,
+        "name": "make_image",
+        "complexity": 0,
+        "lines": 13,
+        "statements": 11,
+        "branches": 0
+      },
+      {
+        "file": "src/venimapping_camera/test/vimbax_frame_source_test.cpp",
+        "line": 153,
+        "col": 27,
+        "name": "take_frame",
+        "complexity": 1,
+        "lines": 8,
+        "statements": 13,
+        "branches": 3
+      },
+      {
+        "file": "src/venimapping_camera/test/vimbax_frame_source_test.cpp",
+        "line": 167,
+        "col": 12,
+        "name": "Spinner",
+        "complexity": 2,
+        "lines": 7,
+        "statements": 5,
+        "branches": 1
+      },
+      {
+        "file": "src/venimapping_camera/test/vimbax_frame_source_test.cpp",
+        "line": 170,
+        "col": 28,
+        "name": "lambda",
+        "complexity": 1,
+        "lines": 0,
+        "statements": 0,
+        "branches": 0
+      },
+      {
+        "file": "src/venimapping_camera/test/vimbax_frame_source_test.cpp",
+        "line": 182,
+        "col": 1,
+        "name": "Adapter.TopicName",
+        "complexity": 0,
+        "lines": 9,
+        "statements": 18,
+        "branches": 4
+      },
+      {
+        "file": "src/venimapping_camera/test/vimbax_frame_source_test.cpp",
+        "line": 194,
+        "col": 1,
+        "name": "Adapter.EmptyNamespace",
+        "complexity": 0,
+        "lines": 6,
+        "statements": 16,
+        "branches": 4
+      },
+      {
+        "file": "src/venimapping_camera/test/vimbax_frame_source_test.cpp",
+        "line": 203,
+        "col": 1,
+        "name": "Adapter.QosMatches",
+        "complexity": 0,
+        "lines": 11,
+        "statements": 24,
+        "branches": 6
+      },
+      {
+        "file": "src/venimapping_camera/test/vimbax_frame_source_test.cpp",
+        "line": 217,
+        "col": 1,
+        "name": "Adapter.QosIsBestEffort",
+        "complexity": 0,
+        "lines": 17,
+        "statements": 49,
+        "branches": 12
+      },
+      {
+        "file": "src/venimapping_camera/test/vimbax_frame_source_test.cpp",
+        "line": 237,
+        "col": 1,
+        "name": "Adapter.Conversion",
+        "complexity": 0,
+        "lines": 27,
+        "statements": 95,
+        "branches": 24
+      },
+      {
+        "file": "src/venimapping_camera/test/vimbax_frame_source_test.cpp",
+        "line": 267,
+        "col": 1,
+        "name": "Adapter.SequenceAcrossDiscards",
+        "complexity": 0,
+        "lines": 29,
+        "statements": 90,
+        "branches": 22
+      },
+      {
+        "file": "src/venimapping_camera/test/vimbax_frame_source_test.cpp",
+        "line": 299,
+        "col": 1,
+        "name": "Adapter.StampBasis",
+        "complexity": 0,
+        "lines": 18,
+        "statements": 50,
+        "branches": 12
+      },
+      {
+        "file": "src/venimapping_camera/test/vimbax_frame_source_test.cpp",
+        "line": 320,
+        "col": 1,
+        "name": "Adapter.NoPixelCopy",
+        "complexity": 0,
+        "lines": 38,
+        "statements": 72,
+        "branches": 16
+      },
+      {
+        "file": "src/venimapping_camera/test/vimbax_frame_source_test.cpp",
+        "line": 361,
+        "col": 1,
+        "name": "Adapter.TransportLostPresent",
+        "complexity": 0,
+        "lines": 19,
+        "statements": 42,
+        "branches": 10
+      }
+    ],
+    "groups": {
+      "production": {
+        "complexity": 6,
+        "functions": 11,
+        "function_lines": 84
+      },
+      "tests": {
+        "complexity": 14,
+        "functions": 28,
+        "function_lines": 247
+      }
+    },
+    "error": ""
+  },
+  "error": ""
+}

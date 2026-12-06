@@ -1,0 +1,189 @@
+{
+  "round": 2,
+  "fixes": [
+    {
+      "id": "r2-1",
+      "status": "applied",
+      "check": "Compared the banner with the one-line Purpose in `vimbax_camera_gateway.cpp`.",
+      "reason": "Put the adapter Purpose on one line. The banner is outside the code and comment counts.",
+      "code_delta": 0,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-2",
+      "status": "applied",
+      "check": "Read the QoS reasons in design section 7 and found the sole use of `kReaderDepth` in `create_reader`.",
+      "reason": "Replaced the two QoS comments with one section 7 citation above the reader QoS.",
+      "code_delta": 0,
+      "comment_delta": -1
+    },
+    {
+      "id": "r2-3",
+      "status": "applied",
+      "check": "Checked that GCC 13 libstdc++ defines `system_clock::duration` as `std::chrono::nanoseconds`.",
+      "reason": "Used direct nanosecond construction in `realtime_ns` to return the same count in one line.",
+      "code_delta": -2,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-4",
+      "status": "applied",
+      "check": "Read the ROS QoS setters and both `create_subscription` paths, including the retry without the loss event.",
+      "reason": "Initialized a const QoS value in one line. Both reader paths get BEST_EFFORT, KEEP_LAST 2, and VOLATILE.",
+      "code_delta": -1,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-5",
+      "status": "applied",
+      "check": "Read the lambda and its two calls through `create_subscription`. Checked the repo's clang-format settings.",
+      "reason": "Put the callback on one line. It still moves the same const shared pointer into `on_image`.",
+      "code_delta": -2,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-6",
+      "status": "applied",
+      "check": "Checked the RMW `size_t` field and the mutex-protected `std::optional<std::uint64_t>` setter in `FrameFanout`.",
+      "reason": "Passed the RMW total directly to `set_transport_lost`. The optional still holds the same count.",
+      "code_delta": 0,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-7",
+      "status": "applied",
+      "check": "Read the signed seconds and unsigned nanoseconds types in `Time.msg` and checked the 64-bit product and sum.",
+      "reason": "Put the stamp arithmetic in `host_stamp_ns`. The signed 64-bit multiplier widens the seconds before multiplication.",
+      "code_delta": -1,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-8",
+      "status": "applied",
+      "check": "Compared the test banner with the one-line Purpose in `gateway_support/vimbax_service_calls.cpp`.",
+      "reason": "Put the test Purpose on one line and kept the RELIABLE test publisher and driver-free setup in the text.",
+      "code_delta": 0,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-9",
+      "status": "applied",
+      "check": "Read both uses of `kDriverDepth` in the test publisher and the `NoPixelCopy` observer reader.",
+      "reason": "Removed the comment that repeats `kDriverDepth`. Both uses still set KEEP_LAST 10.",
+      "code_delta": 0,
+      "comment_delta": -1
+    },
+    {
+      "id": "r2-10",
+      "status": "applied",
+      "check": "Read `Adapter::SetUp` and `Adapter::TearDown`, which pair `rclcpp::init` with `rclcpp::shutdown`.",
+      "reason": "Removed the fixture comment that describes the init and shutdown calls.",
+      "code_delta": 0,
+      "comment_delta": -1
+    },
+    {
+      "id": "r2-11",
+      "status": "applied",
+      "check": "Found one `test_node_name` caller and compared the name, namespace, and options passed to the node.",
+      "reason": "Moved the PID-based name into `make_node` and removed the single-use function.",
+      "code_delta": -3,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-12",
+      "status": "applied",
+      "check": "Followed the success and error paths through gtest's `EXPECT_TRUE` and GCC 13's rvalue `expected::value_or`.",
+      "reason": "Used `EXPECT_TRUE` and `value_or` in `make_source`. Success moves the source pointer. A failure reports the error once and returns null.",
+      "code_delta": -3,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-13",
+      "status": "applied",
+      "check": "Read the `reliable` and `durability_volatile` setters and checked the test publisher profile against design section 11.",
+      "reason": "Initialized the test publisher QoS in one line with RELIABLE, KEEP_LAST 10, and VOLATILE.",
+      "code_delta": -1,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-14",
+      "status": "applied",
+      "check": "Read the subscription result type and followed both result paths. Checked the caller assertions for the returned pointer.",
+      "reason": "Used `EXPECT_TRUE` and `value_or` in the test `subscribe` helper. Success moves the subscription pointer. A failure reports the error once and returns null.",
+      "code_delta": -3,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-15",
+      "status": "applied",
+      "check": "Checked the GCC 13 clock duration and traced `host_now_ns` to `admitted_stamp` and `SequenceAcrossDiscards`.",
+      "reason": "Used direct nanosecond construction in `host_now_ns` to keep the epoch count in one line.",
+      "code_delta": -2,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-16",
+      "status": "applied",
+      "check": "Read `admitted_stamp` and confirmed that `std::max` already makes the stamp exceed the epoch boundary.",
+      "reason": "Removed the comment above `admitted_stamp`. The formula still selects the larger of host time and boundary plus one.",
+      "code_delta": 0,
+      "comment_delta": -1
+    },
+    {
+      "id": "r2-17",
+      "status": "applied",
+      "check": "Read GCC 13's range fill and checked the 12 bytes and the padded rows required by review fix x3.",
+      "reason": "Replaced the index loop with `std::ranges::iota`. The payload still contains bytes `0x10` through `0x1B`. Moved the existing comment above the call.",
+      "code_delta": -2,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-18",
+      "status": "applied",
+      "check": "Followed the error, empty result, and frame paths through `take_frame` and its callers.",
+      "reason": "Used `EXPECT_TRUE` for the empty result check. The early return still reports an error once without checking the optional.",
+      "code_delta": -2,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-19",
+      "status": "applied",
+      "check": "Checked `jthread` shutdown, executor member order, deleted executor copy operations, and every `Spinner` lifetime.",
+      "reason": "Used `std::jthread` to stop and join the spin thread before executor destruction. The executor member prevents copying or moving `Spinner`.",
+      "code_delta": -10,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-20",
+      "status": "applied",
+      "check": "Checked the task's GCC-only rule and the three warning options that GCC already received.",
+      "reason": "Removed the compiler guard around the existing warning options.",
+      "code_delta": -2,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-21",
+      "status": "applied",
+      "check": "Compared the three private include paths with CMake 3.20 relative path resolution and design section 12.",
+      "reason": "Used relative `src` in the three PRIVATE include calls. Each path still resolves to the package's `src` directory.",
+      "code_delta": -3,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-22",
+      "status": "applied",
+      "check": "Compared the header install arguments, including the trailing directory slash and the `*.hpp` pattern.",
+      "reason": "Put the header install call on one line. The source, destination, and pattern are identical.",
+      "code_delta": -1,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-23",
+      "status": "applied",
+      "check": "Checked the probe install arguments and the separate gateway library install call against the section 12 layout.",
+      "reason": "Put the probe install call on one line. Its destination is still `lib/${PROJECT_NAME}`.",
+      "code_delta": -1,
+      "comment_delta": 0
+    }
+  ]
+}

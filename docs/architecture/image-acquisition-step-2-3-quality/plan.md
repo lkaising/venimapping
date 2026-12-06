@@ -9,10 +9,20 @@ readability, logic, structure, and best practice. It does not change what
 the code does, and it keeps each endpoint of steps 2 and 3.
 
 The runner code that the steps share is the harness core in
-`docs/architecture/image-acquisition-harness/`. This folder holds the step
-part: `step.py` (the step config, the stage handlers, the skip rules, and
-the preflight items), `checks.py`, `records.py`, `report.py`,
-`settings.json`, the prompts, and the dry run.
+`docs/architecture/image-acquisition-harness/`. The code that the quality
+steps share is the quality module in
+`docs/architecture/image-acquisition-harness/quality/`: the checks, the
+agent records, the report, the stage handlers, the skip rules, and the
+preflight items. This folder holds the step part: `step.py` (the data of
+the step and its check list), `settings.json`, the prompts, and the dry
+run.
+
+The quality module came from this folder on 2026-12-05, when step 4
+quality became its second user. The move changed no behavior. The dry run
+gives the same checks in the same order, and the same prompts, `RUN.md`,
+and `report.md` apart from times, hashes, PIDs, and durations. The step
+2-3 exit checks that this step reuses moved into the quality module too,
+so this folder no longer loads the step 2-3 `checks.py` by its path.
 
 The code quality is the purpose of the run. The harness only carries it.
 The audit and fix prompts tell the agents what to look for and how deep to
@@ -146,8 +156,7 @@ changes these parts.
 The agents may change only these files. A write to another file fails the
 agent stage, and the runner imports nothing from it.
 
-1. In full: the 11 files of `STEP2_NEW` and `STEP3_NEW` in the step 2-3
-   `checks.py`.
+1. In full: the 11 files of `STEP2_NEW` and `STEP3_NEW` in `step.py`.
 2. In part: `include/venimapping_camera/types/error.hpp` and
    `CMakeLists.txt`. Only the lines that step 2-3 added are open. The
    baseline stage finds them with `git diff -U0 9a17af636b7 <run base>` and
@@ -162,8 +171,8 @@ and the `venimapping_camera_frame_api` block).
 
 ## Checks
 
-Each check stage runs these checks. The S ids are the step 2-3 checks,
-imported from the step 2-3 `checks.py`.
+Each check stage runs these checks. The S ids are the step 2-3 exit checks.
+The quality module holds them, and `step.py` lists them.
 
 | Check | What the runner does | Section 5 item |
 |---|---|---|

@@ -14,24 +14,16 @@
 
 namespace venimapping::camera {
 
-// Keeps one reader on <namespace>/image_raw for its whole life, so the reader stays
-// matched between requests. The QoS is fixed at BEST_EFFORT, KEEP_LAST 2, VOLATILE,
-// because a RELIABLE reader can block the driver in publish.
-//
-// The image and message_lost callbacks run on the thread that spins the node.
-// Stop that thread before the adapter is destroyed, because the callbacks use the
-// adapter state.
+// Stop and join the node's executor before destruction. See design section 7.
 class VimbaXFrameSource final : public FrameSource {
  public:
-  // node must outlive the adapter. The reader uses the default callback group of node.
-  // Each failure, also an empty camera_namespace, returns kSourceCreateFailed.
+  // The node must outlive the adapter. See design section 7.
   [[nodiscard]] static Expected<std::unique_ptr<VimbaXFrameSource>> create(
       rclcpp::Node& node,
       const std::string& camera_namespace);
 
   ~VimbaXFrameSource() override;
 
-  // The callbacks keep the address of the adapter state.
   VimbaXFrameSource(const VimbaXFrameSource&) = delete;
   VimbaXFrameSource(VimbaXFrameSource&&) = delete;
   VimbaXFrameSource& operator=(const VimbaXFrameSource&) = delete;
@@ -39,14 +31,12 @@ class VimbaXFrameSource final : public FrameSource {
 
   [[nodiscard]] Expected<std::unique_ptr<FrameSubscription>> subscribe(
       const SubscribeOptions& options) override;
-  // Zero also when the middleware cannot give the count.
   [[nodiscard]] std::size_t matched_publishers() const override;
   [[nodiscard]] EpochStart open_admission(std::uint8_t significant_bits) override;
   void close_admission() noexcept override;
   [[nodiscard]] FrameSourceStats stats() const override;
 
  private:
-  // Defined in the source file, so the installed header names no private type of the package.
   struct Impl;
 
   explicit VimbaXFrameSource(std::unique_ptr<Impl> impl) noexcept;

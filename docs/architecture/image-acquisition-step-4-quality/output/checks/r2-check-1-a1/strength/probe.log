@@ -1,0 +1,31 @@
+Dumping quality_value_kMatchLimit:
+VarDecl 0x73307a221dd8 <probe.cpp:3:1, col:44> col:16 quality_value_kMatchLimit 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>' constexpr cinit
+|-value: Struct
+| `-field: Int 2000
+`-CXXConstructExpr 0x73307a223a00 <col:44> 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>' 'void (const duration<long, ratio<1, 1000>> &) noexcept'
+  `-DeclRefExpr 0x73307a221e40 <col:44> 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>' lvalue Var 0x73307b183f80 'kMatchLimit' 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>'
+
+Dumping quality_value_kWidth:
+VarDecl 0x73307a223ab0 <probe.cpp:4:1, col:39> col:16 quality_value_kWidth 'const std::uint32_t':'const unsigned int' constexpr cinit
+|-value: Int 4
+`-ImplicitCastExpr 0x73307a223c40 <col:39> 'std::uint32_t':'unsigned int' <LValueToRValue>
+  `-DeclRefExpr 0x73307a223c20 <col:39> 'const std::uint32_t':'const unsigned int' lvalue Var 0x73307b188688 'kWidth' 'const std::uint32_t':'const unsigned int' non_odr_use_constant
+
+Dumping quality_value_kHeight:
+VarDecl 0x73307a223cd8 <probe.cpp:5:1, col:40> col:16 quality_value_kHeight 'const std::uint32_t':'const unsigned int' constexpr cinit
+|-value: Int 2
+`-ImplicitCastExpr 0x73307a223e40 <col:40> 'std::uint32_t':'unsigned int' <LValueToRValue>
+  `-DeclRefExpr 0x73307a223e20 <col:40> 'const std::uint32_t':'const unsigned int' lvalue Var 0x73307b1887e0 'kHeight' 'const std::uint32_t':'const unsigned int' non_odr_use_constant
+
+Dumping quality_value_kStep:
+VarDecl 0x73307a223ed8 <probe.cpp:6:1, col:38> col:16 quality_value_kStep 'const std::uint32_t':'const unsigned int' constexpr cinit
+|-value: Int 6
+`-ImplicitCastExpr 0x73307a224040 <col:38> 'std::uint32_t':'unsigned int' <LValueToRValue>
+  `-DeclRefExpr 0x73307a224020 <col:38> 'const std::uint32_t':'const unsigned int' lvalue Var 0x73307b188938 'kStep' 'const std::uint32_t':'const unsigned int' non_odr_use_constant
+
+Dumping quality_value_kCameraClockStampNs:
+VarDecl 0x73307a2240d8 <probe.cpp:7:1, col:52> col:16 quality_value_kCameraClockStampNs 'const std::int64_t':'const long' constexpr cinit
+|-value: Int 12673000000000
+`-ImplicitCastExpr 0x73307a224270 <col:52> 'std::int64_t':'long' <LValueToRValue>
+  `-DeclRefExpr 0x73307a224250 <col:52> 'const std::int64_t':'const long' lvalue Var 0x73307b188f70 'kCameraClockStampNs' 'const std::int64_t':'const long' non_odr_use_constant
+

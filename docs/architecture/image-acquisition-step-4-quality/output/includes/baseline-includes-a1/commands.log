@@ -1,0 +1,94 @@
+# The include audit refuses a variable that points into the checkout. Left out: AMENT_PREFIX_PATH, CMAKE_PREFIX_PATH, COLCON_DEFAULTS_FILE, COLCON_PREFIX_PATH, LD_LIBRARY_PATH, PWD
+
+$ scripts/audit-includes.sh
+
+[venimapping] ==> copying the working tree to a scratch workspace
+[venimapping] scratch workspace: /tmp/venimapping-include-audit.J9lwXX/ws
+
+[venimapping] ==> loading the environment (scripts/env.sh from the snapshot)
+[32m[venimapping] jazzy=active driver=active gentl=active rmw=rmw_cyclonedds_cpp venv=none overlay=not built[0m
+
+[venimapping] ==> building the untouched snapshot
+[venimapping] $ colcon build --symlink-install
+  Starting >>> venimapping_bringup
+  Starting >>> venimapping_camera
+  --- stderr: venimapping_bringup
+  CMake Warning:
+    Manually-specified variables were not used by the project:
+  
+      CMAKE_EXPORT_COMPILE_COMMANDS
+  
+  
+  ---
+  Finished <<< venimapping_bringup [1.10s]
+  Finished <<< venimapping_camera [15.2s]
+  
+  Summary: 2 packages finished [15.3s]
+    1 package had stderr output: venimapping_bringup
+
+[venimapping] ==> deriving compile environments from the CMake targets
+[venimapping] 16 compile environments, 13 source checks
+
+[venimapping] ==> compiling each header alone and each source, before any removal
+[venimapping] 22 headers compile alone and 13 sources pass
+
+[venimapping] ==> trying removals bottom-up
+[venimapping] 119 candidates in 29 files, 8 directives not tried
+[venimapping] [1/29] src/venimapping_camera/include/venimapping_camera/types/camera_status.hpp: 0 of 4 removable
+[venimapping] [2/29] src/venimapping_camera/include/venimapping_camera/types/error.hpp: 0 of 3 removable
+[venimapping] [3/29] src/venimapping_camera/include/venimapping_camera/types/acquisition_error.hpp: 0 of 1 removable
+[venimapping] [4/29] src/venimapping_camera/include/venimapping_camera/types/expected.hpp: 0 of 2 removable
+[venimapping] [5/29] src/venimapping_camera/include/venimapping_camera/image_frame.hpp: 0 of 3 removable
+[venimapping] [6/29] src/venimapping_camera/include/venimapping_camera/frame_source.hpp: 0 of 2 removable
+[venimapping] [7/29] src/venimapping_camera/include/venimapping_camera/types/feature_enum_info.hpp: 0 of 2 removable
+[venimapping] [8/29] src/venimapping_camera/include/venimapping_camera/types/feature_info_list.hpp: 0 of 3 removable
+[venimapping] [9/29] src/venimapping_camera/include/venimapping_camera/types/feature_int_info.hpp: 0 of 1 removable
+[venimapping] [10/29] src/venimapping_camera/include/venimapping_camera/types/feature_list.hpp: 0 of 2 removable
+[venimapping] [11/29] src/venimapping_camera/include/venimapping_camera/types/feature_module.hpp: 0 of 1 removable
+[venimapping] [12/29] src/venimapping_camera/include/venimapping_camera/types/feature_raw_value.hpp: 0 of 2 removable
+[venimapping] [13/29] src/venimapping_camera/include/venimapping_camera/camera_gateway.hpp: 0 of 10 removable
+[venimapping] [14/29] src/venimapping_camera/include/venimapping_camera/vimbax_camera_gateway.hpp: 0 of 30 removable
+[venimapping] [15/29] src/venimapping_camera/include/venimapping_camera/vimbax_frame_source.hpp: 0 of 2 removable
+[venimapping] [16/29] src/venimapping_camera/probes/camera_gateway_probe.cpp: 0 of 2 removable
+[venimapping] [17/29] src/venimapping_camera/src/frame_support/frame_fanout.hpp: 0 of 3 removable
+[venimapping] [18/29] src/venimapping_camera/src/frame_support/frame_fanout.cpp: 0 of 2 removable
+[venimapping] [19/29] src/venimapping_camera/src/gateway_support/gateway_errors.hpp: 0 of 1 removable
+[venimapping] [20/29] src/venimapping_camera/src/gateway_support/vimbax_response_conversion.hpp: 0 of 16 removable
+[venimapping] [21/29] src/venimapping_camera/src/gateway_support/vimbax_service_calls.hpp: 0 of 5 removable
+[venimapping] [22/29] src/venimapping_camera/src/image_frame.cpp: 0 of 2 removable
+[venimapping] [23/29] src/venimapping_camera/src/vimbax_camera_gateway.cpp: 0 of 2 removable
+[venimapping] [24/29] src/venimapping_camera/src/vimbax_frame_source.cpp: 0 of 3 removable
+[venimapping] [25/29] src/venimapping_camera/test/acquisition_error_test.cpp: 0 of 2 removable
+[venimapping] [26/29] src/venimapping_camera/test/fakes/test_clock.hpp: 0 of 1 removable
+[venimapping] [27/29] src/venimapping_camera/test/frame_fanout_test.cpp: 0 of 4 removable
+[venimapping] [28/29] src/venimapping_camera/test/image_frame_test.cpp: 0 of 3 removable
+[venimapping] [29/29] src/venimapping_camera/test/vimbax_frame_source_test.cpp: 0 of 5 removable
+
+[venimapping] ==> compiling each header alone and each source, with all removals in place
+
+[venimapping] ==> building the workspace from scratch with all removals in place
+[venimapping] $ colcon build --symlink-install
+  Starting >>> venimapping_bringup
+  Starting >>> venimapping_camera
+  --- stderr: venimapping_bringup
+  CMake Warning:
+    Manually-specified variables were not used by the project:
+  
+      CMAKE_EXPORT_COMPILE_COMMANDS
+  
+  
+  ---
+  Finished <<< venimapping_bringup [1.09s]
+  Finished <<< venimapping_camera [15.3s]
+  
+  Summary: 2 packages finished [15.4s]
+    1 package had stderr output: venimapping_bringup
+
+[venimapping] include audit verified
+[venimapping]   include directives examined: 127
+[venimapping]   verified removable together: 0
+[venimapping]   standalone header checks:    22 of 22 passed
+[venimapping]   clean full build:            passed
+[venimapping]   report:                      build/include-audit/report.txt
+[exit 0, 170.55 s]
+

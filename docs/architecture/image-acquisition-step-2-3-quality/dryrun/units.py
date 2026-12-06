@@ -20,9 +20,9 @@ import shutil
 from pathlib import Path
 from types import SimpleNamespace
 
-import checks
-import records
 from core import statics
+from quality import checks, records
+from step import CONFIG
 
 PKG = "src/venimapping_camera"
 INC = f"{PKG}/include/venimapping_camera"
@@ -212,6 +212,7 @@ def interface_context(tree: Path, log: Path) -> checks.Context:
         prefix=[],
         step23_base="",
         clang=["clang++-20"],
+        cfg=CONFIG,
     )
 
 
@@ -519,12 +520,12 @@ def records_checks(c, root: Path) -> None:
         state={"stages": {}},
         outputs=lambda stage: ["r1/findings.md", "r1/findings.json"],
     )
-    (folder / "findings.md").write_text("".join(f"## {rel}\n" for rel in checks.FILES))
+    (folder / "findings.md").write_text("".join(f"## {rel}\n" for rel in CONFIG.files))
     (folder / "findings.json").write_text(
         json.dumps({"round": 1, "findings": [good, shallow], "earlier_fixes": []})
     )
     attempt: dict = {}
-    problems = records.check_findings(run, {"kind": "r1-audit"}, attempt, out)
+    problems = records.check_findings(CONFIG, run, {"kind": "r1-audit"}, attempt, out)
     c.check(
         problems
         == [
@@ -538,9 +539,9 @@ def records_checks(c, root: Path) -> None:
     (folder / "findings.json").write_text(
         json.dumps({"round": 1, "findings": [good], "earlier_fixes": []})
     )
-    problems = records.check_findings(run, {"kind": "r1-audit"}, attempt, out)
+    problems = records.check_findings(CONFIG, run, {"kind": "r1-audit"}, attempt, out)
     c.check(
-        len(problems) == len(checks.FILES) - 1,
+        len(problems) == len(CONFIG.files) - 1,
         "units: the findings check rejects findings.md without a section for each file",
         str(problems[:2]),
     )
@@ -560,7 +561,9 @@ def records_checks(c, root: Path) -> None:
             }
         )
     )
-    problems = records.check_fixes(run, {"kind": "r1-fix"}, {"changed": []}, out)
+    problems = records.check_fixes(
+        CONFIG, run, {"kind": "r1-fix"}, {"changed": []}, out
+    )
     c.check(
         problems == ["fixes.json marks 1 findings applied, but no file changed"],
         "units: the fix check rejects an applied finding with no changed file",

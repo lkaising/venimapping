@@ -1,8 +1,7 @@
 // -----------------------------------------------------------------------------
 //  Filename: vimbax_frame_source.cpp
 //
-//  Purpose:  Implements the frame source adapter: the image_raw reader, the message
-//            conversion, the publisher match count, and the RMW loss events.
+//  Purpose:  Implements the frame source adapter over the Vimba X driver image_raw topic.
 //
 //  Copyright (C) 2026 Logan Kaising.  All rights reserved.
 // -----------------------------------------------------------------------------
@@ -19,37 +18,30 @@ namespace venimapping::camera {
 
 namespace {
 
-constexpr std::string_view kImageLeaf = "image_raw";
+using Image = sensor_msgs::msg::Image;
 
-// Depth 2 gives the executor one extra unread sample before DDS overwrites one.
-// An overwrite inside DDS raises no event, but an eviction in a project queue is counted.
 constexpr std::size_t kReaderDepth = 2;
 
 constexpr std::int64_t kNanosecondsPerSecond = 1'000'000'000;
 
-// The gateway uses the same name rule for its services.
 [[nodiscard]] std::string image_topic(std::string_view camera_namespace)
 {
   while (camera_namespace.ends_with('/')) {
     camera_namespace.remove_suffix(1);
   }
 
-  return std::format("{}/{}", camera_namespace, kImageLeaf);
+  return std::format("{}/image_raw", camera_namespace);
 }
 
 }  // namespace
 
 struct VimbaXFrameSource::Impl {
-  // A nested type and not one in an anonymous namespace, because Impl has external linkage.
   class Clock final : public frame_support::FrameFanoutClock {
    public:
     [[nodiscard]] std::int64_t realtime_ns() const override
     {
-      // The driver stamps with host CLOCK_REALTIME when use_ros_time is true, and
-      // system_clock reads the same clock.
-      return std::chrono::duration_cast<std::chrono::nanoseconds>(
-                 std::chrono::system_clock::now().time_since_epoch())
-          .count();
+      // See design section 7 for the host CLOCK_REALTIME stamp basis.
+      return std::chrono::nanoseconds{std::chrono::system_clock::now().time_since_epoch()}.count();
     }
 
     [[nodiscard]] std::chrono::steady_clock::time_point steady_now() const override
@@ -59,45 +51,38 @@ struct VimbaXFrameSource::Impl {
   };
 
   void create_reader(rclcpp::Node& node, const std::string& topic);
-  void on_image(std::shared_ptr<const sensor_msgs::msg::Image> message);
+  void on_image(Image::ConstSharedPtr message);
 
-  // FrameFanout borrows the clock, so the clock comes first and is destroyed last.
+  // The clock outlives the fan-out. Destroy the reader before the fan-out.
   Clock production_clock;
   frame_support::FrameFanout fanout{production_clock};
-  // Last, so the reader and its callbacks go away before the fan-out that they use.
-  rclcpp::Subscription<sensor_msgs::msg::Image>::SharedPtr subscription;
+  rclcpp::Subscription<Image>::SharedPtr subscription;
 };
 
 void VimbaXFrameSource::Impl::create_reader(rclcpp::Node& node, const std::string& topic)
 {
-  // BEST_EFFORT, because a RELIABLE reader can block the driver in publish (T9).
-  rclcpp::QoS qos{rclcpp::KeepLast{kReaderDepth}};
-  qos.best_effort().durability_volatile();
+  // See design section 7 for why the reader is BEST_EFFORT with depth 2.
+  const auto qos = rclcpp::QoS{rclcpp::KeepLast{kReaderDepth}}.best_effort().durability_volatile();
 
-  auto on_message = [this](std::shared_ptr<const sensor_msgs::msg::Image> message) {
-    on_image(std::move(message));
-  };
+  auto on_message = [this](Image::ConstSharedPtr message) { on_image(std::move(message)); };
 
   rclcpp::SubscriptionOptions options;
   options.event_callbacks.message_lost_callback = [this](rclcpp::QOSMessageLostInfo& info) {
-    fanout.set_transport_lost(static_cast<std::uint64_t>(info.total_count));
+    fanout.set_transport_lost(info.total_count);
   };
 
   // Set before the reader exists, so this zero cannot overwrite a total from the event.
-  fanout.set_transport_lost(std::uint64_t{0});
+  fanout.set_transport_lost(0);
   try {
-    subscription =
-        node.create_subscription<sensor_msgs::msg::Image>(topic, qos, on_message, options);
+    subscription = node.create_subscription<Image>(topic, qos, on_message, options);
   } catch (const rclcpp::UnsupportedEventTypeException&) {
-    // rclcpp registers a user message_lost callback outside the catch that it uses for
-    // other unsupported events, so the first reader throws on an RMW without the event.
-    // An empty transport_lost then tells the caller that the RMW gives no loss total.
+    // Jazzy propagates unsupported message_lost registration. See subscription_base.cpp:162-166.
     fanout.set_transport_lost(std::nullopt);
-    subscription = node.create_subscription<sensor_msgs::msg::Image>(topic, qos, on_message);
+    subscription = node.create_subscription<Image>(topic, qos, on_message);
   }
 }
 
-void VimbaXFrameSource::Impl::on_image(std::shared_ptr<const sensor_msgs::msg::Image> message)
+void VimbaXFrameSource::Impl::on_image(Image::ConstSharedPtr message)
 {
   const auto& stamp = message->header.stamp;
   ImageFrameFields fields{
@@ -107,16 +92,11 @@ void VimbaXFrameSource::Impl::on_image(std::shared_ptr<const sensor_msgs::msg::I
       .encoding = message->encoding,
       .is_bigendian = message->is_bigendian != 0,
       .tf_frame = message->header.frame_id,
-      .significant_bits = 0,
-      .host_stamp_ns = (static_cast<std::int64_t>(stamp.sec) * kNanosecondsPerSecond) +
-                       static_cast<std::int64_t>(stamp.nanosec),
-      .receive_seq = 0,
-      .stream_epoch = 0,
+      .host_stamp_ns = (stamp.sec * kNanosecondsPerSecond) + stamp.nanosec,
   };
 
-  // The message is the owner of the span, so the frame shares the received payload
-  // and no pixel copy occurs.
-  const std::span<const std::byte> pixels = std::as_bytes(std::span{message->data});
+  // The received message keeps the frame's pixel span alive. See design section 7.
+  const auto pixels = std::as_bytes(std::span{message->data});
   fanout.on_message(std::move(message), std::move(fields), pixels);
 }
 
@@ -124,8 +104,6 @@ Expected<std::unique_ptr<VimbaXFrameSource>> VimbaXFrameSource::create(
     rclcpp::Node& node,
     const std::string& camera_namespace)
 {
-  // An empty namespace would give a bare image_raw topic under the node namespace,
-  // which is not the driver topic.
   if (camera_namespace.empty()) {
     return std::unexpected(acquisition_error(
         AcquisitionCode::kSourceCreateFailed,
@@ -168,8 +146,7 @@ std::size_t VimbaXFrameSource::matched_publishers() const
   try {
     return impl_->subscription->get_publisher_count();
   } catch (...) {
-    // The port has no error result here. Zero keeps the worker in its match wait,
-    // which ends at its own limit.
+    // Zero keeps the worker in its match wait. See design section 7.
     return 0;
   }
 }
