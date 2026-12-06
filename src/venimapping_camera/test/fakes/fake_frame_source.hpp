@@ -9,19 +9,9 @@
 
 #pragma once
 
-#include <atomic>
-#include <chrono>
-#include <cstddef>
-#include <cstdint>
 #include <functional>
-#include <memory>
-#include <optional>
-#include <string>
-#include <vector>
 
-#include "frame_support/frame_fanout.hpp"
 #include "test_clock.hpp"
-#include "venimapping_camera/frame_source.hpp"
 
 namespace venimapping::camera::fakes {
 

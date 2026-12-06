@@ -9,21 +9,11 @@
 
 #pragma once
 
-#include <chrono>
 #include <condition_variable>
-#include <cstddef>
-#include <cstdint>
 #include <deque>
-#include <expected>
-#include <memory>
-#include <mutex>
-#include <optional>
 #include <utility>
 
 #include "venimapping_camera/acquisition_controller.hpp"
-#include "venimapping_camera/frame_source.hpp"
-#include "venimapping_camera/types/error.hpp"
-#include "venimapping_camera/types/expected.hpp"
 
 namespace venimapping::camera::detail {
 

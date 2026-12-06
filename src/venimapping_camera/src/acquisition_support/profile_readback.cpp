@@ -9,20 +9,6 @@
 
 #include "acquisition_support/profile_readback.hpp"
 
-#include <cmath>
-#include <expected>
-#include <format>
-#include <optional>
-#include <span>
-#include <string>
-#include <string_view>
-#include <type_traits>
-#include <utility>
-#include <vector>
-
-#include "venimapping_camera/types/expected.hpp"
-#include "venimapping_camera/types/feature_module.hpp"
-
 namespace venimapping::camera::acquisition_support {
 
 namespace {

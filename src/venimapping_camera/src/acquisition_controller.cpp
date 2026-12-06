@@ -10,23 +10,7 @@
 #include "venimapping_camera/acquisition_controller.hpp"
 
 #include <algorithm>
-#include <cassert>
-#include <chrono>
 #include <cmath>
-#include <condition_variable>
-#include <cstddef>
-#include <cstdint>
-#include <expected>
-#include <format>
-#include <functional>
-#include <memory>
-#include <mutex>
-#include <optional>
-#include <string>
-#include <string_view>
-#include <thread>
-#include <utility>
-#include <vector>
 
 #include "venimapping_camera/types/acquisition_error.hpp"
 

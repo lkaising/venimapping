@@ -11,22 +11,7 @@
 
 #include <gtest/gtest.h>
 
-#include <algorithm>
-#include <chrono>
-#include <cstdint>
-#include <expected>
 #include <format>
-#include <functional>
-#include <initializer_list>
-#include <mutex>
-#include <optional>
-#include <string>
-#include <string_view>
-#include <thread>
-#include <type_traits>
-#include <utility>
-#include <variant>
-#include <vector>
 
 namespace venimapping::camera::fakes {
 

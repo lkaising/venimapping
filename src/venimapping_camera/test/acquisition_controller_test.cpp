@@ -10,30 +10,11 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
-#include <atomic>
-#include <chrono>
-#include <condition_variable>
-#include <cstddef>
-#include <cstdint>
-#include <cstdio>
-#include <cstdlib>
-#include <expected>
-#include <format>
-#include <functional>
-#include <initializer_list>
-#include <memory>
-#include <mutex>
-#include <optional>
-#include <string>
-#include <string_view>
 #include <thread>
-#include <utility>
-#include <vector>
 
 #include "acquisition_support/controller_test_access.hpp"
 #include "fakes/fake_camera_gateway.hpp"
 #include "fakes/fake_frame_source.hpp"
-#include "venimapping_camera/acquisition_controller.hpp"
 #include "venimapping_camera/types/acquisition_error.hpp"
 
 namespace venimapping::camera {

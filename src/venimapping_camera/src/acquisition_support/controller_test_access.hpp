@@ -8,8 +8,6 @@
 
 #pragma once
 
-#include <functional>
-
 #include "venimapping_camera/acquisition_controller.hpp"
 
 namespace venimapping::camera::detail {

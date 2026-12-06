@@ -9,20 +9,10 @@
 
 #pragma once
 
-#include <chrono>
-#include <cstddef>
-#include <cstdint>
 #include <functional>
-#include <memory>
-#include <optional>
-#include <string>
-#include <vector>
 
 #include "venimapping_camera/camera_gateway.hpp"
 #include "venimapping_camera/frame_source.hpp"
-#include "venimapping_camera/image_frame.hpp"
-#include "venimapping_camera/types/error.hpp"
-#include "venimapping_camera/types/expected.hpp"
 
 namespace venimapping::camera {
 

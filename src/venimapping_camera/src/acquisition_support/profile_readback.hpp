@@ -8,18 +8,7 @@
 
 #pragma once
 
-#include <cstdint>
-#include <expected>
-#include <functional>
-#include <optional>
-#include <span>
-#include <string>
-#include <string_view>
-#include <vector>
-
 #include "venimapping_camera/acquisition_controller.hpp"
-#include "venimapping_camera/camera_gateway.hpp"
-#include "venimapping_camera/types/error.hpp"
 
 namespace venimapping::camera::acquisition_support {
 

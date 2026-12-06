@@ -9,24 +9,13 @@
 
 #pragma once
 
-#include <chrono>
 #include <condition_variable>
-#include <cstdint>
 #include <deque>
 #include <functional>
 #include <map>
-#include <mutex>
-#include <optional>
-#include <string>
-#include <string_view>
-#include <thread>
-#include <utility>
 #include <variant>
-#include <vector>
 
 #include "venimapping_camera/camera_gateway.hpp"
-#include "venimapping_camera/types/error.hpp"
-#include "venimapping_camera/types/expected.hpp"
 
 namespace venimapping::camera::fakes {
 
