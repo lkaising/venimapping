@@ -1,0 +1,98 @@
+// -----------------------------------------------------------------------------
+//  Filename: profile_readback.hpp
+//
+//  Purpose:  Declares the profile readback, its comparison, and the corrective writes.
+//
+//  Copyright (C) 2026 Logan Kaising.  All rights reserved.
+// -----------------------------------------------------------------------------
+
+#pragma once
+
+#include <cstdint>
+#include <expected>
+#include <functional>
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "venimapping_camera/acquisition_controller.hpp"
+#include "venimapping_camera/camera_gateway.hpp"
+#include "venimapping_camera/types/error.hpp"
+
+namespace venimapping::camera::acquisition_support {
+
+// Floats within this distance match. A 30.0 Hz write read back as 30.000001907348633 Hz.
+inline constexpr double kFloatTolerance = 0.001;
+
+struct ProfileReading {
+  std::string pixel_format;
+  std::int64_t width = 0;
+  std::int64_t height = 0;
+  std::string trigger_mode;
+  bool frame_rate_enable = false;
+  double frame_rate_hz = 0.0;
+  double exposure_time_us = 0.0;
+};
+
+// The order is the corrective write order. PixelFormat, Width, and TriggerMode are read
+// only while streaming, and AcquisitionFrameRate is read only until the enable is true.
+enum class ProfileValue : std::uint8_t {
+  kPixelFormat,
+  kWidth,
+  kHeight,
+  kTriggerMode,
+  kFrameRateEnable,
+  kFrameRate,
+  kExposureTime,
+};
+
+// Runs before each gateway call. False stops the work before that call, because the
+// gateway cannot cancel a call that has started.
+using CallCheck = std::function<bool()>;
+
+// An empty error means that the check stopped the readback.
+struct ReadbackStop {
+  std::optional<Error> error;
+};
+
+struct WriteReport {
+  // The check stopped the writes before a call.
+  bool stopped = false;
+  // The first write error. The second readback decides the result, because a setter that
+  // times out can still apply.
+  std::optional<Error> first_error;
+  std::optional<ProfileValue> first_error_value;
+};
+
+// Eight calls with FeatureModule::kRemoteDevice: PixelFormat, Width, Height, the
+// TriggerSelector FrameStart write, TriggerMode, AcquisitionFrameRateEnable,
+// AcquisitionFrameRate, ExposureTime. A failed call ends the readback with its error
+// unchanged.
+[[nodiscard]] std::expected<ProfileReading, ReadbackStop> read_profile(CameraGateway& gateway,
+                                                                       const CallCheck& check);
+
+// In ProfileValue order.
+[[nodiscard]] std::vector<ProfileValue> profile_differences(const AcquisitionProfile& profile,
+                                                            const ProfileReading& reading);
+
+// Writes each value in differences, in ProfileValue order. A write error does not stop the
+// writes. differences must come from profile_differences.
+[[nodiscard]] WriteReport write_corrections(CameraGateway& gateway,
+                                            const AcquisitionProfile& profile,
+                                            std::span<const ProfileValue> differences,
+                                            const CallCheck& check);
+
+[[nodiscard]] std::string_view feature_name(ProfileValue value) noexcept;
+
+// For example "ExposureTime reads 5000 and the profile expects 4999.455".
+[[nodiscard]] std::string describe_differences(std::span<const ProfileValue> differences,
+                                               const AcquisitionProfile& profile,
+                                               const ProfileReading& reading);
+
+// For example "driver error -15 (text)". Error texts name the domain, because a caller
+// classifies an error by domain first.
+[[nodiscard]] std::string describe_error(const Error& error);
+
+}  // namespace venimapping::camera::acquisition_support

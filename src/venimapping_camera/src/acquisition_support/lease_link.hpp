@@ -1,0 +1,231 @@
+// -----------------------------------------------------------------------------
+//  Filename: lease_link.hpp
+//
+//  Purpose:  Declares the private lease link, the request state, and the request
+//            queue that the controller worker shares with each feed and each caller.
+//
+//  Copyright (C) 2026 Logan Kaising.  All rights reserved.
+// -----------------------------------------------------------------------------
+
+#pragma once
+
+#include <chrono>
+#include <condition_variable>
+#include <cstddef>
+#include <cstdint>
+#include <deque>
+#include <memory>
+#include <mutex>
+#include <optional>
+#include <utility>
+
+#include "venimapping_camera/acquisition_controller.hpp"
+#include "venimapping_camera/frame_source.hpp"
+#include "venimapping_camera/types/expected.hpp"
+
+namespace venimapping::camera::detail {
+
+enum class LeaseKind : std::uint8_t {
+  kFeed,
+  kGetImage,
+};
+
+enum class RequestOutcome : std::uint8_t {
+  kPending,
+  kDelivered,
+  kAbandoned,
+};
+
+// One request. The caller and the worker share it, so a caller that waits while the
+// controller is destroyed still reads valid memory. Only one transition leaves kPending,
+// and the side that makes it owns the cleanup.
+struct RequestState {
+  RequestState(LeaseKind lease_kind,
+               std::size_t queue_capacity,
+               std::chrono::steady_clock::time_point request_deadline)
+      : kind{lease_kind}, capacity{queue_capacity}, deadline{request_deadline}
+  {
+  }
+
+  RequestState(const RequestState&) = delete;
+  RequestState(RequestState&&) = delete;
+  RequestState& operator=(const RequestState&) = delete;
+  RequestState& operator=(RequestState&&) = delete;
+  ~RequestState() = default;
+
+  const LeaseKind kind;
+  const std::size_t capacity;
+  const std::chrono::steady_clock::time_point deadline;
+
+  std::mutex mutex;
+  std::condition_variable changed;
+  // Guarded by mutex.
+  RequestOutcome outcome = RequestOutcome::kPending;
+  std::optional<Expected<Feed>> result;
+};
+
+// The worker queue. Each lease link holds it too, so a release can outlive the controller.
+class RequestQueue final {
+ public:
+  // What woke the worker. A stop leaves the requests queued for the shutdown steps.
+  struct Wake {
+    bool stop = false;
+    bool releases = false;
+    std::shared_ptr<RequestState> request;
+  };
+
+  RequestQueue() = default;
+  RequestQueue(const RequestQueue&) = delete;
+  RequestQueue(RequestQueue&&) = delete;
+  RequestQueue& operator=(const RequestQueue&) = delete;
+  RequestQueue& operator=(RequestQueue&&) = delete;
+  ~RequestQueue() = default;
+
+  // False once the queue is closed. The caller then returns kFeedClosed itself.
+  [[nodiscard]] bool post(std::shared_ptr<RequestState> request)
+  {
+    {
+      const std::lock_guard lock{mutex_};
+      if (closed_) {
+        return false;
+      }
+      requests_.push_back(std::move(request));
+    }
+    wake_.notify_one();
+    return true;
+  }
+
+  // The release names no link. The worker removes each link whose released flag is set,
+  // so a release needs no allocation inside the noexcept Feed::close(). A release to a
+  // closed queue does nothing, so a Feed that outlives the controller releases safely.
+  void post_release() noexcept
+  {
+    {
+      const std::lock_guard lock{mutex_};
+      if (closed_) {
+        return;
+      }
+      release_pending_ = true;
+    }
+    wake_.notify_one();
+  }
+
+  void request_stop() noexcept
+  {
+    {
+      const std::lock_guard lock{mutex_};
+      stop_requested_ = true;
+    }
+    wake_.notify_one();
+  }
+
+  [[nodiscard]] bool stop_requested() const
+  {
+    const std::lock_guard lock{mutex_};
+    return stop_requested_;
+  }
+
+  // Returns the requests that no worker took. Each later post fails.
+  [[nodiscard]] std::deque<std::shared_ptr<RequestState>> close()
+  {
+    const std::lock_guard lock{mutex_};
+    closed_ = true;
+    release_pending_ = false;
+    return std::exchange(requests_, {});
+  }
+
+  // The predicate includes each flag, so a notify before the wait is not lost.
+  [[nodiscard]] Wake wait_until(std::chrono::steady_clock::time_point until)
+  {
+    std::unique_lock lock{mutex_};
+    static_cast<void>(wake_.wait_until(lock, until, [this] {
+      return stop_requested_ || release_pending_ || !requests_.empty();
+    }));
+    Wake wake;
+    wake.stop = stop_requested_;
+    if (wake.stop) {
+      return wake;
+    }
+    // Taken in one locked section with the request, so a release posted before a request
+    // is handled before it.
+    wake.releases = std::exchange(release_pending_, false);
+    if (!requests_.empty()) {
+      wake.request = std::move(requests_.front());
+      requests_.pop_front();
+    }
+    return wake;
+  }
+
+ private:
+  mutable std::mutex mutex_;
+  std::condition_variable wake_;
+  std::deque<std::shared_ptr<RequestState>> requests_;
+  bool stop_requested_ = false;
+  bool release_pending_ = false;
+  bool closed_ = false;
+};
+
+// The lease identity. The Feed and the worker each hold one shared pointer to it. The
+// mutex serializes the two close paths, so a path that sees a null pointer makes no
+// subscription call, and only the Feed destroys the subscription.
+class LeaseLink final {
+ public:
+  LeaseLink(LeaseKind kind,
+            std::shared_ptr<RequestQueue> queue,
+            FrameSubscription* subscription) noexcept
+      : subscription_{subscription}, queue_{std::move(queue)}, kind_{kind}
+  {
+  }
+
+  LeaseLink(const LeaseLink&) = delete;
+  LeaseLink(LeaseLink&&) = delete;
+  LeaseLink& operator=(const LeaseLink&) = delete;
+  LeaseLink& operator=(LeaseLink&&) = delete;
+  ~LeaseLink() = default;
+
+  // Feed::close(). Posts at most one release for this link, also for two concurrent calls.
+  void release() noexcept
+  {
+    {
+      const std::lock_guard lock{mutex_};
+      if (released_) {
+        return;
+      }
+      if (subscription_ != nullptr) {
+        subscription_->close();
+        subscription_ = nullptr;
+      }
+      released_ = true;
+    }
+    queue_->post_release();
+  }
+
+  // Shutdown step 2. Leaves released false, so the later Feed::close() still posts its
+  // release, which the closed queue drops.
+  void close_subscription() noexcept
+  {
+    const std::lock_guard lock{mutex_};
+    if (subscription_ != nullptr) {
+      subscription_->close();
+      subscription_ = nullptr;
+    }
+  }
+
+  [[nodiscard]] bool released() const
+  {
+    const std::lock_guard lock{mutex_};
+    return released_;
+  }
+
+  [[nodiscard]] LeaseKind kind() const noexcept { return kind_; }
+
+ private:
+  mutable std::mutex mutex_;
+  // Non-owning. Guarded by mutex_.
+  FrameSubscription* subscription_;
+  bool released_ = false;
+  std::shared_ptr<RequestQueue> queue_;
+  LeaseKind kind_;
+};
+
+}  // namespace venimapping::camera::detail
