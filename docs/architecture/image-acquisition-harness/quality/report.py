@@ -47,6 +47,13 @@ def last_of(stages: list[dict], kinds: tuple[str, ...]) -> dict | None:
     return found[-1] if found else None
 
 
+def last_ran(stages: list[dict], kinds: tuple[str, ...]) -> dict | None:
+    """Returns the last stage of the kinds that ran, not one that the
+    runner skipped."""
+    found = [s for s in stages if s["kind"] in kinds and s["status"] == "done"]
+    return found[-1] if found else None
+
+
 def account_of(stage: dict | None) -> str:
     if not stage or not stage["attempts"]:
         return "-"
@@ -287,10 +294,12 @@ def final_lines(run, stages: list[dict], cfg: QualityStep) -> list[str]:
         if s["kind"].endswith(("-check", "-recheck")) and s["status"] == "done":
             last_check = s
     lines += checks_lines(last_check)
-    tidy = last_of(
+    # The last runs that happened, not the gates that the runner skipped
+    # because no source changed after them.
+    tidy = last_ran(
         stages, tuple(k for k in run.step.kinds if k.endswith(("-tidy", "-tidy-gate")))
     )
-    includes = last_of(
+    includes = last_ran(
         stages,
         tuple(k for k in run.step.kinds if k.endswith(("-includes", "-includes-gate"))),
     )
