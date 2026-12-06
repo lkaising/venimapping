@@ -71,6 +71,9 @@ class StepConfig:
       entry, counted over the whole run. A claude entry takes its account
       as an unpinned claude stage does. tool stays the tool of the first
       entry.
+    - timeout_s: the agent time limit of each stage of an agent kind, in
+      seconds. Without it, the stage takes timeout_s of its tool in the
+      settings.
 
     The core gives three kinds their meaning. A repair stage must change a
     file. A review stage writes its findings file. A fix stage answers each

@@ -531,6 +531,10 @@ class Runner:
     ) -> tuple[str, str]:
         tool = stage["tool"]
         config = self.settings[tool]
+        # A kind can give its stages their own agent time limit.
+        timeout = self.step.kinds[stage["kind"]].get("timeout_s")
+        if timeout is not None:
+            config = {**config, "timeout_s": timeout}
         account = None
         if attempt.get("account"):
             account = next(
