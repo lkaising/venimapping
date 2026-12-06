@@ -34,30 +34,33 @@ Do these steps in this order.
 3. Reject a finding that adds a comment without a named constraint. A
    comment may state only a thread rule, a lifetime rule, the reason for a
    fixed value, or a design section.
-4. Reject a finding that changes a file out of scope, adds a `NOLINT`, a
+4. In the focus `reduction`, reject a finding that adds lines net unless
+   its `buys` gives a strong reason. A weak reason is not enough. Give your
+   reason for each such answer.
+5. Reject a finding that changes a file out of scope, adds a `NOLINT`, a
    warning pragma, or a disabled or skipped test, changes a frozen test
    value, lowers the count of assertions in a case, or breaks a rule in
    "Rules for the code".
-5. Reject a finding that is wrong. Give the evidence from the code, the
+6. Reject a finding that is wrong. Give the evidence from the code, the
    design, or the reference code.
-6. If you cannot apply the whole change, reject the finding and say why.
+7. If you cannot apply the whole change, reject the finding and say why.
    Do not apply a part of it.
-7. Before you apply a finding, do one check that shows that the finding
+8. Before you apply a finding, do one check that shows that the finding
    is right. Examples: read each caller, follow each path through the
    function, or find the design section. Name that check in the field
    `check` of the record.
-8. Change only what a finding asks. Each change in your diff must belong
+9. Change only what a finding asks. Each change in your diff must belong
    to a finding. If you see another problem, write it in `{fixes_md}`
    under "Notes for the next audit". Do not fix it.
-9. When two findings touch the same lines, apply them in the order of
+10. When two findings touch the same lines, apply them in the order of
    their ids. Make sure the result does what both ask.
-10. In a test, keep each case, its name, each assertion, and what each
+11. In a test, keep each case, its name, each assertion, and what each
     assertion checks. Do not merge two assertions into one helper call.
-11. In `vimbax_frame_source.hpp`, keep each declaration that the Q7 check
+12. In `vimbax_frame_source.hpp`, keep each declaration that the Q7 check
     compares. "Checks" in "Your role" gives what may change.
-12. If a finding cites a reference file, read that function first and
+13. If a finding cites a reference file, read that function first and
     follow its pattern.
-13. Record the actual change in code lines and comment lines of each
+14. Record the actual change in code lines and comment lines of each
     applied finding. Count them in your diff.
 
 You cannot compile, and you cannot run the tests. So:

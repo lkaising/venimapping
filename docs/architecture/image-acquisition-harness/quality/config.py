@@ -123,7 +123,8 @@ class QualityStep:
     defect: bool = False
     # The focus of each round, for the audit prompt and the record rules:
     # full, or reduction. In a reduction round each finding other than a
-    # defect or a regression must not add lines, and its category must be
+    # defect or a regression that adds lines net needs a strong reason in
+    # buys, and its category must be
     # one of reduction_categories.
     focus: dict[int, str] = field(default_factory=dict)
     reduction_categories: tuple[str, ...] = ()

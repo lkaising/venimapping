@@ -396,8 +396,11 @@ They cannot prove depth.
    finding needs `scenario`.
 3. In round 2, each finding other than a `defect` or a `regression` must
    use a reduction category (`readability`, `logic`, `naming`,
-   `dead-code`, `reduction`, `duplication`, `comments`, or `cmake`), and
-   its two deltas must add up to zero or less.
+   `dead-code`, `reduction`, `duplication`, `comments`, or `cmake`). A
+   finding whose two deltas add up to more than zero needs a strong reason
+   in `buys`, at least 40 characters, and the fix stage may reject it as
+   weak. Logan decided on 2026-12-05 that round 2 does not reject growth
+   outright, but growth needs a strong reason.
 4. A deferred finding has the kind `defect`, `design`, or `split`, a file
    in scope, a text, and a detail.
 5. In round 2, each applied fix of round 1 needs a verdict, from the defect

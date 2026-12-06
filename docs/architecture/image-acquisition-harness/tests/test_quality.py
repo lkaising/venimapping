@@ -515,8 +515,16 @@ def test_delta_rules() -> None:
         CFG, finding(id="r2-1", code_delta=2, buys="x" * 20), 2
     )
     assert reduction == [
-        "r2-1: a reduction round finding must not add lines; it adds 1"
+        (
+            "r2-1: a reduction round finding that adds 1 lines needs a strong reason "
+            "in buys, at least 40 characters"
+        )
     ]
+    strong = "It splits the 40-line create into two helpers, complexity 3 to 1."
+    assert (
+        records.finding_problems(CFG, finding(id="r2-1", code_delta=2, buys=strong), 2)
+        == []
+    )
     defect = finding(id="r2-1", category="defect", code_delta=3, buys="x" * 20)
     assert records.finding_problems(CFG, defect, 2) == [
         "r2-1: scenario is missing or shorter than 30 characters"

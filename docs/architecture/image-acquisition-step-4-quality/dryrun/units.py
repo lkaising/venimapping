@@ -205,13 +205,17 @@ def record_checks(c, root: Path) -> None:
         and defect == ["r1-1: scenario is missing or shorter than 30 characters"]
         and reduction
         == [
-            "r2-1: a reduction round finding must not add lines; it adds 1",
+            (
+                "r2-1: a reduction round finding that adds 1 lines needs a strong "
+                "reason in buys, at least 40 characters"
+            ),
             "r2-2: category 'structure' is not a reduction category: "
             + ", ".join(cfg.reduction_categories),
         ]
         and "r1-d1: kind must be one of defect, design, split" in deferred,
         "units: the record rules need a reason for growth, a constraint for a new "
-        "comment, a scenario for a defect, no growth in a reduction round, and a "
+        "comment, a scenario for a defect, a strong reason for growth in a reduction "
+        "round, and a "
         "deferred kind from the list",
         f"{growth} {defect} {reduction} {deferred}",
     )

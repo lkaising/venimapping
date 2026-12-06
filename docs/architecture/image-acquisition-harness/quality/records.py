@@ -47,6 +47,8 @@ STATUSES = ("applied", "rejected")
 MIN_REASON = 15
 # The shortest text of the fields that a delta or a category requires.
 MIN_REQUIRED = {"buys": 15, "constraint": 15, "scenario": 30, "check": 15}
+# A reduction round finding that adds lines net needs a strong reason.
+MIN_REDUCTION_BUYS = 40
 # The categories that may add lines in a reduction round.
 GROWTH_ALLOWED = ("defect", "regression")
 
@@ -158,10 +160,11 @@ def delta_problems(cfg: QualityStep, finding: dict, number: int) -> list[str]:
                 f"{name}: category {finding.get('category')!r} is not a reduction "
                 f"category: {', '.join(cfg.reduction_categories)}"
             )
-        if code + comment > 0:
+        if code + comment > 0 and len(text_of(finding, "buys")) < MIN_REDUCTION_BUYS:
             problems.append(
-                f"{name}: a reduction round finding must not add lines; it adds "
-                f"{code + comment}"
+                f"{name}: a reduction round finding that adds {code + comment} lines "
+                f"needs a strong reason in buys, at least {MIN_REDUCTION_BUYS} "
+                f"characters"
             )
     return problems
 

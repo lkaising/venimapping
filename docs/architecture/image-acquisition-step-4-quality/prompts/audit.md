@@ -54,11 +54,13 @@ The focus of this round is {focus}.
 1. Focus `full`: use each item of the checklist.
 2. Focus `reduction`: first give a verdict on each applied fix of the
    earlier rounds. Then audit only for reduction: items 1, 3, and 6 of the
-   checklist, and the comment part of item 8. In this focus, each finding
-   must remove more lines than it adds: its `code_delta` plus its
-   `comment_delta` must be zero or less. A `defect` or a `regression`
-   finding is the only exception. The runner rejects a finding that breaks
-   this rule.
+   checklist, and the comment part of item 8. In this focus, removal is the
+   default. A finding whose `code_delta` plus `comment_delta` is above zero
+   is an exception. It needs a strong reason in `buys`: what the growth buys,
+   for example lower complexity or a removed repeat, and why that is worth
+   more than the reduction. The runner rejects a growth finding whose `buys`
+   has fewer than 40 characters. A `defect` or a `regression` finding needs
+   no such reason.
 
 ### Checklist
 
@@ -303,5 +305,5 @@ The runner rejects `findings.json` if a field is missing or too short, if
 a file is out of scope, if a category is not in the list, if a delta is
 not a whole number, if a field that a delta requires is missing, or if an
 earlier applied fix has no verdict. In the focus `reduction`, it also
-rejects a finding that adds more lines than it removes. The runner also
+rejects a growth finding without a strong reason. The runner also
 rejects `findings.md` if it has no section for a file in scope.
