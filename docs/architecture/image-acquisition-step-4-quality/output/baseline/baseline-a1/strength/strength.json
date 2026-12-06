@@ -1,0 +1,21 @@
+{
+  "constants": {
+    "kMatchLimit": "const std::chrono::duration<long, std::ratio<1, 1000>> = value: Struct field: Int 2000",
+    "kWidth": "const unsigned int = value: Int 4",
+    "kHeight": "const unsigned int = value: Int 2",
+    "kStep": "const unsigned int = value: Int 6",
+    "kCameraClockStampNs": "const long = value: Int 12673000000000"
+  },
+  "counts": {
+    "Adapter.TopicName": 2,
+    "Adapter.EmptyNamespace": 2,
+    "Adapter.QosMatches": 3,
+    "Adapter.QosIsBestEffort": 6,
+    "Adapter.Conversion": 12,
+    "Adapter.SequenceAcrossDiscards": 11,
+    "Adapter.StampBasis": 6,
+    "Adapter.NoPixelCopy": 8,
+    "Adapter.TransportLostPresent": 5
+  },
+  "errors": []
+}

@@ -1,0 +1,25 @@
+{
+  "declarations": {
+    "src/venimapping_camera/include/venimapping_camera/vimbax_frame_source.hpp": [
+      "record venimapping::camera::VimbaXFrameSource class access=public bases=['public venimapping::camera::FrameSource'] attrs=FinalAttr",
+      "data venimapping::camera::VimbaXFrameSource {\"canConstDefaultInit\":true,\"copyAssign\":{\"hasConstParam\":true,\"implicitHasConstParam\":true,\"nonTrivial\":true,\"userDeclared\":true},\"copyCtor\":{\"hasConstParam\":true,\"implicitHasConstParam\":true,\"nonTrivial\":true,\"userDeclared\":true},\"defaultCtor\":{\"defaultedIsConstexpr\":true},\"dtor\":{\"nonTrivial\":true,\"userDeclared\":true},\"hasUserDeclaredConstructor\":true,\"isPolymorphic\":true,\"moveAssign\":{\"exists\":true,\"nonTrivial\":true,\"userDeclared\":true},\"moveCtor\":{\"exists\":true,\"nonTrivial\":true,\"userDeclared\":true}}",
+      "CXXDestructorDecl venimapping::camera::VimbaXFrameSource::~VimbaXFrameSource : void () noexcept access=public flags= attrs=OverrideAttr defaults=[]",
+      "CXXMethodDecl venimapping::camera::VimbaXFrameSource::subscribe : std::expected<std::unique_ptr<venimapping::camera::FrameSubscription>, venimapping::camera::Error> (const venimapping::camera::SubscribeOptions &)  access=public flags= attrs=OverrideAttr defaults=[] +nodiscard",
+      "CXXMethodDecl venimapping::camera::VimbaXFrameSource::matched_publishers : unsigned long () const access=public flags= attrs=OverrideAttr defaults=[] +nodiscard",
+      "CXXMethodDecl venimapping::camera::VimbaXFrameSource::open_admission : venimapping::camera::EpochStart (unsigned char)  access=public flags= attrs=OverrideAttr defaults=[] +nodiscard",
+      "CXXMethodDecl venimapping::camera::VimbaXFrameSource::close_admission : void () noexcept access=public flags= attrs=OverrideAttr defaults=[]",
+      "CXXMethodDecl venimapping::camera::VimbaXFrameSource::stats : venimapping::camera::FrameSourceStats () const access=public flags= attrs=OverrideAttr defaults=[] +nodiscard",
+      "declaration venimapping::camera::VimbaXFrameSource::Impl declaration struct venimapping::camera::VimbaXFrameSource::Impl",
+      "field a private member of venimapping::camera::VimbaXFrameSource FieldDecl : std::unique_ptr<venimapping::camera::VimbaXFrameSource::Impl> access=private flags=[] init=[]",
+      "CXXConstructorDecl venimapping::camera::VimbaXFrameSource::VimbaXFrameSource : void (const venimapping::camera::VimbaXFrameSource &)  access=public flags=explicitlyDeleted=True attrs= defaults=[]",
+      "CXXConstructorDecl venimapping::camera::VimbaXFrameSource::VimbaXFrameSource : void (std::unique_ptr<venimapping::camera::VimbaXFrameSource::Impl>) noexcept access=private flags= attrs= defaults=[]",
+      "CXXConstructorDecl venimapping::camera::VimbaXFrameSource::VimbaXFrameSource : void (venimapping::camera::VimbaXFrameSource &&)  access=public flags=explicitlyDeleted=True attrs= defaults=[]",
+      "CXXMethodDecl venimapping::camera::VimbaXFrameSource::create : std::expected<std::unique_ptr<venimapping::camera::VimbaXFrameSource>, venimapping::camera::Error> (rclcpp::Node &, const std::basic_string<char> &)  access=public flags=storageClass=static attrs= defaults=[] +nodiscard",
+      "CXXMethodDecl venimapping::camera::VimbaXFrameSource::operator= : venimapping::camera::VimbaXFrameSource & (const venimapping::camera::VimbaXFrameSource &)  access=public flags=explicitlyDeleted=True attrs= defaults=[]",
+      "CXXMethodDecl venimapping::camera::VimbaXFrameSource::operator= : venimapping::camera::VimbaXFrameSource & (venimapping::camera::VimbaXFrameSource &&)  access=public flags=explicitlyDeleted=True attrs= defaults=[]"
+    ]
+  },
+  "errors": [],
+  "to_string": "",
+  "cmake": []
+}
