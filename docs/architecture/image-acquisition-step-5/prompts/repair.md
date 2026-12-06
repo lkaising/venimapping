@@ -48,6 +48,8 @@ The check ids are:
 
 A detail that says that ctest stopped a target at its timeout means that
 the target ran longer than its ctest timeout and wrote no gtest XML.
+The ctest `TIMEOUT` of `test_acquisition_controller` is not a design
+value. The design gives none, so a repair may change it.
 
 The checks `test-env` and `no-driver`, and a sanitizer that cannot start,
 cannot fail into a repair. A file change cannot fix them.

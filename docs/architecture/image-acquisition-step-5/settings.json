@@ -18,6 +18,8 @@
   },
   "codex": {
     "command": ["codex"],
+    "model": "gpt-6.2-astra",
+    "reasoning_effort": "high",
     "timeout_s": 3600
   },
   "build": {
@@ -36,6 +38,6 @@
   "quota_backoff_s": [900, 1800, 3600],
   "quota_margin_s": 300,
   "max_sleep_chunk_s": 600,
-  "max_build_repairs": 3,
+  "max_build_repairs": 4,
   "max_sanitize_repairs": 2
 }

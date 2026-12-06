@@ -52,7 +52,13 @@ Logan made these decisions.
    case can pass once and fail later. The sanitizer runs do not repeat.
 8. D5, the test environment of step 4 stays. Reason: `colcon test` of the
    package also runs `test_vimbax_frame_source`, which makes ROS nodes.
-9. `max_build_repairs` is 3.
+9. `max_build_repairs` is 4. Reason: the build after implement and the
+   build after fix share one count, and step 5 is several times larger
+   than step 4.
+10. Codex runs `gpt-6.2-astra` with reasoning effort `high`, pinned in
+    `settings.json`. Reason: without a pin, Codex takes the default of
+    `~/.codex/config.toml`, which the Codex desktop app can change. The
+    preflight asks the pinned model, so a wrong name stops the preflight.
 
 ## Names
 
@@ -344,7 +350,7 @@ Step 4 checks that step 5 drops, with the reason:
 
 ## Repairs
 
-1. A failed build adds `repair` and `build`, with `max_build_repairs` 3.
+1. A failed build adds `repair` and `build`, with `max_build_repairs` 4.
 2. A failed sanitize stage that a file change can fix adds `repair`,
    `build`, and `sanitize`, with `max_sanitize_repairs` 2. Each limit has
    its own run-wide count.
