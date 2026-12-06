@@ -38,7 +38,7 @@ class QualityStep:
     design: str
     # The rounds, and the account of the audit, the fix, and the static
     # fixes of each round. personal and work name the Claude accounts in
-    # settings.json, and codex names Codex.
+    # settings.json, codex names Codex, and gemini names Gemini.
     rounds: tuple[int, ...]
     rotation: dict[int, tuple[str, str, str]]
     # The stage parts of one round, in order.

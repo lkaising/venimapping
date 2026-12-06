@@ -16,6 +16,7 @@ import json
 from pathlib import Path
 
 from core.common import atomic_write, excerpt, now, stamp
+from core.stepconfig import uses_tool
 
 
 def new(base_commit: str, kinds: dict[str, dict], pipeline: list[str],
@@ -32,9 +33,17 @@ def new(base_commit: str, kinds: dict[str, dict], pipeline: list[str],
                   for t in ("claude", "codex", "harness")},
         "accounts": {}, "account_next": 0,
     }
+    add_tools(state, kinds)
     for kind in pipeline:
         add_stage(state, kinds, kind, {}, len(state["order"]))
     return state
+
+
+def add_tools(state: dict, kinds: dict[str, dict]) -> None:
+    """Adds the record of a tool that only some steps use."""
+    if uses_tool(kinds, "gemini"):
+        state["tools"].setdefault(
+            "gemini", {"paused_until": 0, "quota_hits": 0, "reason": ""})
 
 
 def add_accounts(state: dict, accounts: list[dict]) -> None:

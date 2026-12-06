@@ -104,8 +104,8 @@ FAILURE_HINTS = [
 
 def agent(account: str) -> dict:
     """Returns the tool keys of a stage that runs on the account."""
-    if account == "codex":
-        return {"tool": "codex"}
+    if account in ("codex", "gemini"):
+        return {"tool": account}
     return {"tool": "claude", "account": account}
 
 

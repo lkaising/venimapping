@@ -44,7 +44,7 @@ from core.common import (
     stamp,
 )
 from core.gitops import Repo, git
-from core.stepconfig import StepConfig, uses_camera
+from core.stepconfig import StepConfig, uses_camera, uses_tool
 
 # --- Configuration ------------------------------------------------------------
 
@@ -117,6 +117,7 @@ class Runner:
                 self.repo.head(), self.step.kinds, self.step.pipeline, self.step.repairs
             )
         run_state.add_accounts(state, self.accounts())
+        run_state.add_tools(state, self.step.kinds)
         return state
 
     def accounts(self) -> list[dict]:
@@ -206,19 +207,28 @@ class Runner:
 
     def check_pins(self) -> None:
         """Stops before the first stage if a kind names an unknown account
-        or has a bad tool cycle."""
+        or has a bad tool cycle, or if a step that uses Gemini pins no model."""
+        gemini = self.settings.get("gemini") or {}
+        if uses_tool(self.step.kinds, "gemini") and not (
+            gemini.get("command") and gemini.get("model")
+        ):
+            raise Stop(
+                "a stage kind uses gemini, but settings.gemini has no command or "
+                "no model",
+                "Add the gemini key to settings.json. Then run the resume command.",
+            )
         names = [a["name"] for a in self.accounts()]
         for kind, config in self.step.kinds.items():
             cycle = config.get("tool_cycle")
             if cycle is not None and (
                 not cycle
-                or any(tool not in ("claude", "codex") for tool in cycle)
+                or any(tool not in agents.TOOLS for tool in cycle)
                 or "account" in config
             ):
                 raise Stop(
                     f"stage kind {kind} has the tool cycle {cycle}; each "
-                    f"entry must be claude or codex, and the kind cannot "
-                    f"pin an account",
+                    f"entry must be one of {', '.join(agents.TOOLS)}, and the "
+                    f"kind cannot pin an account",
                     "Fix the tool_cycle key in the step config. Then run "
                     "the resume command.",
                 )
@@ -547,7 +557,12 @@ class Runner:
             self.settings["read_roots"],
             self.settings["driver_source"],
         )
-        argv = agents.command(tool, config, out_dir, attempt_dir, tools)
+        read_only = [
+            str(self.worktree),
+            self.settings["driver_source"],
+            *self.settings["read_roots"],
+        ]
+        argv = agents.command(tool, config, out_dir, attempt_dir, tools, read_only)
         return agents.invoke(
             tool, config, argv, env, prompt, attempt, attempt_dir, out_dir, self.save
         )

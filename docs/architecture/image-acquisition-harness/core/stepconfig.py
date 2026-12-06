@@ -25,7 +25,8 @@ class StepConfig:
 
     Each entry of kinds is a dict with these keys:
 
-    - tool: claude, codex, or harness.
+    - tool: claude, codex, gemini, or harness. A step that uses gemini needs
+      the settings key gemini with its command, model, and timeout_s.
     - prompt: the prompt file of an agent kind, in the step prompts folder.
     - writes: the files that an agent kind may change.
     - outputs: the files that an agent kind must write.
@@ -66,8 +67,8 @@ class StepConfig:
       review.json in the output folder.
     - id_prefix: each finding id of a review kind must be this prefix and a
       number, so that the ids of two reviews differ.
-    - tool_cycle: the tools of the stages of a kind, for example claude and
-      codex for a repair kind. Each stage that the run adds takes the next
+    - tool_cycle: the agent tools of the stages of a kind, for example claude
+      and codex for a repair kind. Each stage that the run adds takes the next
       entry, counted over the whole run. A claude entry takes its account
       as an unpinned claude stage does. tool stays the tool of the first
       entry.
@@ -154,6 +155,14 @@ class StepConfig:
 def uses_camera(step: StepConfig) -> bool:
     """Tells if a stage of the pipeline opens the camera."""
     return any(step.kinds[kind].get("camera") for kind in step.pipeline)
+
+
+def uses_tool(kinds: dict[str, dict], tool: str) -> bool:
+    """Tells if a stage kind runs on the tool, also through its tool cycle."""
+    return any(
+        tool == kind.get("tool") or tool in (kind.get("tool_cycle") or [])
+        for kind in kinds.values()
+    )
 
 
 def load(folder: Path) -> StepConfig:
