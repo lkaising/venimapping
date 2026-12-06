@@ -33,8 +33,9 @@ The design is the specification. Read these design sections for the task:
 9. Section 14, "Deferred scope", for what step 5 must not add.
 
 Two subsections of section 8 belong to later steps. "Get image" is step 6.
-"Silence, outage, and reconnect" is step 7. Read them only to keep the
-step 5 code open for them.
+"Silence, outage, and reconnect" is step 7. Section 13 says: "Later steps
+add declarations and change no existing signature." Read these two
+subsections only for that rule. Do not write their behavior.
 
 ## The scope of step 5
 

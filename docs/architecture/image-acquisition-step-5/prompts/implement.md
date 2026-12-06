@@ -205,7 +205,8 @@ Rules for the tests:
 6. `ament_add_gtest` gives each test target a ctest timeout of 60 s by
    default. The design gives no timeout for `test_acquisition_controller`,
    so the choice is yours. Record it in your notes, with the time that
-   you expect for the suite under ThreadSanitizer.
+   you expect for the suite under ThreadSanitizer. A rough estimate is
+   enough.
 7. Do not set `ROS_DOMAIN_ID` or `ROS_AUTOMATIC_DISCOVERY_RANGE` in a test.
 
 ## Compile rules

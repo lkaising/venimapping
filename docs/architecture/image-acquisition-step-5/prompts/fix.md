@@ -25,7 +25,9 @@ other id in each answer. Two findings can also conflict. Then choose one,
 reject the other, and cite the design section that decides it.
 
 Do not remove, skip, weaken, or disable a required case. Do not change a
-design value, a limit, or a tolerance.
+design value, a limit, or a tolerance. The ctest `TIMEOUT` of
+`test_acquisition_controller` is not a design value. The design gives
+none, so a fix may change it.
 
 You still cannot compile. Follow the compile rules of the implement task:
 C++23 that builds cleanly with GCC 13 under `-Wall -Wextra -Wpedantic`,

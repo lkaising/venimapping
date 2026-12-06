@@ -303,7 +303,9 @@ STEP = StepConfig(
     design=DESIGN,
     package=PACKAGE,
     package_label="camera package",
-    references=[("Design", DESIGN), ("Harness plan", f"{HARNESS}/plan.md")],
+    # The design is the only specification that the agents get. The plan
+    # describes the harness, and each prompt states the checks it needs.
+    references=[("Design", DESIGN)],
     settings_file=HOME / "settings.json",
     kinds=KINDS,
     pipeline=PIPELINE,
