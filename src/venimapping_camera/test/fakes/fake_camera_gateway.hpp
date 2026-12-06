@@ -133,6 +133,11 @@ class FakeCameraGateway final : public CameraGateway {
   FakeCameraGateway();
   ~FakeCameraGateway() override = default;
 
+  FakeCameraGateway(const FakeCameraGateway&) = delete;
+  FakeCameraGateway(FakeCameraGateway&&) = delete;
+  FakeCameraGateway& operator=(const FakeCameraGateway&) = delete;
+  FakeCameraGateway& operator=(FakeCameraGateway&&) = delete;
+
   // --- Script ---
   // The next results of one method, in order, for any feature.
   void script(GatewayMethod method, std::vector<ScriptedResult> results);

@@ -219,12 +219,12 @@ struct AcquisitionController::Impl {
 
   [[nodiscard]] static StartResult stopped(CheckPoint by)
   {
-    return std::unexpected(StartFailure{by, std::nullopt});
+    return std::unexpected(StartFailure{.stopped_by = by, .error = std::nullopt});
   }
 
   [[nodiscard]] static StartResult failed(Error error)
   {
-    return std::unexpected(StartFailure{CheckPoint::kContinue, std::move(error)});
+    return std::unexpected(StartFailure{.stopped_by = CheckPoint::kContinue, .error = std::move(error)});
   }
 
   // Lifecycle, on any thread.
@@ -252,7 +252,7 @@ struct AcquisitionController::Impl {
   [[nodiscard]] StartResult run_start_sequence(RequestState* request, const LeaseLink* own);
   [[nodiscard]] Error recover_from_stream_failure(Error first, const LeaseLink* own);
   [[nodiscard]] CheckPoint check_point(RequestState* request) const;
-  void deliver(RequestState& request, Feed feed);
+  void deliver(RequestState& request, Feed feed) const;
   void fail_request(RequestState& request, StartFailure failure);
   void process_releases();
   void run_last_release();
@@ -325,8 +325,10 @@ std::optional<Error> AcquisitionController::Impl::launch_worker(WorkerInit init)
 Expected<void> AcquisitionController::Impl::await_init()
 {
   std::unique_lock lock{lifecycle_mutex};
-  // The predicate covers a result recorded before the wait.
-  lifecycle_changed.wait(lock, [this] { return init_result.has_value(); });
+  // The loop condition covers a result recorded before the wait.
+  while (!init_result.has_value()) {
+    lifecycle_changed.wait(lock);
+  }
   // Only start moves kStarting to kRunning, and no transition goes back.
   assert(lifecycle == Lifecycle::kStarting || lifecycle == Lifecycle::kStopping ||
          lifecycle == Lifecycle::kStopped);
@@ -463,7 +465,7 @@ ControllerStatus AcquisitionController::Impl::status() const
 
 void AcquisitionController::Impl::run_worker(const WorkerInit& init)
 {
-  Expected<void> result = init();
+  const Expected<void> result = init();
   {
     const std::lock_guard lock{lifecycle_mutex};
     init_result.emplace(result);
@@ -858,7 +860,7 @@ auto AcquisitionController::Impl::check_point(RequestState* request) const -> Ch
   return CheckPoint::kExpired;
 }
 
-void AcquisitionController::Impl::deliver(RequestState& request, Feed feed)
+void AcquisitionController::Impl::deliver(RequestState& request, Feed feed) const
 {
   if (check_point(&request) == CheckPoint::kShutdown) {
     complete_request(request, feed_closed_error());

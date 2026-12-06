@@ -334,7 +334,7 @@ struct Rig {
   Rig& operator=(Rig&&) = delete;
   ~Rig() = default;
 
-  [[nodiscard]] bool start()
+  [[nodiscard]] bool start() const
   {
     if (!controller) {
       return false;
@@ -347,7 +347,7 @@ struct Rig {
     return true;
   }
 
-  [[nodiscard]] Expected<Feed> open(const FeedOptions& options = FeedOptions{})
+  [[nodiscard]] Expected<Feed> open(const FeedOptions& options = FeedOptions{}) const
   {
     return controller->feed_open(options);
   }
@@ -367,20 +367,20 @@ struct Rig {
 
 class Controller : public ::testing::Test {
  protected:
-  Rig rig;
+  Rig rig_;
 };
 
 // --- Start sequence and configuration -------------------------------------------
 
 TEST_F(Controller, ColdFeedOrder)
 {
-  ASSERT_TRUE(rig.start());
-  const auto feed = rig.open();
+  ASSERT_TRUE(rig_.start());
+  const auto feed = rig_.open();
   ASSERT_TRUE(feed.has_value()) << describe(feed);
 
-  EXPECT_EQ(rig.gateway_calls(), joined({readback_calls(), {"stream_start"}}));
+  EXPECT_EQ(rig_.gateway_calls(), joined({readback_calls(), {"stream_start"}}));
 
-  const auto log = rig.gateway.calls();
+  const auto log = rig_.gateway.calls();
   const auto last_read = find_entry(log, "float_get ExposureTime");
   const auto match = find_entry(log, "source matched_publishers");
   const auto admission = find_entry(log, "source open_admission 8");
@@ -393,7 +393,7 @@ TEST_F(Controller, ColdFeedOrder)
   EXPECT_LT(*match, *admission);
   EXPECT_LT(*admission, *start);
 
-  const ControllerStatus status = rig.status();
+  const ControllerStatus status = rig_.status();
   EXPECT_EQ(status.state, StreamState::kStreaming);
   EXPECT_EQ(status.leases, 1U);
   EXPECT_EQ(status.epoch, 1U);
@@ -402,12 +402,12 @@ TEST_F(Controller, ColdFeedOrder)
 TEST_F(Controller, SelectorBeforeMode)
 {
   // A correction makes a second readback, so the rule covers both TriggerMode reads.
-  rig.gateway.set_float("ExposureTime", 5000.0);
-  ASSERT_TRUE(rig.start());
-  const auto feed = rig.open();
+  rig_.gateway.set_float("ExposureTime", 5000.0);
+  ASSERT_TRUE(rig_.start());
+  const auto feed = rig_.open();
   ASSERT_TRUE(feed.has_value()) << describe(feed);
 
-  const auto calls = rig.gateway_calls();
+  const auto calls = rig_.gateway_calls();
   EXPECT_EQ(count_entry(calls, "enum_get TriggerMode"), 2U);
   for (std::size_t i = 0; i < calls.size(); ++i) {
     if (calls[i] != "enum_get TriggerMode") {
@@ -421,29 +421,29 @@ TEST_F(Controller, SelectorBeforeMode)
 
 TEST_F(Controller, RemoteDeviceModule)
 {
-  rig.gateway.set_float("ExposureTime", 5000.0);
-  ASSERT_TRUE(rig.start());
-  const auto feed = rig.open();
+  rig_.gateway.set_float("ExposureTime", 5000.0);
+  ASSERT_TRUE(rig_.start());
+  const auto feed = rig_.open();
   ASSERT_TRUE(feed.has_value()) << describe(feed);
 
   // 8 reads, one corrective write, and 8 reads again.
-  const auto modules = rig.gateway.feature_modules();
+  const auto modules = rig_.gateway.feature_modules();
   EXPECT_EQ(modules.size(), 17U);
   EXPECT_TRUE(std::ranges::all_of(
       modules, [](FeatureModule module) { return module == FeatureModule::kRemoteDevice; }));
-  EXPECT_EQ(count_entry(rig.gateway_calls(), "float_set ExposureTime 4999.455"), 1U);
+  EXPECT_EQ(count_entry(rig_.gateway_calls(), "float_set ExposureTime 4999.455"), 1U);
 }
 
 TEST_F(Controller, KeepsFramesBeforeReply)
 {
   // The camera sends its first frames before the stream_start reply.
-  rig.gateway.on_stream_start([this] {
+  rig_.gateway.on_stream_start([this] {
     for (int i = 0; i < 3; ++i) {
-      rig.source.inject(kFrameWidth, kFrameHeight);
+      rig_.source.inject(kFrameWidth, kFrameHeight);
     }
   });
-  ASSERT_TRUE(rig.start());
-  auto feed = rig.open(FeedOptions{.capacity = 4});
+  ASSERT_TRUE(rig_.start());
+  auto feed = rig_.open(FeedOptions{.capacity = 4});
   ASSERT_TRUE(feed.has_value()) << describe(feed);
 
   for (std::uint64_t seq = 1; seq <= 3; ++seq) {
@@ -460,47 +460,47 @@ TEST_F(Controller, KeepsFramesBeforeReply)
 
 TEST_F(Controller, MatchTimeout)
 {
-  rig.source.set_matched_publishers(0);
-  ASSERT_TRUE(rig.start());
+  rig_.source.set_matched_publishers(0);
+  ASSERT_TRUE(rig_.start());
 
   const auto began = SteadyClock::now();
-  const auto feed = rig.open();
+  const auto feed = rig_.open();
   const auto elapsed = SteadyClock::now() - began;
 
   EXPECT_TRUE(is_code(feed, AcquisitionCode::kSubscriptionNotMatched)) << describe(feed);
   expect_about(elapsed, 1000ms);
-  const auto log = rig.gateway.calls();
+  const auto log = rig_.gateway.calls();
   EXPECT_FALSE(find_entry(log, "source open_admission 8").has_value());
   EXPECT_EQ(count_entry(log, "stream_start"), 0U);
-  EXPECT_TRUE(wait_for([this] { return rig.status().leases == 0U; }));
+  EXPECT_TRUE(wait_for([this] { return rig_.status().leases == 0U; }));
 }
 
 TEST_F(Controller, FormatRefusal)
 {
-  rig.gateway.set_enum("PixelFormat", "Mono10");
-  rig.gateway.script(GatewayMethod::kFeatureEnumSet,
-                     "PixelFormat",
-                     {ScriptedResult::fail(fake_driver_error(fakes::kVmbErrorInvalidAccess))});
-  ASSERT_TRUE(rig.start());
+  rig_.gateway.set_enum("PixelFormat", "Mono10");
+  rig_.gateway.script(GatewayMethod::kFeatureEnumSet,
+                      "PixelFormat",
+                      {ScriptedResult::fail(fake_driver_error(fakes::kVmbErrorInvalidAccess))});
+  ASSERT_TRUE(rig_.start());
 
-  const auto feed = rig.open();
+  const auto feed = rig_.open();
 
   ASSERT_TRUE(is_code(feed, AcquisitionCode::kFormatNotStreamable)) << describe(feed);
   EXPECT_NE(feed.error().text().find("Mono10"), std::string::npos) << feed.error().text();
-  const auto calls = rig.gateway_calls();
+  const auto calls = rig_.gateway_calls();
   EXPECT_EQ(count_entry(calls, "enum_set PixelFormat Mono8"), 1U);
   EXPECT_EQ(count_entry(calls, "stream_start"), 0U);
 }
 
 TEST_F(Controller, FormatCorrectionBits)
 {
-  rig.gateway.set_enum("PixelFormat", "Mono12");
-  rig.gateway.set_stream_state(FakeStreamState::kStopped);
-  ASSERT_TRUE(rig.start());
-  auto feed = rig.open();
+  rig_.gateway.set_enum("PixelFormat", "Mono12");
+  rig_.gateway.set_stream_state(FakeStreamState::kStopped);
+  ASSERT_TRUE(rig_.start());
+  auto feed = rig_.open();
   ASSERT_TRUE(feed.has_value()) << describe(feed);
 
-  const auto log = rig.gateway.calls();
+  const auto log = rig_.gateway.calls();
   const auto write = find_entry(log, "enum_set PixelFormat Mono8");
   ASSERT_TRUE(write.has_value());
   const auto second_read = find_entry(log, "enum_get PixelFormat", *write + 1);
@@ -510,7 +510,7 @@ TEST_F(Controller, FormatCorrectionBits)
   EXPECT_LT(*second_read, *admission);
   EXPECT_FALSE(find_entry(log, "source open_admission 12").has_value());
 
-  rig.source.inject(kFrameWidth, kFrameHeight);
+  rig_.source.inject(kFrameWidth, kFrameHeight);
   const auto taken = feed->take(1000ms);
   ASSERT_TRUE(taken.has_value()) << describe(taken);
   ASSERT_TRUE(taken->has_value());
@@ -520,12 +520,12 @@ TEST_F(Controller, FormatCorrectionBits)
 TEST_F(Controller, WriteNeedsConfirmedStop)
 {
   // A new controller does not know the driver state, so its stop is not confirmed.
-  rig.gateway.set_float("ExposureTime", 5000.0);
-  ASSERT_TRUE(rig.start());
-  const auto feed = rig.open();
+  rig_.gateway.set_float("ExposureTime", 5000.0);
+  ASSERT_TRUE(rig_.start());
+  const auto feed = rig_.open();
   ASSERT_TRUE(feed.has_value()) << describe(feed);
 
-  const auto calls = rig.gateway_calls();
+  const auto calls = rig_.gateway_calls();
   const auto stop = find_entry(calls, "stream_stop");
   const auto write = find_entry(calls, "float_set ExposureTime 4999.455");
   ASSERT_TRUE(stop.has_value());
@@ -541,13 +541,13 @@ TEST_F(Controller, WriteNeedsConfirmedStop)
 
 TEST_F(Controller, CorrectiveWriteOrder)
 {
-  rig.gateway.set_bool("AcquisitionFrameRateEnable", false);
-  rig.gateway.set_float("AcquisitionFrameRate", 69.71556);
-  ASSERT_TRUE(rig.start());
-  const auto feed = rig.open();
+  rig_.gateway.set_bool("AcquisitionFrameRateEnable", false);
+  rig_.gateway.set_float("AcquisitionFrameRate", 69.71556);
+  ASSERT_TRUE(rig_.start());
+  const auto feed = rig_.open();
   ASSERT_TRUE(feed.has_value()) << describe(feed);
 
-  EXPECT_EQ(rig.gateway_calls(),
+  EXPECT_EQ(rig_.gateway_calls(),
             joined({readback_calls(),
                     {"stream_stop",
                      "bool_set AcquisitionFrameRateEnable true",
@@ -558,25 +558,25 @@ TEST_F(Controller, CorrectiveWriteOrder)
 
 TEST_F(Controller, WriteErrorReadbackDecides)
 {
-  rig.gateway.set_float("ExposureTime", 5000.0);
-  rig.gateway.script(GatewayMethod::kFeatureFloatSet,
-                     "ExposureTime",
-                     {ScriptedResult::fail_applied(fake_gateway_timeout())});
-  ASSERT_TRUE(rig.start());
+  rig_.gateway.set_float("ExposureTime", 5000.0);
+  rig_.gateway.script(GatewayMethod::kFeatureFloatSet,
+                      "ExposureTime",
+                      {ScriptedResult::fail_applied(fake_gateway_timeout())});
+  ASSERT_TRUE(rig_.start());
 
-  const auto feed = rig.open();
+  const auto feed = rig_.open();
 
   ASSERT_TRUE(feed.has_value()) << describe(feed);
   // The second readback, and not the setter result, lets the start go on.
-  EXPECT_EQ(rig.gateway_calls(),
+  EXPECT_EQ(rig_.gateway_calls(),
             joined({readback_calls(),
                     {"stream_stop", "float_set ExposureTime 4999.455"},
                     readback_calls(),
                     {"stream_start"}}));
-  const auto applied = rig.gateway.float_value("ExposureTime");
+  const auto applied = rig_.gateway.float_value("ExposureTime");
   ASSERT_TRUE(applied.has_value());
   EXPECT_DOUBLE_EQ(*applied, 4999.455);
-  const ControllerStatus status = rig.status();
+  const ControllerStatus status = rig_.status();
   ASSERT_TRUE(status.last_error.has_value());
   EXPECT_EQ(status.last_error->domain(), ErrorDomain::kGateway);
   EXPECT_EQ(status.last_error->code(), fakes::kGatewayResponseTimeout);
@@ -585,44 +585,44 @@ TEST_F(Controller, WriteErrorReadbackDecides)
 
 TEST_F(Controller, ProfileMismatch)
 {
-  rig.gateway.set_float("ExposureTime", 5000.0);
-  rig.gateway.script(GatewayMethod::kFeatureFloatSet, "ExposureTime", {ScriptedResult::ignore()});
-  ASSERT_TRUE(rig.start());
+  rig_.gateway.set_float("ExposureTime", 5000.0);
+  rig_.gateway.script(GatewayMethod::kFeatureFloatSet, "ExposureTime", {ScriptedResult::ignore()});
+  ASSERT_TRUE(rig_.start());
 
-  const auto feed = rig.open();
+  const auto feed = rig_.open();
 
   ASSERT_TRUE(is_code(feed, AcquisitionCode::kProfileMismatch)) << describe(feed);
   EXPECT_NE(feed.error().text().find("ExposureTime"), std::string::npos) << feed.error().text();
-  EXPECT_EQ(count_entry(rig.gateway_calls(), "stream_start"), 0U);
+  EXPECT_EQ(count_entry(rig_.gateway_calls(), "stream_start"), 0U);
 }
 
 TEST_F(Controller, FloatTolerance)
 {
   // The camera read back a 30.0 Hz write as this value.
-  rig.gateway.set_float("AcquisitionFrameRate", 30.000001907348633);
-  ASSERT_TRUE(rig.start());
-  const auto feed = rig.open();
+  rig_.gateway.set_float("AcquisitionFrameRate", 30.000001907348633);
+  ASSERT_TRUE(rig_.start());
+  const auto feed = rig_.open();
   ASSERT_TRUE(feed.has_value()) << describe(feed);
 
-  EXPECT_EQ(rig.gateway_calls(), joined({readback_calls(), {"stream_start"}}));
+  EXPECT_EQ(rig_.gateway_calls(), joined({readback_calls(), {"stream_start"}}));
 }
 
 // --- Leases and deadlines --------------------------------------------------------
 
 TEST_F(Controller, Busy)
 {
-  ASSERT_TRUE(rig.start());
-  const auto first = rig.open();
+  ASSERT_TRUE(rig_.start());
+  const auto first = rig_.open();
   ASSERT_TRUE(first.has_value()) << describe(first);
-  const std::size_t calls_before = rig.gateway_calls().size();
-  const std::size_t opened_before = rig.source.subscriptions_opened();
+  const std::size_t calls_before = rig_.gateway_calls().size();
+  const std::size_t opened_before = rig_.source.subscriptions_opened();
 
-  const auto second = rig.open();
+  const auto second = rig_.open();
 
   EXPECT_TRUE(is_code(second, AcquisitionCode::kRequestBusy)) << describe(second);
-  EXPECT_EQ(rig.gateway_calls().size(), calls_before);
-  EXPECT_EQ(rig.source.subscriptions_opened(), opened_before);
-  EXPECT_EQ(rig.status().leases, 1U);
+  EXPECT_EQ(rig_.gateway_calls().size(), calls_before);
+  EXPECT_EQ(rig_.source.subscriptions_opened(), opened_before);
+  EXPECT_EQ(rig_.status().leases, 1U);
 }
 
 TEST_F(Controller, FeedOpenDeadline)
@@ -630,17 +630,17 @@ TEST_F(Controller, FeedOpenDeadline)
   // The fake logs stream_start when the call starts. This entry marks the end of the call,
   // because on_stream_start runs after the delay.
   constexpr std::string_view kStartEnded = "test stream_start delay ended";
-  rig.gateway.delay(GatewayMethod::kStreamStart, 6000ms);
-  rig.gateway.on_stream_start([this, kStartEnded] { rig.gateway.note(std::string{kStartEnded}); });
+  rig_.gateway.delay(GatewayMethod::kStreamStart, 6000ms);
+  rig_.gateway.on_stream_start([this, kStartEnded] { rig_.gateway.note(std::string{kStartEnded}); });
   std::thread::id worker_thread;
-  const auto started = rig.controller->start([&worker_thread] {
+  const auto started = rig_.controller->start([&worker_thread] {
     worker_thread = std::this_thread::get_id();
     return Expected<void>{};
   });
   ASSERT_TRUE(started.has_value()) << describe(started);
 
   const auto began = SteadyClock::now();
-  const auto feed = rig.open();
+  const auto feed = rig_.open();
   const auto elapsed = SteadyClock::now() - began;
 
   EXPECT_TRUE(is_code(feed, AcquisitionCode::kDeadlinePassed)) << describe(feed);
@@ -649,20 +649,20 @@ TEST_F(Controller, FeedOpenDeadline)
   // stream_start ends about 1 s later. Then the release rules close admission and stop.
   const bool stopped = wait_for(
       [this, kStartEnded] {
-        const auto log = rig.gateway.calls();
+        const auto log = rig_.gateway.calls();
         const auto ended = find_entry(log, kStartEnded);
         if (!ended) {
           return false;
         }
         const auto close = find_entry(log, "source close_admission", *ended);
         return close.has_value() && find_entry(log, "stream_stop", *close).has_value() &&
-               rig.status().leases == 0U;
+               rig_.status().leases == 0U;
       },
       3000ms);
   ASSERT_TRUE(stopped) << "no close_admission and stream_stop after the stream_start call ended";
 
-  const auto log = rig.gateway.calls();
-  const auto threads = rig.gateway.call_threads();
+  const auto log = rig_.gateway.calls();
+  const auto threads = rig_.gateway.call_threads();
   ASSERT_EQ(threads.size(), log.size());
   const auto ended = find_entry(log, kStartEnded);
   ASSERT_TRUE(ended.has_value());
@@ -676,11 +676,11 @@ TEST_F(Controller, FeedOpenDeadline)
 
 TEST_F(Controller, ExpiredDuringReadback)
 {
-  rig.gateway.delay(GatewayMethod::kFeatureIntGet, "Width", 400ms);
-  ASSERT_TRUE(rig.start());
+  rig_.gateway.delay(GatewayMethod::kFeatureIntGet, "Width", 400ms);
+  ASSERT_TRUE(rig_.start());
 
   const auto began = SteadyClock::now();
-  const auto feed = rig.open(FeedOptions{.deadline = 300ms});
+  const auto feed = rig_.open(FeedOptions{.deadline = 300ms});
   const auto elapsed = SteadyClock::now() - began;
 
   EXPECT_TRUE(is_code(feed, AcquisitionCode::kDeadlinePassed)) << describe(feed);
@@ -688,9 +688,9 @@ TEST_F(Controller, ExpiredDuringReadback)
 
   // The release stop shows that the worker finished with the request.
   ASSERT_TRUE(wait_for([this] {
-    return rig.status().leases == 0U && count_entry(rig.gateway_calls(), "stream_stop") > 0U;
+    return rig_.status().leases == 0U && count_entry(rig_.gateway_calls(), "stream_stop") > 0U;
   }));
-  const auto calls = rig.gateway_calls();
+  const auto calls = rig_.gateway_calls();
   const auto width = find_entry(calls, "int_get Width");
   ASSERT_TRUE(width.has_value());
   for (std::size_t i = *width + 1; i < calls.size(); ++i) {
@@ -701,31 +701,31 @@ TEST_F(Controller, ExpiredDuringReadback)
 
 TEST_F(Controller, ExpiredBeforeStart)
 {
-  rig.source.on_open_admission([](EpochStart) { std::this_thread::sleep_for(400ms); });
-  ASSERT_TRUE(rig.start());
+  rig_.source.on_open_admission([](EpochStart) { std::this_thread::sleep_for(400ms); });
+  ASSERT_TRUE(rig_.start());
 
   const auto began = SteadyClock::now();
-  const auto feed = rig.open(FeedOptions{.deadline = 300ms});
+  const auto feed = rig_.open(FeedOptions{.deadline = 300ms});
   const auto elapsed = SteadyClock::now() - began;
 
   EXPECT_TRUE(is_code(feed, AcquisitionCode::kDeadlinePassed)) << describe(feed);
   expect_about(elapsed, 300ms);
 
   ASSERT_TRUE(wait_for([this] {
-    return rig.status().leases == 0U && count_entry(rig.gateway_calls(), "stream_stop") > 0U;
+    return rig_.status().leases == 0U && count_entry(rig_.gateway_calls(), "stream_stop") > 0U;
   }));
   // The check point before stream_start closes admission at once. The last release closes
   // it again and stops the stream, because a new controller has no confirmed stop. Without
   // the first close, only the release entries follow open_admission.
-  const auto log = rig.gateway.calls();
+  const auto log = rig_.gateway.calls();
   const auto admission = find_entry(log, "source open_admission 8");
   ASSERT_TRUE(admission.has_value());
   EXPECT_EQ(entries_after(log, *admission),
             (std::vector<std::string>{
                 "source close_admission", "source close_admission", "stream_stop"}));
   EXPECT_EQ(count_entry(log, "stream_start"), 0U);
-  EXPECT_FALSE(rig.source.stats().admission_open);
-  EXPECT_EQ(rig.status().state, StreamState::kIdle);
+  EXPECT_FALSE(rig_.source.stats().admission_open);
+  EXPECT_EQ(rig_.status().state, StreamState::kIdle);
 }
 
 // --- Failure recovery ------------------------------------------------------------
@@ -769,26 +769,26 @@ void expect_start_fail_reconciled(Rig& rig, std::int32_t code)
 
 TEST_F(Controller, StartFailReconciled)
 {
-  expect_start_fail_reconciled(rig, fakes::kVmbErrorInternalFault);
+  expect_start_fail_reconciled(rig_, fakes::kVmbErrorInternalFault);
 }
 
 TEST_F(Controller, FirstErrorMinus15)
 {
-  expect_start_fail_reconciled(rig, fakes::kVmbErrorInvalidCall);
+  expect_start_fail_reconciled(rig_, fakes::kVmbErrorInvalidCall);
 }
 
 TEST_F(Controller, WedgeOnStartTimeout)
 {
-  rig.gateway.script(GatewayMethod::kStreamStart, {ScriptedResult::fail(fake_gateway_timeout())});
-  rig.gateway.script(GatewayMethod::kStreamStop,
-                     {ScriptedResult::fail(fake_driver_error(fakes::kVmbErrorInvalidCall))});
-  ASSERT_TRUE(rig.start());
+  rig_.gateway.script(GatewayMethod::kStreamStart, {ScriptedResult::fail(fake_gateway_timeout())});
+  rig_.gateway.script(GatewayMethod::kStreamStop,
+                      {ScriptedResult::fail(fake_driver_error(fakes::kVmbErrorInvalidCall))});
+  ASSERT_TRUE(rig_.start());
 
-  const auto feed = rig.open();
+  const auto feed = rig_.open();
 
   EXPECT_TRUE(is_code(feed, AcquisitionCode::kStreamWedged)) << describe(feed);
-  ASSERT_TRUE(wait_for([this] { return rig.status().leases == 0U; }));
-  const ControllerStatus status = rig.status();
+  ASSERT_TRUE(wait_for([this] { return rig_.status().leases == 0U; }));
+  const ControllerStatus status = rig_.status();
   EXPECT_EQ(status.state, StreamState::kWedged);
   ASSERT_TRUE(status.last_error.has_value());
   EXPECT_EQ(status.last_error->domain(), ErrorDomain::kGateway);
@@ -797,33 +797,33 @@ TEST_F(Controller, WedgeOnStartTimeout)
   EXPECT_EQ(status.last_reconciliation->domain(), ErrorDomain::kDriver);
   EXPECT_EQ(status.last_reconciliation->code(), fakes::kVmbErrorInvalidCall);
 
-  const std::size_t calls_before = rig.gateway_calls().size();
-  const std::size_t opened_before = rig.source.subscriptions_opened();
-  const auto again = rig.open();
+  const std::size_t calls_before = rig_.gateway_calls().size();
+  const std::size_t opened_before = rig_.source.subscriptions_opened();
+  const auto again = rig_.open();
   EXPECT_TRUE(is_code(again, AcquisitionCode::kStreamWedged)) << describe(again);
-  EXPECT_EQ(rig.gateway_calls().size(), calls_before);
-  EXPECT_EQ(rig.source.subscriptions_opened(), opened_before);
+  EXPECT_EQ(rig_.gateway_calls().size(), calls_before);
+  EXPECT_EQ(rig_.source.subscriptions_opened(), opened_before);
 }
 
 TEST_F(Controller, WedgeOnStopFailure)
 {
-  ASSERT_TRUE(rig.start());
-  auto feed = rig.open();
+  ASSERT_TRUE(rig_.start());
+  auto feed = rig_.open();
   ASSERT_TRUE(feed.has_value()) << describe(feed);
-  rig.gateway.script(GatewayMethod::kStreamStop,
-                     {ScriptedResult::fail(fake_driver_error(fakes::kVmbErrorInternalFault)),
-                      ScriptedResult::fail(fake_driver_error(fakes::kVmbErrorInvalidCall))});
+  rig_.gateway.script(GatewayMethod::kStreamStop,
+                      {ScriptedResult::fail(fake_driver_error(fakes::kVmbErrorInternalFault)),
+                       ScriptedResult::fail(fake_driver_error(fakes::kVmbErrorInvalidCall))});
 
   feed->close();
 
-  ASSERT_TRUE(wait_for([this] { return rig.status().state == StreamState::kWedged; }));
-  const ControllerStatus status = rig.status();
+  ASSERT_TRUE(wait_for([this] { return rig_.status().state == StreamState::kWedged; }));
+  const ControllerStatus status = rig_.status();
   EXPECT_EQ(status.leases, 0U);
   ASSERT_TRUE(status.last_error.has_value());
   EXPECT_EQ(status.last_error->code(), fakes::kVmbErrorInternalFault);
   ASSERT_TRUE(status.last_reconciliation.has_value());
   EXPECT_EQ(status.last_reconciliation->code(), fakes::kVmbErrorInvalidCall);
-  EXPECT_EQ(count_entry(rig.gateway_calls(), "stream_stop"), 2U);
+  EXPECT_EQ(count_entry(rig_.gateway_calls(), "stream_stop"), 2U);
 }
 
 // --- Lifecycle and ownership -------------------------------------------------------
@@ -833,18 +833,18 @@ TEST_F(Controller, QueuedBeforeStart)
   std::optional<Expected<Feed>> result;
   std::atomic<bool> returned{false};
   LimitedThread caller{[&] {
-    result.emplace(rig.open());
+    result.emplace(rig_.open());
     returned.store(true);
   }};
 
   std::this_thread::sleep_for(200ms);
   EXPECT_FALSE(returned.load()) << "the request did not wait for start";
-  ASSERT_TRUE(rig.start());
+  ASSERT_TRUE(rig_.start());
   caller.join_within(kWaitLimit, "the queued feed_open");
 
   ASSERT_TRUE(result.has_value());
   ASSERT_TRUE(result->has_value()) << describe(*result);
-  rig.source.inject(kFrameWidth, kFrameHeight);
+  rig_.source.inject(kFrameWidth, kFrameHeight);
   const auto taken = (*result)->take(1000ms);
   ASSERT_TRUE(taken.has_value()) << describe(taken);
   EXPECT_TRUE(taken->has_value());
@@ -853,27 +853,27 @@ TEST_F(Controller, QueuedBeforeStart)
 TEST_F(Controller, InitFailure)
 {
   std::optional<Expected<Feed>> queued;
-  LimitedThread caller{[&] { queued.emplace(rig.open()); }};
+  LimitedThread caller{[&] { queued.emplace(rig_.open()); }};
   // Lets the request reach the queue. A request that comes after the failure gets
   // kFeedClosed too.
   std::this_thread::sleep_for(50ms);
 
   const auto started =
-      rig.controller->start([]() -> Expected<void> { return std::unexpected(fake_gateway_timeout()); });
+      rig_.controller->start([]() -> Expected<void> { return std::unexpected(fake_gateway_timeout()); });
 
   ASSERT_FALSE(started.has_value());
   EXPECT_EQ(started.error().domain(), ErrorDomain::kGateway);
   EXPECT_EQ(started.error().code(), fakes::kGatewayResponseTimeout);
   caller.join_within(kWaitLimit, "the queued feed_open");
   EXPECT_TRUE(is_code(queued, AcquisitionCode::kFeedClosed));
-  EXPECT_TRUE(rig.gateway.calls().empty());
-  EXPECT_TRUE(is_code(rig.open(), AcquisitionCode::kFeedClosed));
-  EXPECT_EQ(rig.status().state, StreamState::kShutDown);
+  EXPECT_TRUE(rig_.gateway.calls().empty());
+  EXPECT_TRUE(is_code(rig_.open(), AcquisitionCode::kFeedClosed));
+  EXPECT_EQ(rig_.status().state, StreamState::kShutDown);
 }
 
 TEST_F(Controller, ShutdownFromInit)
 {
-  AcquisitionController& controller = *rig.controller;
+  AcquisitionController& controller = *rig_.controller;
   std::optional<Expected<void>> started;
 
   const auto began = SteadyClock::now();
@@ -903,7 +903,7 @@ TEST_F(Controller, ShutdownBeforeStart)
   Waiter second;
   const auto wait_in = [this](Waiter& waiter) {
     waiter.entered.store(true);
-    auto result = rig.open(FeedOptions{.deadline = 2000ms});
+    auto result = rig_.open(FeedOptions{.deadline = 2000ms});
     waiter.returned_at = SteadyClock::now();
     waiter.result.emplace(std::move(result));
     waiter.returned.store(true);
@@ -919,7 +919,7 @@ TEST_F(Controller, ShutdownBeforeStart)
   EXPECT_FALSE(second.returned.load()) << "the second caller returned before shutdown";
 
   const auto shutdown_at = SteadyClock::now();
-  rig.controller->shutdown();
+  rig_.controller->shutdown();
   first_caller.join_within(kWaitLimit, "the first queued feed_open");
   second_caller.join_within(kWaitLimit, "the second queued feed_open");
 
@@ -928,11 +928,11 @@ TEST_F(Controller, ShutdownBeforeStart)
     EXPECT_TRUE(waiter->returned_at >= shutdown_at) << "a caller returned before shutdown";
     EXPECT_LT(waiter->returned_at - shutdown_at, kTolerance);
   }
-  EXPECT_TRUE(rig.gateway.calls().empty());
-  EXPECT_EQ(rig.source.subscriptions_opened(), 0U);
+  EXPECT_TRUE(rig_.gateway.calls().empty());
+  EXPECT_EQ(rig_.source.subscriptions_opened(), 0U);
 
   std::atomic<bool> init_ran{false};
-  const auto started = rig.controller->start([&init_ran] {
+  const auto started = rig_.controller->start([&init_ran] {
     init_ran.store(true);
     return Expected<void>{};
   });
@@ -1168,12 +1168,12 @@ TEST_F(Controller, ShutdownJoinedBeforeStartReads)
 TEST_F(Controller, Shutdown)
 {
   std::thread::id worker_thread;
-  const auto started = rig.controller->start([&worker_thread] {
+  const auto started = rig_.controller->start([&worker_thread] {
     worker_thread = std::this_thread::get_id();
     return Expected<void>{};
   });
   ASSERT_TRUE(started.has_value()) << describe(started);
-  auto feed = rig.open();
+  auto feed = rig_.open();
   ASSERT_TRUE(feed.has_value()) << describe(feed);
 
   std::optional<FrameResult> taken;
@@ -1182,48 +1182,48 @@ TEST_F(Controller, Shutdown)
     taken.emplace(feed->take(10s));
     taken_at = SteadyClock::now();
   }};
-  ASSERT_TRUE(rig.source.wait_for_take_calls(0, 1, 1000ms));
+  ASSERT_TRUE(rig_.source.wait_for_take_calls(0, 1, 1000ms));
 
   // The stop of shutdown step 4 blocks. A consumer that stays blocked until after the stop
   // returns at least this long after the shutdown call.
   constexpr std::chrono::milliseconds kStopDelay{500};
-  rig.gateway.delay(GatewayMethod::kStreamStop, kStopDelay);
+  rig_.gateway.delay(GatewayMethod::kStreamStop, kStopDelay);
   const auto shutdown_at = SteadyClock::now();
-  LimitedThread stopper{[this] { rig.controller->shutdown(); }};
+  LimitedThread stopper{[this] { rig_.controller->shutdown(); }};
   consumer.join_within(1000ms, "Feed::take");
   stopper.join_within(kStopDelay + kWaitLimit, "shutdown");
 
   EXPECT_TRUE(is_code(taken, AcquisitionCode::kFeedClosed));
   EXPECT_LT(taken_at - shutdown_at, kStopDelay / 2) << "take returned only after the stop";
-  const auto log = rig.gateway.calls();
+  const auto log = rig_.gateway.calls();
   ASSERT_GE(log.size(), 2U);
   EXPECT_EQ(log[log.size() - 2], "source close_admission");
   EXPECT_EQ(log.back(), "stream_stop");
-  const auto threads = rig.gateway.call_threads();
+  const auto threads = rig_.gateway.call_threads();
   for (std::size_t i = 0; i < threads.size(); ++i) {
     EXPECT_EQ(threads[i], worker_thread) << "not on the worker thread: " << log[i];
   }
-  EXPECT_TRUE(is_code(rig.open(), AcquisitionCode::kFeedClosed));
+  EXPECT_TRUE(is_code(rig_.open(), AcquisitionCode::kFeedClosed));
 }
 
 TEST_F(Controller, DestroyWithPendingRequest)
 {
-  rig.gateway.delay(GatewayMethod::kStreamStart, 1000ms);
-  ASSERT_TRUE(rig.start());
+  rig_.gateway.delay(GatewayMethod::kStreamStart, 1000ms);
+  ASSERT_TRUE(rig_.start());
   // The caller keeps its own pointer, because the test resets the owner.
-  AcquisitionController* const controller = rig.controller.get();
+  AcquisitionController* const controller = rig_.controller.get();
 
   std::optional<Expected<Feed>> result;
   LimitedThread caller{[&] { result.emplace(controller->feed_open(FeedOptions{})); }};
   // Only the worker calls stream_start, and only for this request, so the entry shows that
   // the caller waits inside feed_open.
-  if (!rig.gateway.wait_for_call("stream_start", 1000ms)) {
+  if (!rig_.gateway.wait_for_call("stream_start", 1000ms)) {
     // The caller holds a raw pointer, so the controller must outlive it.
     caller.join_within(FeedOptions{}.deadline + kWaitLimit, "feed_open");
     FAIL() << "the request did not reach stream_start";
   }
 
-  rig.controller.reset();
+  rig_.controller.reset();
   caller.join_within(kWaitLimit, "feed_open");
 
   EXPECT_TRUE(is_code(result, AcquisitionCode::kFeedClosed));
@@ -1231,11 +1231,11 @@ TEST_F(Controller, DestroyWithPendingRequest)
 
 TEST_F(Controller, FeedOutlivesController)
 {
-  ASSERT_TRUE(rig.start());
-  auto feed = rig.open();
+  ASSERT_TRUE(rig_.start());
+  auto feed = rig_.open();
   ASSERT_TRUE(feed.has_value()) << describe(feed);
 
-  rig.controller.reset();
+  rig_.controller.reset();
 
   EXPECT_TRUE(is_code(feed->try_take(), AcquisitionCode::kFeedClosed));
   feed->close();
@@ -1282,24 +1282,24 @@ TEST_F(Controller, FeedDestroyDuringShutdown)
 
 TEST_F(Controller, FeedMoveAssignIntoLive)
 {
-  ASSERT_TRUE(rig.start());
-  auto feed_a = rig.open();
+  ASSERT_TRUE(rig_.start());
+  auto feed_a = rig_.open();
   ASSERT_TRUE(feed_a.has_value()) << describe(feed_a);
   feed_a->close();
   ASSERT_TRUE(wait_for([this] {
-    return rig.status().leases == 0U && count_entry(rig.gateway_calls(), "stream_stop") == 1U;
+    return rig_.status().leases == 0U && count_entry(rig_.gateway_calls(), "stream_stop") == 1U;
   }));
 
-  auto feed_b = rig.open();
+  auto feed_b = rig_.open();
   ASSERT_TRUE(feed_b.has_value()) << describe(feed_b);
-  EXPECT_EQ(rig.status().leases, 1U);
+  EXPECT_EQ(rig_.status().leases, 1U);
 
   *feed_b = std::move(*feed_a);
 
   EXPECT_TRUE(wait_for([this] {
-    return rig.status().leases == 0U && count_entry(rig.gateway_calls(), "stream_stop") == 2U;
+    return rig_.status().leases == 0U && count_entry(rig_.gateway_calls(), "stream_stop") == 2U;
   })) << "the move assignment did not release the live lease once";
-  LimitedThread stopper{[this] { rig.controller->shutdown(); }};
+  LimitedThread stopper{[this] { rig_.controller->shutdown(); }};
   stopper.join_within(kWaitLimit, "shutdown");
   EXPECT_TRUE(is_code(feed_b->try_take(), AcquisitionCode::kFeedClosed));
   EXPECT_TRUE(is_code(feed_a->try_take(), AcquisitionCode::kFeedClosed));

@@ -47,10 +47,10 @@ constexpr std::string_view kExposureTimeName = "ExposureTime";
 
 // Runs the check, then the call. A failed call keeps its error unchanged.
 template <typename Call>
-[[nodiscard]] auto checked_call(const CallCheck& check, Call&& call)
-    -> std::expected<typename std::invoke_result_t<Call&>::value_type, ReadbackStop>
+[[nodiscard]] auto checked_call(const CallCheck& check, const Call& call)
+    -> std::expected<typename std::invoke_result_t<const Call&>::value_type, ReadbackStop>
 {
-  using Value = typename std::invoke_result_t<Call&>::value_type;
+  using Value = typename std::invoke_result_t<const Call&>::value_type;
   if (!check()) {
     return std::unexpected(ReadbackStop{});
   }
