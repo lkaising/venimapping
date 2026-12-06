@@ -23,7 +23,9 @@
 #include <string>
 #include <string_view>
 #include <thread>
+#include <type_traits>
 #include <utility>
+#include <variant>
 #include <vector>
 
 namespace venimapping::camera::fakes {
@@ -51,13 +53,44 @@ constexpr std::string_view kFrameRate = "AcquisitionFrameRate";
                             std::format("{} is not writable in the current camera state", name));
 }
 
-// The controller has no use for these calls, so the fake returns an error.
+template <typename Value>
+inline constexpr bool kScriptable =
+    std::is_same_v<Value, bool> || std::is_same_v<Value, std::int64_t> ||
+    std::is_same_v<Value, double> || std::is_same_v<Value, std::string>;
+
+// The scripted return value, or nothing when the script gives none.
+template <typename Value>
+[[nodiscard]] std::optional<Value> scripted_value(const std::optional<ScriptedResult>& scripted,
+                                                  std::string_view method)
+{
+  static_assert(kScriptable<Value>);
+  if (!scripted || !scripted->value) {
+    return std::nullopt;
+  }
+  if (const auto* value = std::get_if<Value>(&*scripted->value)) {
+    return *value;
+  }
+  ADD_FAILURE() << "the script for " << method << " returns a value of another type";
+  return std::nullopt;
+}
+
+// The controller has no use for these calls. Without a script the fake returns an error,
+// so an unexpected call shows in the result. A script supplies the result.
 template <typename Value>
 [[nodiscard]] Expected<Value> not_modeled(const std::optional<ScriptedResult>& scripted,
                                           std::string_view method)
 {
   if (scripted && scripted->error) {
     return std::unexpected(*scripted->error);
+  }
+  if constexpr (std::is_void_v<Value>) {
+    if (scripted) {
+      return {};
+    }
+  } else if constexpr (kScriptable<Value>) {
+    if (auto value = scripted_value<Value>(scripted, method)) {
+      return *value;
+    }
   }
   return std::unexpected(Error::from_driver(
       kVmbErrorInternalFault, std::format("the fake gateway does not model {}", method)));
@@ -69,6 +102,17 @@ template <typename Value>
     return std::unexpected(*scripted->error);
   }
   return {};
+}
+
+// A scripted error still returns, because a gateway timeout hides the camera answer. The
+// camera refusal leaves the value unchanged and replaces a scripted success.
+[[nodiscard]] Expected<void> refused_write(const std::optional<ScriptedResult>& scripted,
+                                           Error refusal)
+{
+  if (scripted && scripted->error) {
+    return std::unexpected(*scripted->error);
+  }
+  return std::unexpected(std::move(refusal));
 }
 
 }  // namespace
@@ -285,6 +329,21 @@ std::chrono::milliseconds FakeCameraGateway::pop_delay(GatewayMethod method,
   return std::chrono::milliseconds::zero();
 }
 
+std::optional<Error> FakeCameraGateway::write_refusal(std::string_view name) const
+{
+  if (locked_while_streaming(name)) {
+    return access_error(name);
+  }
+  // AcquisitionFrameRate is read only while AcquisitionFrameRateEnable is false.
+  if (name == kFrameRate) {
+    const auto enable = bools_.find(kFrameRateEnable);
+    if (enable == bools_.end() || !enable->second) {
+      return access_error(name);
+    }
+  }
+  return std::nullopt;
+}
+
 bool FakeCameraGateway::locked_while_streaming(std::string_view name) const
 {
   return stream_state_ == FakeStreamState::kActive &&
@@ -310,18 +369,22 @@ Expected<void> FakeCameraGateway::stream_call(GatewayMethod method,
   const std::lock_guard lock{mutex_};
   const bool transitional =
       stream_state_ == FakeStreamState::kStarting || stream_state_ == FakeStreamState::kStopping;
-  if (scripted) {
+  if (scripted && scripted->error) {
     if (scripted->apply && !transitional) {
       stream_state_ = target;
     }
-    return scripted_error_or_success(scripted);
+    return std::unexpected(*scripted->error);
   }
+  // The driver answers -15 in a transitional state, also where a script expects success.
   if (transitional) {
     return std::unexpected(Error::from_driver(
         kVmbErrorInvalidCall, std::format("{} in a transitional stream state", entry)));
   }
-  // A start while active and a stop while stopped succeed with no effect.
-  stream_state_ = target;
+  // A scripted success with no apply is a call that the camera ignored. A start while
+  // active and a stop while stopped succeed with no effect.
+  if (!scripted || scripted->apply) {
+    stream_state_ = target;
+  }
   return {};
 }
 
@@ -333,6 +396,9 @@ Expected<bool> FakeCameraGateway::connection_status()
       begin_call(GatewayMethod::kConnectionStatus, std::string{}, "connection_status", std::nullopt);
   if (scripted && scripted->error) {
     return std::unexpected(*scripted->error);
+  }
+  if (auto connected = scripted_value<bool>(scripted, "connection_status")) {
+    return *connected;
   }
   return true;
 }
@@ -412,6 +478,9 @@ Expected<std::int64_t> FakeCameraGateway::feature_int_get(const std::string& fea
   if (scripted && scripted->error) {
     return std::unexpected(*scripted->error);
   }
+  if (auto value = scripted_value<std::int64_t>(scripted, "feature_int_get")) {
+    return *value;
+  }
   const std::lock_guard lock{mutex_};
   const auto found = ints_.find(feature_name);
   if (found == ints_.end()) {
@@ -428,17 +497,18 @@ Expected<void> FakeCameraGateway::feature_int_set(const std::string& feature_nam
                                    feature_name,
                                    std::format("int_set {} {}", feature_name, value),
                                    feature_module);
-  if (!scripted || scripted->apply) {
-    const std::lock_guard lock{mutex_};
-    if (locked_while_streaming(feature_name)) {
-      return std::unexpected(access_error(feature_name));
-    }
-    const auto found = ints_.find(feature_name);
-    if (found == ints_.end()) {
-      return std::unexpected(unknown_feature(feature_name));
-    }
-    found->second = value;
+  const std::lock_guard lock{mutex_};
+  if (auto refusal = write_refusal(feature_name)) {
+    return refused_write(scripted, std::move(*refusal));
   }
+  if (scripted && !scripted->apply) {
+    return scripted_error_or_success(scripted);
+  }
+  const auto found = ints_.find(feature_name);
+  if (found == ints_.end()) {
+    return std::unexpected(unknown_feature(feature_name));
+  }
+  found->second = value;
   return scripted_error_or_success(scripted);
 }
 
@@ -462,6 +532,9 @@ Expected<double> FakeCameraGateway::feature_float_get(const std::string& feature
   if (scripted && scripted->error) {
     return std::unexpected(*scripted->error);
   }
+  if (auto value = scripted_value<double>(scripted, "feature_float_get")) {
+    return *value;
+  }
   const std::lock_guard lock{mutex_};
   const auto found = floats_.find(feature_name);
   if (found == floats_.end()) {
@@ -478,21 +551,18 @@ Expected<void> FakeCameraGateway::feature_float_set(const std::string& feature_n
                                    feature_name,
                                    std::format("float_set {} {}", feature_name, value),
                                    feature_module);
-  if (!scripted || scripted->apply) {
-    const std::lock_guard lock{mutex_};
-    // AcquisitionFrameRate is read only while AcquisitionFrameRateEnable is false.
-    if (feature_name == kFrameRate) {
-      const auto enable = bools_.find(kFrameRateEnable);
-      if (enable == bools_.end() || !enable->second) {
-        return std::unexpected(access_error(feature_name));
-      }
-    }
-    const auto found = floats_.find(feature_name);
-    if (found == floats_.end()) {
-      return std::unexpected(unknown_feature(feature_name));
-    }
-    found->second = value;
+  const std::lock_guard lock{mutex_};
+  if (auto refusal = write_refusal(feature_name)) {
+    return refused_write(scripted, std::move(*refusal));
   }
+  if (scripted && !scripted->apply) {
+    return scripted_error_or_success(scripted);
+  }
+  const auto found = floats_.find(feature_name);
+  if (found == floats_.end()) {
+    return std::unexpected(unknown_feature(feature_name));
+  }
+  found->second = value;
   return scripted_error_or_success(scripted);
 }
 
@@ -549,6 +619,9 @@ Expected<bool> FakeCameraGateway::feature_bool_get(const std::string& feature_na
   if (scripted && scripted->error) {
     return std::unexpected(*scripted->error);
   }
+  if (auto value = scripted_value<bool>(scripted, "feature_bool_get")) {
+    return *value;
+  }
   const std::lock_guard lock{mutex_};
   const auto found = bools_.find(feature_name);
   if (found == bools_.end()) {
@@ -565,14 +638,18 @@ Expected<void> FakeCameraGateway::feature_bool_set(const std::string& feature_na
                                    feature_name,
                                    std::format("bool_set {} {}", feature_name, value),
                                    feature_module);
-  if (!scripted || scripted->apply) {
-    const std::lock_guard lock{mutex_};
-    const auto found = bools_.find(feature_name);
-    if (found == bools_.end()) {
-      return std::unexpected(unknown_feature(feature_name));
-    }
-    found->second = value;
+  const std::lock_guard lock{mutex_};
+  if (auto refusal = write_refusal(feature_name)) {
+    return refused_write(scripted, std::move(*refusal));
   }
+  if (scripted && !scripted->apply) {
+    return scripted_error_or_success(scripted);
+  }
+  const auto found = bools_.find(feature_name);
+  if (found == bools_.end()) {
+    return std::unexpected(unknown_feature(feature_name));
+  }
+  found->second = value;
   return scripted_error_or_success(scripted);
 }
 
@@ -585,6 +662,9 @@ Expected<std::string> FakeCameraGateway::feature_enum_get(const std::string& fea
                                    feature_module);
   if (scripted && scripted->error) {
     return std::unexpected(*scripted->error);
+  }
+  if (auto value = scripted_value<std::string>(scripted, "feature_enum_get")) {
+    return *value;
   }
   const std::lock_guard lock{mutex_};
   if (feature_name == kTriggerMode) {
@@ -613,18 +693,19 @@ Expected<void> FakeCameraGateway::feature_enum_set(const std::string& feature_na
                                    feature_name,
                                    std::format("enum_set {} {}", feature_name, value),
                                    feature_module);
-  if (!scripted || scripted->apply) {
-    const std::lock_guard lock{mutex_};
-    if (locked_while_streaming(feature_name)) {
-      return std::unexpected(access_error(feature_name));
-    }
-    if (feature_name == kTriggerMode) {
-      trigger_modes_[enums_[std::string{kTriggerSelector}]] = value;
-    } else if (const auto found = enums_.find(feature_name); found != enums_.end()) {
-      found->second = value;
-    } else {
-      return std::unexpected(unknown_feature(feature_name));
-    }
+  const std::lock_guard lock{mutex_};
+  if (auto refusal = write_refusal(feature_name)) {
+    return refused_write(scripted, std::move(*refusal));
+  }
+  if (scripted && !scripted->apply) {
+    return scripted_error_or_success(scripted);
+  }
+  if (feature_name == kTriggerMode) {
+    trigger_modes_[enums_[std::string{kTriggerSelector}]] = value;
+  } else if (const auto found = enums_.find(feature_name); found != enums_.end()) {
+    found->second = value;
+  } else {
+    return std::unexpected(unknown_feature(feature_name));
   }
   return scripted_error_or_success(scripted);
 }

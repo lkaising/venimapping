@@ -21,6 +21,7 @@
 #include <string_view>
 #include <thread>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include "venimapping_camera/camera_gateway.hpp"
@@ -82,21 +83,45 @@ enum class FakeStreamState : std::uint8_t {
   kStopping,
 };
 
+// The value types that a CameraGateway method returns, other than the info structs.
+using ScriptedValue = std::variant<bool, std::int64_t, double, std::string>;
+
 // The result of one scripted call. apply says whether a setter changes the feature map
 // and whether a stream call changes the stream state, because a timed-out call can apply.
+// The camera rules still apply: a locked feature, a read-only rate, and a transitional
+// stream state turn a scripted success into the camera error.
 struct ScriptedResult {
   std::optional<Error> error;
   bool apply = false;
+  // The return value of a successful getter or connection_status().
+  std::optional<ScriptedValue> value;
 
   // The call fails and changes nothing.
-  [[nodiscard]] static ScriptedResult fail(Error failure) { return {std::move(failure), false}; }
+  [[nodiscard]] static ScriptedResult fail(Error failure)
+  {
+    ScriptedResult result;
+    result.error = std::move(failure);
+    return result;
+  }
   // The call fails, but the camera applied it.
   [[nodiscard]] static ScriptedResult fail_applied(Error failure)
   {
-    return {std::move(failure), true};
+    ScriptedResult result;
+    result.error = std::move(failure);
+    result.apply = true;
+    return result;
   }
-  // The call succeeds and changes nothing.
-  [[nodiscard]] static ScriptedResult ignore() { return {std::nullopt, false}; }
+  // The call succeeds and changes nothing. A void method that the fake does not model
+  // succeeds too.
+  [[nodiscard]] static ScriptedResult ignore() { return ScriptedResult{}; }
+  // The call succeeds and returns returned, for example false from connection_status().
+  // The type must match the return type of the method.
+  [[nodiscard]] static ScriptedResult returns(ScriptedValue returned)
+  {
+    ScriptedResult result;
+    result.value = std::move(returned);
+    return result;
+  }
 };
 
 // Starts with the phase 1 profile values, the stream stopped, and TriggerSelector on
@@ -227,6 +252,8 @@ class FakeCameraGateway final : public CameraGateway {
                                                          const std::string& feature);
   [[nodiscard]] std::chrono::milliseconds pop_delay(GatewayMethod method,
                                                     const std::string& feature);
+  // Caller holds mutex_. The camera error for a write to name in the current state.
+  [[nodiscard]] std::optional<Error> write_refusal(std::string_view name) const;
   [[nodiscard]] bool locked_while_streaming(std::string_view name) const;
   [[nodiscard]] Expected<void> stream_call(GatewayMethod method,
                                            std::string_view entry,

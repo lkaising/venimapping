@@ -63,7 +63,10 @@ struct WriteReport {
   // The first write error. The second readback decides the result, because a setter that
   // times out can still apply.
   std::optional<Error> first_error;
-  std::optional<ProfileValue> first_error_value;
+  // The feature of the setter that gave first_error. The TriggerSelector write corrects
+  // TriggerMode, so the profile value alone would name the wrong write. Points to a
+  // string with static storage.
+  std::string_view first_error_feature;
 };
 
 // Eight calls with FeatureModule::kRemoteDevice: PixelFormat, Width, Height, the
@@ -78,7 +81,8 @@ struct WriteReport {
                                                             const ProfileReading& reading);
 
 // Writes each value in differences, in ProfileValue order. A write error does not stop the
-// writes. differences must come from profile_differences.
+// writes, also inside the TriggerSelector and TriggerMode group. differences must come
+// from profile_differences.
 [[nodiscard]] WriteReport write_corrections(CameraGateway& gateway,
                                             const AcquisitionProfile& profile,
                                             std::span<const ProfileValue> differences,

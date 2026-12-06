@@ -14,6 +14,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <deque>
+#include <expected>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -21,6 +22,7 @@
 
 #include "venimapping_camera/acquisition_controller.hpp"
 #include "venimapping_camera/frame_source.hpp"
+#include "venimapping_camera/types/error.hpp"
 #include "venimapping_camera/types/expected.hpp"
 
 namespace venimapping::camera::detail {
@@ -63,6 +65,24 @@ struct RequestState {
   RequestOutcome outcome = RequestOutcome::kPending;
   std::optional<Expected<Feed>> result;
 };
+
+// A completion after the deadline gives kDeadlinePassed, so the result never arrives late.
+inline void complete_request(RequestState& request, Error error)
+{
+  {
+    const std::lock_guard lock{request.mutex};
+    if (request.outcome != RequestOutcome::kPending) {
+      return;
+    }
+    if (std::chrono::steady_clock::now() >= request.deadline) {
+      request.outcome = RequestOutcome::kAbandoned;
+    } else {
+      request.outcome = RequestOutcome::kDelivered;
+      request.result.emplace(std::unexpected(std::move(error)));
+    }
+  }
+  request.changed.notify_all();
+}
 
 // The worker queue. Each lease link holds it too, so a release can outlive the controller.
 class RequestQueue final {
@@ -125,13 +145,22 @@ class RequestQueue final {
     return stop_requested_;
   }
 
-  // Returns the requests that no worker took. Each later post fails.
-  [[nodiscard]] std::deque<std::shared_ptr<RequestState>> close()
+  // Completes each request that no worker took, in the queue lock. The queue stays open
+  // until shutdown step 5.
+  void fail_pending(const Error& error)
+  {
+    const std::lock_guard lock{mutex_};
+    complete_all(error);
+  }
+
+  // Completes each request that no worker took and closes the queue, in one queue lock.
+  // Each later post fails, so no request can wait in a queue that no worker reads.
+  void close_and_fail(const Error& error)
   {
     const std::lock_guard lock{mutex_};
     closed_ = true;
     release_pending_ = false;
-    return std::exchange(requests_, {});
+    complete_all(error);
   }
 
   // The predicate includes each flag, so a notify before the wait is not lost.
@@ -157,6 +186,16 @@ class RequestQueue final {
   }
 
  private:
+  // Caller holds mutex_. The request mutex comes after the queue mutex, and no path takes
+  // them in the other order.
+  void complete_all(const Error& error)
+  {
+    for (const auto& request : requests_) {
+      complete_request(*request, error);
+    }
+    requests_.clear();
+  }
+
   mutable std::mutex mutex_;
   std::condition_variable wake_;
   std::deque<std::shared_ptr<RequestState>> requests_;
@@ -201,7 +240,7 @@ class LeaseLink final {
   }
 
   // Shutdown step 2. Leaves released false, so the later Feed::close() still posts its
-  // release, which the closed queue drops.
+  // release. The exiting worker does not read it, and a closed queue drops it.
   void close_subscription() noexcept
   {
     const std::lock_guard lock{mutex_};

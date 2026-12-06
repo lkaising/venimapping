@@ -16,7 +16,6 @@
 #include <condition_variable>
 #include <cstddef>
 #include <cstdint>
-#include <deque>
 #include <expected>
 #include <format>
 #include <functional>
@@ -44,6 +43,7 @@ using acquisition_support::CallCheck;
 using acquisition_support::ProfileReading;
 using acquisition_support::ProfileValue;
 using acquisition_support::ReadbackStop;
+using detail::complete_request;
 using detail::LeaseKind;
 using detail::LeaseLink;
 using detail::RequestOutcome;
@@ -75,6 +75,11 @@ constexpr std::int32_t kDriverCameraNotFound = -3;
 [[nodiscard]] SteadyClock::time_point deadline_after(std::chrono::milliseconds timeout)
 {
   const auto now = SteadyClock::now();
+  // The request has already expired. A very negative value would also overflow in the
+  // conversion to clock ticks.
+  if (timeout <= std::chrono::milliseconds::zero()) {
+    return now;
+  }
   // A very long deadline would overflow the time point.
   const auto room =
       std::chrono::duration_cast<std::chrono::milliseconds>(SteadyClock::time_point::max() - now);
@@ -156,39 +161,13 @@ constexpr std::int32_t kDriverCameraNotFound = -3;
   return std::nullopt;
 }
 
-// A completion after the deadline gives kDeadlinePassed, so the result never arrives late.
-void complete(RequestState& request, Error error)
-{
-  {
-    const std::lock_guard lock{request.mutex};
-    if (request.outcome != RequestOutcome::kPending) {
-      return;
-    }
-    if (SteadyClock::now() >= request.deadline) {
-      request.outcome = RequestOutcome::kAbandoned;
-    } else {
-      request.outcome = RequestOutcome::kDelivered;
-      request.result.emplace(std::unexpected(std::move(error)));
-    }
-  }
-  request.changed.notify_all();
-}
-
-void complete_all(const std::deque<std::shared_ptr<RequestState>>& requests, const Error& error)
-{
-  for (const auto& request : requests) {
-    complete(*request, error);
-  }
-}
-
 [[nodiscard]] std::string write_note(const acquisition_support::WriteReport& writes)
 {
   if (!writes.first_error) {
     return {};
   }
-  const std::string_view feature = writes.first_error_value
-                                       ? acquisition_support::feature_name(*writes.first_error_value)
-                                       : std::string_view{"a"};
+  const std::string_view feature =
+      writes.first_error_feature.empty() ? std::string_view{"a"} : writes.first_error_feature;
   return std::format("; the {} write failed with {}",
                      feature,
                      acquisition_support::describe_error(*writes.first_error));
@@ -265,7 +244,9 @@ struct AcquisitionController::Impl {
   void run_worker(const WorkerInit& init);
   void serve();
   void run_shutdown_steps();
+  void stop_for_shutdown();
   void handle_request(const std::shared_ptr<RequestState>& request);
+  void answer(RequestState& request, Error error);
   [[nodiscard]] std::optional<Error> refuse(const RequestState& request) const;
   [[nodiscard]] StartResult prepare_stream(RequestState* request, const LeaseLink* own);
   [[nodiscard]] StartResult run_start_sequence(RequestState* request, const LeaseLink* own);
@@ -276,6 +257,7 @@ struct AcquisitionController::Impl {
   void process_releases();
   void run_last_release();
   [[nodiscard]] bool has_other_lease(const LeaseLink* own) const;
+  [[nodiscard]] bool has_live_lease() const;
   [[nodiscard]] Error wedged_error() const;
 
   // The worker writes the status. Any thread reads it.
@@ -308,6 +290,9 @@ struct AcquisitionController::Impl {
   std::vector<std::shared_ptr<LeaseLink>> leases;
   // The silence rule starts at the later of this time and the last admitted frame.
   std::optional<SteadyClock::time_point> admission_opened_at;
+  // A failed reconciliation stop that ran after the stop request. Shutdown step 4 counts it
+  // as its own stop, so shutdown waits for at most three gateway calls.
+  std::optional<Error> shutdown_stop_error;
 };
 
 // --- Lifecycle ----------------------------------------------------------------
@@ -385,7 +370,7 @@ void AcquisitionController::Impl::shutdown() noexcept
       lifecycle = Lifecycle::kStopped;
       lifecycle_changed.notify_all();
       lock.unlock();
-      complete_all(queue->close(), feed_closed_error());
+      queue->close_and_fail(feed_closed_error());
       return;
     case Lifecycle::kStarting:
     case Lifecycle::kRunning:
@@ -460,17 +445,15 @@ Expected<Feed> AcquisitionController::Impl::open(LeaseKind kind,
 
 ControllerStatus AcquisitionController::Impl::status() const
 {
-  bool shut_down = false;
-  {
-    const std::lock_guard lock{lifecycle_mutex};
-    shut_down = lifecycle == Lifecycle::kStopping || lifecycle == Lifecycle::kStopped;
-  }
+  // The copy runs in the lifecycle lock. The shutdown steps change the status only after
+  // kStopping, so a snapshot never shows a live state with the leases that shutdown cleared.
+  const std::lock_guard lifecycle_lock{lifecycle_mutex};
   ControllerStatus result;
   {
     const std::lock_guard lock{status_mutex};
     result = reported;
   }
-  if (shut_down) {
+  if (lifecycle == Lifecycle::kStopping || lifecycle == Lifecycle::kStopped) {
     result.state = StreamState::kShutDown;
   }
   return result;
@@ -484,12 +467,17 @@ void AcquisitionController::Impl::run_worker(const WorkerInit& init)
   {
     const std::lock_guard lock{lifecycle_mutex};
     init_result.emplace(result);
+    if (!result) {
+      // In the same lifecycle section as the result, and feed_open posts in that lock too.
+      // So a request either waits in the queue and gets kFeedClosed here, or finds the
+      // queue closed and returns kFeedClosed at once. The gateway is not bound, so the
+      // worker makes no gateway call.
+      queue->close_and_fail(feed_closed_error());
+    }
   }
   lifecycle_changed.notify_all();
 
   if (!result) {
-    // The gateway is not bound, so the worker makes no gateway call.
-    complete_all(queue->close(), feed_closed_error());
     return;
   }
   serve();
@@ -514,8 +502,9 @@ void AcquisitionController::Impl::serve()
 
 void AcquisitionController::Impl::run_shutdown_steps()
 {
-  // Step 1. A request that ran stopped at its check point with kFeedClosed.
-  complete_all(queue->close(), feed_closed_error());
+  // Step 1. A request that ran got kFeedClosed at its check point or at its answer. The
+  // queue stays open until step 5, and the lifecycle value kStopping refuses new requests.
+  queue->fail_pending(feed_closed_error());
 
   // Step 2. A waiting take returns kFeedClosed at once.
   for (const auto& link : leases) {
@@ -527,17 +516,30 @@ void AcquisitionController::Impl::run_shutdown_steps()
   // Step 3.
   frames.close_admission();
 
-  // Step 4. No kWedged here: no later request can need the wedge rule.
+  // Step 4.
+  stop_for_shutdown();
+
+  // Step 5.
+  queue->close_and_fail(feed_closed_error());
+}
+
+// No kWedged here, because no later request can need the wedge rule.
+void AcquisitionController::Impl::stop_for_shutdown()
+{
   if (stop_confirmed) {
     return;
   }
-  auto stopped_stream = gateway.stream_stop();
-  if (stopped_stream) {
-    stop_confirmed = true;
-    return;
+  std::optional<Error> failed_stop = std::exchange(shutdown_stop_error, std::nullopt);
+  if (!failed_stop) {
+    auto stopped_stream = gateway.stream_stop();
+    if (stopped_stream) {
+      stop_confirmed = true;
+      return;
+    }
+    record_last_error(stopped_stream.error());
+    failed_stop = std::move(stopped_stream.error());
   }
-  record_last_error(stopped_stream.error());
-  if (is_driver_code(stopped_stream.error(), kDriverCameraNotFound)) {
+  if (is_driver_code(*failed_stop, kDriverCameraNotFound)) {
     return;
   }
   auto reconciled = gateway.stream_stop();
@@ -547,11 +549,16 @@ void AcquisitionController::Impl::run_shutdown_steps()
     return;
   }
   record_reconciliation(reconciled.error());
-  // Step 5. The queue closed in step 1.
 }
 
 void AcquisitionController::Impl::handle_request(const std::shared_ptr<RequestState>& request)
 {
+  // A release posted after the worker took this request runs its last-release rules first,
+  // so a new request never attaches to a stream whose last lease is gone. After a stop
+  // request, shutdown step 2 closes each lease instead.
+  if (!queue->stop_requested()) {
+    process_releases();
+  }
   // An expired request gets no subscribe and no gateway call.
   switch (check_point(request.get())) {
     case CheckPoint::kContinue:
@@ -559,17 +566,17 @@ void AcquisitionController::Impl::handle_request(const std::shared_ptr<RequestSt
     case CheckPoint::kExpired:
       return;
     case CheckPoint::kShutdown:
-      complete(*request, feed_closed_error());
+      complete_request(*request, feed_closed_error());
       return;
   }
   if (auto refusal = refuse(*request)) {
-    complete(*request, std::move(*refusal));
+    answer(*request, std::move(*refusal));
     return;
   }
 
   auto subscription = frames.subscribe(SubscribeOptions{.capacity = request->capacity});
   if (!subscription) {
-    complete(*request, std::move(subscription.error()));
+    answer(*request, std::move(subscription.error()));
     return;
   }
   FrameSubscription* const raw = subscription->get();
@@ -586,6 +593,17 @@ void AcquisitionController::Impl::handle_request(const std::shared_ptr<RequestSt
     return;
   }
   deliver(*request, std::move(*feed));
+}
+
+// A request that ran when the stop came gets kFeedClosed, also when its last gateway call
+// failed. The start sequence and the recovery keep that gateway error in last_error.
+void AcquisitionController::Impl::answer(RequestState& request, Error error)
+{
+  if (queue->stop_requested()) {
+    complete_request(request, feed_closed_error());
+    return;
+  }
+  complete_request(request, std::move(error));
 }
 
 std::optional<Error> AcquisitionController::Impl::refuse(const RequestState& request) const
@@ -720,30 +738,40 @@ auto AcquisitionController::Impl::run_start_sequence(RequestState* request, cons
 
   // Step 6.
   const auto give_up = SteadyClock::now() + kMatchLimit;
+  const auto not_matched = [&fail] {
+    return fail(acquisition_error(
+        AcquisitionCode::kSubscriptionNotMatched,
+        std::format("no matched image publisher after {} ms; check that the driver runs "
+                    "under the same namespace",
+                    kMatchLimit.count())));
+  };
   while (true) {
     if (!check()) {
       return stopped(stopped_by);
     }
+    const auto polled_at = SteadyClock::now();
+    // A late wake must not poll, because it could see a publisher that came after the limit.
+    if (polled_at > give_up) {
+      return not_matched();
+    }
     if (frames.matched_publishers() > 0) {
       break;
     }
-    if (SteadyClock::now() >= give_up) {
-      return fail(acquisition_error(
-          AcquisitionCode::kSubscriptionNotMatched,
-          std::format("no matched image publisher after {} ms; check that the driver runs "
-                      "under the same namespace",
-                      kMatchLimit.count())));
+    if (polled_at >= give_up) {
+      return not_matched();
     }
-    std::this_thread::sleep_for(kMatchPollPeriod);
+    std::this_thread::sleep_until(std::min(polled_at + kMatchPollPeriod, give_up));
   }
 
   // Step 7. Admission opens before stream_start, because the first frames arrive before
-  // its reply. The bit depth comes from the final readback.
+  // its reply. The bit depth comes from the final readback. The silence rule starts at the
+  // call time, because an admitted frame can arrive before the call returns.
   if (!check()) {
     return stopped(stopped_by);
   }
+  const auto admission_called_at = SteadyClock::now();
   const EpochStart epoch = frames.open_admission(*bits);
-  admission_opened_at = SteadyClock::now();
+  admission_opened_at = admission_called_at;
   record_epoch(epoch.epoch);
 
   // Step 8. A stop here clears each queue, so no frame of the unstarted epoch stays.
@@ -769,24 +797,29 @@ Error AcquisitionController::Impl::recover_from_stream_failure(Error first, cons
 {
   frames.close_admission();
   record_last_error(first);
-  const StreamState settled = has_other_lease(own) ? StreamState::kFaulted : StreamState::kIdle;
 
   if (is_driver_code(first, kDriverCameraNotFound)) {
-    // A stop cannot reach an unreachable camera. The stop stays unconfirmed, so the next
-    // start reads back and stops first.
-    set_state(settled);
+    // A stop cannot reach an unreachable camera, so the outage rules apply. The last
+    // release in kOutage enters kIdle with no stream call, and the stop stays unconfirmed.
+    // With no lease left, that last release has already happened.
+    set_state(has_live_lease() ? StreamState::kOutage : StreamState::kIdle);
     return first;
   }
 
+  // After the stop request, this stop is also the stop of shutdown step 4.
+  const bool for_shutdown = queue->stop_requested();
   auto reconciled = gateway.stream_stop();
   if (reconciled) {
     stop_confirmed = true;
     record_reconciliation(std::nullopt);
-    set_state(settled);
+    set_state(has_other_lease(own) ? StreamState::kFaulted : StreamState::kIdle);
     return first;
   }
 
   record_reconciliation(reconciled.error());
+  if (for_shutdown) {
+    shutdown_stop_error = reconciled.error();
+  }
   set_state(StreamState::kWedged);
   return acquisition_error(
       AcquisitionCode::kStreamWedged,
@@ -828,7 +861,7 @@ auto AcquisitionController::Impl::check_point(RequestState* request) const -> Ch
 void AcquisitionController::Impl::deliver(RequestState& request, Feed feed)
 {
   if (check_point(&request) == CheckPoint::kShutdown) {
-    complete(request, feed_closed_error());
+    complete_request(request, feed_closed_error());
     return;
   }
   {
@@ -853,13 +886,13 @@ void AcquisitionController::Impl::fail_request(RequestState& request, StartFailu
   switch (failure.stopped_by) {
     case CheckPoint::kContinue:
       if (failure.error) {
-        complete(request, std::move(*failure.error));
+        answer(request, std::move(*failure.error));
       }
       return;
     case CheckPoint::kExpired:
       return;
     case CheckPoint::kShutdown:
-      complete(request, feed_closed_error());
+      complete_request(request, feed_closed_error());
       return;
   }
 }
@@ -915,6 +948,12 @@ bool AcquisitionController::Impl::has_other_lease(const LeaseLink* own) const
   return std::ranges::any_of(leases, [own](const std::shared_ptr<LeaseLink>& link) {
     return link.get() != own && !link->released();
   });
+}
+
+bool AcquisitionController::Impl::has_live_lease() const
+{
+  return std::ranges::any_of(leases,
+                             [](const std::shared_ptr<LeaseLink>& link) { return !link->released(); });
 }
 
 Error AcquisitionController::Impl::wedged_error() const

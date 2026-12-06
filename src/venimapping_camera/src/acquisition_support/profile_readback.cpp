@@ -211,10 +211,10 @@ WriteReport write_corrections(CameraGateway& gateway,
                               const CallCheck& check)
 {
   WriteReport report;
-  const auto note = [&report](ProfileValue value, const Expected<void>& result) {
+  const auto note = [&report](std::string_view feature, const Expected<void>& result) {
     if (!result && !report.first_error) {
       report.first_error = result.error();
-      report.first_error_value = value;
+      report.first_error_feature = feature;
     }
   };
 
@@ -225,41 +225,37 @@ WriteReport write_corrections(CameraGateway& gateway,
     }
     switch (value) {
       case ProfileValue::kPixelFormat:
-        note(value, gateway.feature_enum_set(name(kPixelFormatName), profile.pixel_format, kModule));
+        note(kPixelFormatName,
+             gateway.feature_enum_set(name(kPixelFormatName), profile.pixel_format, kModule));
         break;
       case ProfileValue::kWidth:
-        note(value, gateway.feature_int_set(name(kWidthName), profile.width, kModule));
+        note(kWidthName, gateway.feature_int_set(name(kWidthName), profile.width, kModule));
         break;
       case ProfileValue::kHeight:
-        note(value, gateway.feature_int_set(name(kHeightName), profile.height, kModule));
+        note(kHeightName, gateway.feature_int_set(name(kHeightName), profile.height, kModule));
         break;
-      case ProfileValue::kTriggerMode: {
-        const Expected<void> selector =
-            gateway.feature_enum_set(name(kTriggerSelectorName), name(kFrameStart), kModule);
-        note(value, selector);
-        // A mode write after a failed selector write can change the mode of another
-        // selector, so the second readback reports the difference instead.
-        if (!selector) {
-          break;
-        }
+      case ProfileValue::kTriggerMode:
+        note(kTriggerSelectorName,
+             gateway.feature_enum_set(name(kTriggerSelectorName), name(kFrameStart), kModule));
+        // A selector write that times out can still apply, so its error does not cancel the
+        // mode write. The second readback writes the selector again and decides the result.
         if (!check()) {
           report.stopped = true;
           return report;
         }
-        note(value,
+        note(kTriggerModeName,
              gateway.feature_enum_set(name(kTriggerModeName), profile.trigger_mode, kModule));
         break;
-      }
       case ProfileValue::kFrameRateEnable:
-        note(value,
+        note(kFrameRateEnableName,
              gateway.feature_bool_set(name(kFrameRateEnableName), profile.frame_rate_enable, kModule));
         break;
       case ProfileValue::kFrameRate:
-        note(value,
+        note(kFrameRateName,
              gateway.feature_float_set(name(kFrameRateName), profile.frame_rate_hz, kModule));
         break;
       case ProfileValue::kExposureTime:
-        note(value,
+        note(kExposureTimeName,
              gateway.feature_float_set(name(kExposureTimeName), profile.exposure_time_us, kModule));
         break;
     }

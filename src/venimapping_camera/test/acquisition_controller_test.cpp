@@ -17,6 +17,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <expected>
 #include <format>
 #include <functional>
 #include <initializer_list>
@@ -158,6 +159,15 @@ template <typename Value>
     }
   }
   return count;
+}
+
+[[nodiscard]] std::vector<std::string> entries_after(const std::vector<std::string>& log,
+                                                     std::size_t index)
+{
+  if (index >= log.size()) {
+    return {};
+  }
+  return {log.begin() + static_cast<std::ptrdiff_t>(index) + 1, log.end()};
 }
 
 // The eight calls of design section 8, "Configuration order and readback".
@@ -557,6 +567,12 @@ TEST_F(Controller, WriteErrorReadbackDecides)
   const auto feed = rig.open();
 
   ASSERT_TRUE(feed.has_value()) << describe(feed);
+  // The second readback, and not the setter result, lets the start go on.
+  EXPECT_EQ(rig.gateway_calls(),
+            joined({readback_calls(),
+                    {"stream_stop", "float_set ExposureTime 4999.455"},
+                    readback_calls(),
+                    {"stream_start"}}));
   const auto applied = rig.gateway.float_value("ExposureTime");
   ASSERT_TRUE(applied.has_value());
   EXPECT_DOUBLE_EQ(*applied, 4999.455);
@@ -611,8 +627,17 @@ TEST_F(Controller, Busy)
 
 TEST_F(Controller, FeedOpenDeadline)
 {
+  // The fake logs stream_start when the call starts. This entry marks the end of the call,
+  // because on_stream_start runs after the delay.
+  constexpr std::string_view kStartEnded = "test stream_start delay ended";
   rig.gateway.delay(GatewayMethod::kStreamStart, 6000ms);
-  ASSERT_TRUE(rig.start());
+  rig.gateway.on_stream_start([this, kStartEnded] { rig.gateway.note(std::string{kStartEnded}); });
+  std::thread::id worker_thread;
+  const auto started = rig.controller->start([&worker_thread] {
+    worker_thread = std::this_thread::get_id();
+    return Expected<void>{};
+  });
+  ASSERT_TRUE(started.has_value()) << describe(started);
 
   const auto began = SteadyClock::now();
   const auto feed = rig.open();
@@ -623,18 +648,30 @@ TEST_F(Controller, FeedOpenDeadline)
 
   // stream_start ends about 1 s later. Then the release rules close admission and stop.
   const bool stopped = wait_for(
-      [this] {
+      [this, kStartEnded] {
         const auto log = rig.gateway.calls();
-        const auto start = find_entry(log, "stream_start");
-        if (!start) {
+        const auto ended = find_entry(log, kStartEnded);
+        if (!ended) {
           return false;
         }
-        const auto close = find_entry(log, "source close_admission", *start);
+        const auto close = find_entry(log, "source close_admission", *ended);
         return close.has_value() && find_entry(log, "stream_stop", *close).has_value() &&
                rig.status().leases == 0U;
       },
       3000ms);
-  EXPECT_TRUE(stopped) << "no close_admission and stream_stop after stream_start";
+  ASSERT_TRUE(stopped) << "no close_admission and stream_stop after the stream_start call ended";
+
+  const auto log = rig.gateway.calls();
+  const auto threads = rig.gateway.call_threads();
+  ASSERT_EQ(threads.size(), log.size());
+  const auto ended = find_entry(log, kStartEnded);
+  ASSERT_TRUE(ended.has_value());
+  const auto close = find_entry(log, "source close_admission", *ended);
+  ASSERT_TRUE(close.has_value());
+  const auto stop = find_entry(log, "stream_stop", *close);
+  ASSERT_TRUE(stop.has_value());
+  EXPECT_EQ(threads[*close], worker_thread);
+  EXPECT_EQ(threads[*stop], worker_thread);
 }
 
 TEST_F(Controller, ExpiredDuringReadback)
@@ -677,10 +714,15 @@ TEST_F(Controller, ExpiredBeforeStart)
   ASSERT_TRUE(wait_for([this] {
     return rig.status().leases == 0U && count_entry(rig.gateway_calls(), "stream_stop") > 0U;
   }));
+  // The check point before stream_start closes admission at once. The last release closes
+  // it again and stops the stream, because a new controller has no confirmed stop. Without
+  // the first close, only the release entries follow open_admission.
   const auto log = rig.gateway.calls();
   const auto admission = find_entry(log, "source open_admission 8");
   ASSERT_TRUE(admission.has_value());
-  EXPECT_TRUE(find_entry(log, "source close_admission", *admission).has_value());
+  EXPECT_EQ(entries_after(log, *admission),
+            (std::vector<std::string>{
+                "source close_admission", "source close_admission", "stream_stop"}));
   EXPECT_EQ(count_entry(log, "stream_start"), 0U);
   EXPECT_FALSE(rig.source.stats().admission_open);
   EXPECT_EQ(rig.status().state, StreamState::kIdle);
@@ -688,41 +730,51 @@ TEST_F(Controller, ExpiredBeforeStart)
 
 // --- Failure recovery ------------------------------------------------------------
 
-TEST_F(Controller, StartFailReconciled)
+// The reconciliation stop of a failed start runs before feed_open returns. The stop blocks,
+// so a controller that leaves the stop to the last release returns before this delay.
+constexpr std::chrono::milliseconds kReconciliationDelay{300};
+
+// A start that fails with a driver code, then a reconciliation stop that succeeds.
+void expect_start_fail_reconciled(Rig& rig, std::int32_t code)
 {
-  rig.gateway.script(GatewayMethod::kStreamStart,
-                     {ScriptedResult::fail(fake_driver_error(fakes::kVmbErrorInternalFault))});
+  rig.gateway.script(GatewayMethod::kStreamStart, {ScriptedResult::fail(fake_driver_error(code))});
+  rig.gateway.delay(GatewayMethod::kStreamStop, kReconciliationDelay);
   ASSERT_TRUE(rig.start());
 
+  const auto began = SteadyClock::now();
   const auto feed = rig.open();
+  const auto elapsed = SteadyClock::now() - began;
 
-  EXPECT_TRUE(is_driver(feed, fakes::kVmbErrorInternalFault)) << describe(feed);
+  EXPECT_TRUE(is_driver(feed, code)) << describe(feed);
+  EXPECT_GE(elapsed, kReconciliationDelay - kTolerance)
+      << "feed_open returned before the reconciliation stop ended";
+  EXPECT_EQ(count_entry(rig.gateway_calls(), "stream_stop"), 1U);
+
+  // The confirmed stop leaves the last release with only its close_admission.
+  ASSERT_TRUE(wait_for([&rig] {
+    const auto log = rig.gateway.calls();
+    return rig.status().leases == 0U &&
+           count_entry(log, "source close_admission") == 2U;
+  }));
   const auto log = rig.gateway.calls();
   const auto start = find_entry(log, "stream_start");
   ASSERT_TRUE(start.has_value());
-  const auto close = find_entry(log, "source close_admission", *start);
-  ASSERT_TRUE(close.has_value());
-  EXPECT_TRUE(find_entry(log, "stream_stop", *close).has_value());
-
-  ASSERT_TRUE(wait_for([this] { return rig.status().leases == 0U; }));
+  EXPECT_EQ(entries_after(log, *start),
+            (std::vector<std::string>{
+                "source close_admission", "stream_stop", "source close_admission"}));
   const ControllerStatus status = rig.status();
   EXPECT_FALSE(status.last_reconciliation.has_value());
   EXPECT_EQ(status.state, StreamState::kIdle);
 }
 
+TEST_F(Controller, StartFailReconciled)
+{
+  expect_start_fail_reconciled(rig, fakes::kVmbErrorInternalFault);
+}
+
 TEST_F(Controller, FirstErrorMinus15)
 {
-  rig.gateway.script(GatewayMethod::kStreamStart,
-                     {ScriptedResult::fail(fake_driver_error(fakes::kVmbErrorInvalidCall))});
-  ASSERT_TRUE(rig.start());
-
-  const auto feed = rig.open();
-
-  EXPECT_TRUE(is_driver(feed, fakes::kVmbErrorInvalidCall)) << describe(feed);
-  ASSERT_TRUE(wait_for([this] { return rig.status().leases == 0U; }));
-  const ControllerStatus status = rig.status();
-  EXPECT_FALSE(status.last_reconciliation.has_value());
-  EXPECT_EQ(status.state, StreamState::kIdle);
+  expect_start_fail_reconciled(rig, fakes::kVmbErrorInvalidCall);
 }
 
 TEST_F(Controller, WedgeOnStartTimeout)
@@ -842,20 +894,29 @@ TEST_F(Controller, ShutdownFromInit)
 TEST_F(Controller, ShutdownBeforeStart)
 {
   struct Waiter {
+    std::atomic<bool> entered{false};
+    std::atomic<bool> returned{false};
     std::optional<Expected<Feed>> result;
     SteadyClock::time_point returned_at;
   };
   Waiter first;
   Waiter second;
   const auto wait_in = [this](Waiter& waiter) {
+    waiter.entered.store(true);
     auto result = rig.open(FeedOptions{.deadline = 2000ms});
     waiter.returned_at = SteadyClock::now();
     waiter.result.emplace(std::move(result));
+    waiter.returned.store(true);
   };
   LimitedThread first_caller{[&] { wait_in(first); }};
   LimitedThread second_caller{[&] { wait_in(second); }};
-  // Lets both requests reach the queue.
+  // Each caller posts its request right after it sets entered. The controller has no hook
+  // that shows a queued request, so the sleep lets both posts finish.
+  ASSERT_TRUE(wait_for([&first, &second] { return first.entered.load() && second.entered.load(); },
+                       1000ms));
   std::this_thread::sleep_for(50ms);
+  EXPECT_FALSE(first.returned.load()) << "the first caller returned before shutdown";
+  EXPECT_FALSE(second.returned.load()) << "the second caller returned before shutdown";
 
   const auto shutdown_at = SteadyClock::now();
   rig.controller->shutdown();
@@ -864,6 +925,7 @@ TEST_F(Controller, ShutdownBeforeStart)
 
   for (const Waiter* waiter : {&first, &second}) {
     EXPECT_TRUE(is_code(waiter->result, AcquisitionCode::kFeedClosed));
+    EXPECT_TRUE(waiter->returned_at >= shutdown_at) << "a caller returned before shutdown";
     EXPECT_LT(waiter->returned_at - shutdown_at, kTolerance);
   }
   EXPECT_TRUE(rig.gateway.calls().empty());
@@ -940,6 +1002,7 @@ void run_init_failure_with_shutdown()
   Gate init_entered;
   Gate gate;
   std::optional<Expected<void>> started;
+  const Error init_error = fake_gateway_timeout();
 
   const auto began = SteadyClock::now();
   LimitedThread thread_a{[&] {
@@ -949,7 +1012,7 @@ void run_init_failure_with_shutdown()
       if (!gate.wait_for(1000ms)) {
         ADD_FAILURE() << "the init gate did not open";
       }
-      return std::unexpected(fake_gateway_timeout());
+      return std::unexpected(init_error);
     }));
     exited_at_a.store(exited.load());
   }};
@@ -968,7 +1031,9 @@ void run_init_failure_with_shutdown()
   thread_a.join_within(kWaitLimit, "start");
   ASSERT_TRUE(started.has_value());
   ASSERT_FALSE(started->has_value());
-  EXPECT_EQ(started->error().domain(), ErrorDomain::kGateway);
+  EXPECT_EQ(started->error().domain(), init_error.domain());
+  EXPECT_EQ(started->error().code(), init_error.code());
+  EXPECT_EQ(started->error().text(), init_error.text());
   EXPECT_TRUE(exited_at_a.load());
 
   LimitedThread thread_c{[&] {
@@ -1073,10 +1138,12 @@ void run_shutdown_joined_before_start_reads()
   EXPECT_EQ(controller.status().state, StreamState::kShutDown);
   EXPECT_FALSE(start_returned.load());
 
+  // Section 11 aborts at the 100 ms limit of step 9, with its 50 ms timing tolerance.
+  constexpr std::chrono::milliseconds kStartAfterGate{100};
   const auto gate_opened_at = SteadyClock::now();
   gate.open();
-  thread_a.join_within(kWaitLimit, "start");
-  EXPECT_LT(start_returned_at - gate_opened_at, 100ms);
+  thread_a.join_within(kStartAfterGate + kTolerance, "start after the gate opened");
+  EXPECT_LT(start_returned_at - gate_opened_at, kStartAfterGate);
   EXPECT_TRUE(is_code(started, AcquisitionCode::kFeedClosed));
 
   EXPECT_EQ(rig.gateway_calls(), std::vector<std::string>{"stream_stop"});
@@ -1110,13 +1177,24 @@ TEST_F(Controller, Shutdown)
   ASSERT_TRUE(feed.has_value()) << describe(feed);
 
   std::optional<FrameResult> taken;
-  LimitedThread consumer{[&] { taken.emplace(feed->take(10s)); }};
-  EXPECT_TRUE(rig.source.wait_for_take_calls(0, 1, 1000ms));
+  SteadyClock::time_point taken_at;
+  LimitedThread consumer{[&] {
+    taken.emplace(feed->take(10s));
+    taken_at = SteadyClock::now();
+  }};
+  ASSERT_TRUE(rig.source.wait_for_take_calls(0, 1, 1000ms));
 
-  rig.controller->shutdown();
+  // The stop of shutdown step 4 blocks. A consumer that stays blocked until after the stop
+  // returns at least this long after the shutdown call.
+  constexpr std::chrono::milliseconds kStopDelay{500};
+  rig.gateway.delay(GatewayMethod::kStreamStop, kStopDelay);
+  const auto shutdown_at = SteadyClock::now();
+  LimitedThread stopper{[this] { rig.controller->shutdown(); }};
   consumer.join_within(1000ms, "Feed::take");
+  stopper.join_within(kStopDelay + kWaitLimit, "shutdown");
 
   EXPECT_TRUE(is_code(taken, AcquisitionCode::kFeedClosed));
+  EXPECT_LT(taken_at - shutdown_at, kStopDelay / 2) << "take returned only after the stop";
   const auto log = rig.gateway.calls();
   ASSERT_GE(log.size(), 2U);
   EXPECT_EQ(log[log.size() - 2], "source close_admission");
@@ -1137,7 +1215,13 @@ TEST_F(Controller, DestroyWithPendingRequest)
 
   std::optional<Expected<Feed>> result;
   LimitedThread caller{[&] { result.emplace(controller->feed_open(FeedOptions{})); }};
-  EXPECT_TRUE(rig.gateway.wait_for_call("stream_start", 1000ms));
+  // Only the worker calls stream_start, and only for this request, so the entry shows that
+  // the caller waits inside feed_open.
+  if (!rig.gateway.wait_for_call("stream_start", 1000ms)) {
+    // The caller holds a raw pointer, so the controller must outlive it.
+    caller.join_within(FeedOptions{}.deadline + kWaitLimit, "feed_open");
+    FAIL() << "the request did not reach stream_start";
+  }
 
   rig.controller.reset();
   caller.join_within(kWaitLimit, "feed_open");
@@ -1167,15 +1251,23 @@ void run_feed_destroy_during_shutdown()
   ASSERT_TRUE(opened.has_value()) << describe(opened);
   std::optional<Feed> feed{std::move(*opened)};
 
-  std::atomic<bool> go{false};
-  std::jthread destroyer{[&] {
-    go.wait(false);
+  // Both threads wait for one gate, so the destruction and the shutdown overlap.
+  Gate go;
+  LimitedThread destroyer{[&] {
+    if (!go.wait_for(kWaitLimit)) {
+      ADD_FAILURE() << "the destroy gate did not open";
+    }
     feed.reset();
   }};
-  go.store(true);
-  go.notify_all();
-  rig.controller->shutdown();
-  destroyer.join();
+  LimitedThread stopper{[&] {
+    if (!go.wait_for(kWaitLimit)) {
+      ADD_FAILURE() << "the shutdown gate did not open";
+    }
+    rig.controller->shutdown();
+  }};
+  go.open();
+  destroyer.join_within(kWaitLimit, "Feed destruction");
+  stopper.join_within(kWaitLimit, "shutdown");
 
   EXPECT_EQ(rig.status().state, StreamState::kShutDown);
 }
@@ -1207,7 +1299,8 @@ TEST_F(Controller, FeedMoveAssignIntoLive)
   EXPECT_TRUE(wait_for([this] {
     return rig.status().leases == 0U && count_entry(rig.gateway_calls(), "stream_stop") == 2U;
   })) << "the move assignment did not release the live lease once";
-  rig.controller->shutdown();
+  LimitedThread stopper{[this] { rig.controller->shutdown(); }};
+  stopper.join_within(kWaitLimit, "shutdown");
   EXPECT_TRUE(is_code(feed_b->try_take(), AcquisitionCode::kFeedClosed));
   EXPECT_TRUE(is_code(feed_a->try_take(), AcquisitionCode::kFeedClosed));
 }
