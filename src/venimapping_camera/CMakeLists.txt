@@ -11,9 +11,7 @@ project(venimapping_camera LANGUAGES CXX)
 
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-if(CMAKE_COMPILER_IS_GNUCXX OR CMAKE_CXX_COMPILER_ID MATCHES "Clang")
-  add_compile_options(-Wall -Wextra -Wpedantic)
-endif()
+add_compile_options(-Wall -Wextra -Wpedantic)
 
 find_package(ament_cmake REQUIRED)
 find_package(rclcpp REQUIRED)
@@ -62,8 +60,7 @@ add_library(venimapping_camera_frame_api
   src/image_frame.cpp
   src/frame_support/frame_fanout.cpp)
 target_compile_features(venimapping_camera_frame_api PUBLIC cxx_std_23)
-target_include_directories(venimapping_camera_frame_api PRIVATE
-  "${CMAKE_CURRENT_SOURCE_DIR}/src")
+target_include_directories(venimapping_camera_frame_api PRIVATE src)
 target_link_libraries(venimapping_camera_frame_api PUBLIC venimapping_camera_gateway_api)
 
 install(TARGETS venimapping_camera_frame_api
@@ -79,8 +76,7 @@ if(BUILD_TESTING)
   ament_add_gtest(test_frame_fanout
     test/frame_fanout_test.cpp
     test/fakes/test_clock.cpp)
-  target_include_directories(test_frame_fanout PRIVATE
-    "${CMAKE_CURRENT_SOURCE_DIR}/src")
+  target_include_directories(test_frame_fanout PRIVATE src)
   target_link_libraries(test_frame_fanout venimapping_camera_frame_api)
 endif()
 
@@ -88,8 +84,7 @@ endif()
 
 add_library(venimapping_camera_vimbax_frame_source src/vimbax_frame_source.cpp)
 target_compile_features(venimapping_camera_vimbax_frame_source PUBLIC cxx_std_23)
-target_include_directories(venimapping_camera_vimbax_frame_source PRIVATE
-  "${CMAKE_CURRENT_SOURCE_DIR}/src")
+target_include_directories(venimapping_camera_vimbax_frame_source PRIVATE src)
 target_link_libraries(venimapping_camera_vimbax_frame_source
   PUBLIC
     venimapping_camera_frame_api
@@ -112,8 +107,7 @@ endif()
 
 # --- Install ------------------------------------------------------------------
 
-install(DIRECTORY include/ DESTINATION include/${PROJECT_NAME}
-  FILES_MATCHING PATTERN "*.hpp")
+install(DIRECTORY include/ DESTINATION include/${PROJECT_NAME} FILES_MATCHING PATTERN "*.hpp")
 
 install(TARGETS venimapping_camera_gateway_api venimapping_camera_vimbax_gateway
   EXPORT export_${PROJECT_NAME}
@@ -121,8 +115,7 @@ install(TARGETS venimapping_camera_gateway_api venimapping_camera_vimbax_gateway
   LIBRARY DESTINATION lib
   RUNTIME DESTINATION bin)
 
-install(TARGETS camera_gateway_probe
-  DESTINATION lib/${PROJECT_NAME})
+install(TARGETS camera_gateway_probe DESTINATION lib/${PROJECT_NAME})
 
 ament_export_targets(export_${PROJECT_NAME} HAS_LIBRARY_TARGET)
 ament_export_dependencies(rclcpp vimbax_camera_msgs sensor_msgs)

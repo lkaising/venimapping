@@ -1,8 +1,7 @@
 // -----------------------------------------------------------------------------
 //  Filename: vimbax_frame_source_test.cpp
 //
-//  Purpose:  Tests the Vimba X frame source adapter over a RELIABLE test publisher,
-//            with no driver and no camera.
+//  Purpose:  Tests the Vimba X frame source adapter with a RELIABLE test publisher and no driver.
 //
 //  Copyright (C) 2026 Logan Kaising.  All rights reserved.
 // -----------------------------------------------------------------------------
@@ -29,7 +28,6 @@ constexpr std::chrono::milliseconds kPollPeriod{5};
 // Bounds the time that the spin thread needs to see a stop request.
 constexpr std::chrono::milliseconds kSpinSlice{10};
 
-// The driver publisher depth.
 constexpr std::size_t kDriverDepth = 10;
 // The largest queue, so no frame of a case is evicted before the test takes it.
 constexpr std::size_t kQueueCapacity = 4;
@@ -44,7 +42,6 @@ constexpr std::int64_t kNanosecondsPerSecond = 1'000'000'000;
 // The camera clock read about 12673 s since its power-up when use_ros_time was false.
 constexpr std::int64_t kCameraClockStampNs = 12'673 * kNanosecondsPerSecond;
 
-// Each init has its own shutdown, so each case starts with a new DDS participant.
 class Adapter : public ::testing::Test {
  protected:
   void SetUp() override { rclcpp::init(0, nullptr); }
@@ -56,11 +53,6 @@ std::string test_namespace()
   return std::format("/acq_test_{}", ::getpid());
 }
 
-std::string test_node_name()
-{
-  return std::format("adapter_test_{}", ::getpid());
-}
-
 std::string test_topic()
 {
   return test_namespace() + "/image_raw";
@@ -68,7 +60,8 @@ std::string test_topic()
 
 std::shared_ptr<rclcpp::Node> make_node(const rclcpp::NodeOptions& options = rclcpp::NodeOptions{})
 {
-  return std::make_shared<rclcpp::Node>(test_node_name(), test_namespace(), options);
+  const auto name = std::format("adapter_test_{}", ::getpid());
+  return std::make_shared<rclcpp::Node>(name, test_namespace(), options);
 }
 
 std::unique_ptr<VimbaXFrameSource> make_source(
@@ -76,28 +69,21 @@ std::unique_ptr<VimbaXFrameSource> make_source(
     const std::string& camera_namespace = test_namespace())
 {
   auto result = VimbaXFrameSource::create(node, camera_namespace);
-  if (!result) {
-    ADD_FAILURE() << "VimbaXFrameSource::create failed: " << result.error().text();
-    return nullptr;
-  }
-  return std::move(*result);
+  EXPECT_TRUE(result.has_value()) << "VimbaXFrameSource::create failed: " << result.error().text();
+  return std::move(result).value_or(nullptr);
 }
 
 rclcpp::Publisher<Image>::SharedPtr make_driver_publisher(rclcpp::Node& node)
 {
-  rclcpp::QoS qos{rclcpp::KeepLast{kDriverDepth}};
-  qos.reliable().durability_volatile();
+  const auto qos = rclcpp::QoS{rclcpp::KeepLast{kDriverDepth}}.reliable().durability_volatile();
   return node.create_publisher<Image>(test_topic(), qos);
 }
 
 std::unique_ptr<FrameSubscription> subscribe(FrameSource& source)
 {
   auto result = source.subscribe(SubscribeOptions{.capacity = kQueueCapacity});
-  if (!result) {
-    ADD_FAILURE() << "subscribe failed: " << result.error().text();
-    return nullptr;
-  }
-  return std::move(*result);
+  EXPECT_TRUE(result.has_value()) << "subscribe failed: " << result.error().text();
+  return std::move(result).value_or(nullptr);
 }
 
 // A successful poll must finish by the deadline. See design section 11.
@@ -140,12 +126,9 @@ std::optional<rclcpp::TopicEndpointInfo> find_graph_reader(const rclcpp::Node& n
 
 std::int64_t host_now_ns()
 {
-  return std::chrono::duration_cast<std::chrono::nanoseconds>(
-             std::chrono::system_clock::now().time_since_epoch())
-      .count();
+  return std::chrono::nanoseconds{std::chrono::system_clock::now().time_since_epoch()}.count();
 }
 
-// Admission needs a stamp above the epoch boundary.
 std::int64_t admitted_stamp(const EpochStart& epoch)
 {
   return std::max(host_now_ns(), epoch.boundary_ns + 1);
@@ -162,10 +145,8 @@ std::unique_ptr<Image> make_image(std::int64_t stamp_ns)
   image->step = kStep;
   image->encoding = "mono8";
   image->data.resize(std::size_t{kStep} * kHeight);
-  for (std::size_t i = 0; i < image->data.size(); ++i) {
-    // Distinct bytes, so a reordered or shifted payload fails the comparison.
-    image->data[i] = static_cast<std::uint8_t>(0x10U + i);
-  }
+  // Distinct bytes, so a reordered or shifted payload fails the comparison.
+  std::ranges::iota(image->data, std::uint8_t{0x10});
   return image;
 }
 
@@ -176,9 +157,7 @@ std::optional<ImageFrame> take_frame(FrameSubscription& subscription)
     ADD_FAILURE() << "take failed: " << result.error().text();
     return std::nullopt;
   }
-  if (!result->has_value()) {
-    ADD_FAILURE() << "no frame within " << kMessageLimit.count() << " ms";
-  }
+  EXPECT_TRUE(result->has_value()) << "no frame within " << kMessageLimit.count() << " ms";
   return std::move(*result);
 }
 
@@ -188,28 +167,16 @@ class Spinner final {
   explicit Spinner(const std::shared_ptr<rclcpp::Node>& node)
   {
     executor_.add_node(node);
-    thread_ = std::thread{[this] {
-      while (!stop_.load()) {
+    thread_ = std::jthread{[this](const std::stop_token& stop) {
+      while (!stop.stop_requested()) {
         executor_.spin_once(kSpinSlice);
       }
     }};
   }
 
-  ~Spinner()
-  {
-    stop_.store(true);
-    thread_.join();
-  }
-
-  Spinner(const Spinner&) = delete;
-  Spinner(Spinner&&) = delete;
-  Spinner& operator=(const Spinner&) = delete;
-  Spinner& operator=(Spinner&&) = delete;
-
  private:
   rclcpp::executors::SingleThreadedExecutor executor_;
-  std::atomic<bool> stop_{false};
-  std::thread thread_;
+  std::jthread thread_;
 };
 
 TEST_F(Adapter, TopicName)

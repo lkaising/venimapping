@@ -1,8 +1,7 @@
 // -----------------------------------------------------------------------------
 //  Filename: vimbax_frame_source.cpp
 //
-//  Purpose:  Implements the frame source adapter: the image_raw reader, the message
-//            conversion, the publisher match count, and the RMW loss events.
+//  Purpose:  Implements the frame source adapter over the Vimba X driver image_raw topic.
 //
 //  Copyright (C) 2026 Logan Kaising.  All rights reserved.
 // -----------------------------------------------------------------------------
@@ -21,7 +20,6 @@ namespace {
 
 using Image = sensor_msgs::msg::Image;
 
-// Depth 2 gives the executor one extra unread DDS sample. See design section 7.
 constexpr std::size_t kReaderDepth = 2;
 
 constexpr std::int64_t kNanosecondsPerSecond = 1'000'000'000;
@@ -43,9 +41,7 @@ struct VimbaXFrameSource::Impl {
     [[nodiscard]] std::int64_t realtime_ns() const override
     {
       // See design section 7 for the host CLOCK_REALTIME stamp basis.
-      return std::chrono::duration_cast<std::chrono::nanoseconds>(
-                 std::chrono::system_clock::now().time_since_epoch())
-          .count();
+      return std::chrono::nanoseconds{std::chrono::system_clock::now().time_since_epoch()}.count();
     }
 
     [[nodiscard]] std::chrono::steady_clock::time_point steady_now() const override
@@ -65,17 +61,14 @@ struct VimbaXFrameSource::Impl {
 
 void VimbaXFrameSource::Impl::create_reader(rclcpp::Node& node, const std::string& topic)
 {
-  // BEST_EFFORT, because a RELIABLE reader can block the driver in publish (T9).
-  rclcpp::QoS qos{rclcpp::KeepLast{kReaderDepth}};
-  qos.best_effort().durability_volatile();
+  // See design section 7 for why the reader is BEST_EFFORT with depth 2.
+  const auto qos = rclcpp::QoS{rclcpp::KeepLast{kReaderDepth}}.best_effort().durability_volatile();
 
-  auto on_message = [this](Image::ConstSharedPtr message) {
-    on_image(std::move(message));
-  };
+  auto on_message = [this](Image::ConstSharedPtr message) { on_image(std::move(message)); };
 
   rclcpp::SubscriptionOptions options;
   options.event_callbacks.message_lost_callback = [this](rclcpp::QOSMessageLostInfo& info) {
-    fanout.set_transport_lost(static_cast<std::uint64_t>(info.total_count));
+    fanout.set_transport_lost(info.total_count);
   };
 
   // Set before the reader exists, so this zero cannot overwrite a total from the event.
@@ -92,7 +85,6 @@ void VimbaXFrameSource::Impl::create_reader(rclcpp::Node& node, const std::strin
 void VimbaXFrameSource::Impl::on_image(Image::ConstSharedPtr message)
 {
   const auto& stamp = message->header.stamp;
-  const auto whole_seconds_ns = static_cast<std::int64_t>(stamp.sec) * kNanosecondsPerSecond;
   ImageFrameFields fields{
       .width = message->width,
       .height = message->height,
@@ -100,7 +92,7 @@ void VimbaXFrameSource::Impl::on_image(Image::ConstSharedPtr message)
       .encoding = message->encoding,
       .is_bigendian = message->is_bigendian != 0,
       .tf_frame = message->header.frame_id,
-      .host_stamp_ns = whole_seconds_ns + stamp.nanosec,
+      .host_stamp_ns = (stamp.sec * kNanosecondsPerSecond) + stamp.nanosec,
   };
 
   // The received message keeps the frame's pixel span alive. See design section 7.
