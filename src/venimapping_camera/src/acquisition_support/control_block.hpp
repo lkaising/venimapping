@@ -20,10 +20,10 @@ namespace venimapping::camera::detail {
 struct RequestState;
 
 // Each lease link holds a shared pointer to it, so a release can outlive the controller.
-// The lifecycle mutex guards the lifecycle value, the worker thread object, the worker
-// id, and the init result. The queue mutex guards the queue. The status mutex guards the
-// status that the worker publishes. A thread that holds more than one takes the lifecycle
-// mutex first, then the queue mutex, then RequestState::mutex. The status mutex is a leaf.
+// One mutex guards the lifecycle state, worker thread and id, init result, request queue,
+// release flag, closed flag, and published status. Two condition variables keep lifecycle
+// waiters and the worker from waking each other. RequestState::mutex is a leaf lock taken
+// only after this mutex.
 class ControlBlock final {
  public:
   using WorkerInit = AcquisitionController::WorkerInit;
@@ -72,10 +72,10 @@ class ControlBlock final {
   [[nodiscard]] bool stop_requested() const;
   // The requests that wait in the queue and that no worker took yet.
   [[nodiscard]] std::size_t queued_requests() const;
-  // Completes each request that no worker took, in the queue lock. The queue stays open
-  // until shutdown step 5.
+  // Completes each request that no worker took under the lock. The queue stays open until
+  // shutdown step 5.
   void fail_pending(const Error& error);
-  // Completes each request that no worker took and closes the queue, in one queue lock.
+  // Completes each request that no worker took and closes the queue, in one locked section.
   // Each later post fails, so no request can wait in a queue that no worker reads.
   void close_and_fail(const Error& error);
   // The predicate includes each flag, so a notify before the wait is not lost.
@@ -102,28 +102,27 @@ class ControlBlock final {
     kStopped,
   };
 
-  // Caller holds lifecycle_mutex_ in lock.
-  void stop_wait(std::unique_lock<std::mutex>& lock);
-  void request_stop() noexcept;
-  // Caller holds queue_mutex_. The request mutex comes after the queue mutex, and no path
-  // takes them in the other order.
-  void complete_all(const Error& error);
+  using Mutex = std::mutex;
+  using Lock = std::unique_lock<Mutex>;
 
-  mutable std::mutex lifecycle_mutex_;
+  // Private helpers assume the caller already holds mutex_.
+  [[nodiscard]] bool is_stopping_or_stopped_locked() const noexcept;
+  // Unlocks mutex_ around worker_.join() and around waiting for kStopped.
+  void stop_wait_locked(Lock& lock);
+  void close_and_fail_locked(const Error& error);
+  // RequestState::mutex comes after mutex_, and no path takes them in the other order.
+  void complete_all_locked(const Error& error);
+
+  mutable Mutex mutex_;
   std::condition_variable lifecycle_changed_;
+  std::condition_variable worker_wake_;
   Lifecycle lifecycle_ = Lifecycle::kCreated;
   std::thread worker_;
   std::thread::id worker_id_;
   std::optional<Expected<void>> init_result_;
-
-  mutable std::mutex queue_mutex_;
-  std::condition_variable wake_;
   std::deque<std::shared_ptr<RequestState>> requests_;
-  bool stop_requested_ = false;
   bool release_pending_ = false;
   bool closed_ = false;
-
-  mutable std::mutex status_mutex_;
   ControllerStatus reported_;
 };
 

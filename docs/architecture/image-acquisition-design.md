@@ -706,7 +706,9 @@ A start sequence that runs for a recovery with no request has no deadline. Each 
 
 ### Lifecycle and shutdown
 
-The controller keeps a lifecycle value: `kCreated`, `kStarting`, `kRunning`, `kStopping`, or `kStopped`. One lifecycle mutex guards the value, the shutdown flag, the `std::thread` object of the worker, the worker thread id, and the init result. One lifecycle condition variable on that mutex signals each change. The request queue has its own mutex. A thread that holds both takes the lifecycle mutex first. `status().state` is `kShutDown` in `kStopping` and `kStopped`.
+The controller keeps a lifecycle value in `ControlBlock`: `kCreated`, `kStarting`, `kRunning`, `kStopping`, or `kStopped`. `ControlBlock` holds one mutex, called the control mutex. The control mutex guards the lifecycle value, the worker `std::thread`, the worker thread id, and the init result. It also guards the request queue, the release flag, the closed flag, and the `ControllerStatus` mirror.
+
+Two condition variables share the control mutex: `lifecycle_changed` signals lifecycle changes, and `worker_wake` wakes the worker. A thread that locks both the control mutex and `RequestState::mutex` takes the control mutex first. The stop state comes directly from `kStopping` or `kStopped`, and `status().state` is `kShutDown` in both states.
 
 | Lifecycle point | New request | Queued request |
 |---|---|---|
@@ -725,29 +727,29 @@ Lifecycle transitions. No other transition exists:
 | `kCreated` | `kStopped` | `shutdown()` | No worker exists |
 | `kStarting` | `kRunning` | `start` | `init` succeeded, and the value is still `kStarting` |
 | `kStarting` | `kStopping` | `start` | `init` failed |
-| `kStarting`, `kRunning` | `kStopping` | `shutdown()`, on any thread, also the worker | It sets the shutdown flag in the same locked section |
+| `kStarting`, `kRunning` | `kStopping` | `shutdown()`, on any thread, also the worker | It notifies `lifecycle_changed` and `worker_wake` in the same locked section |
 | `kStopping` | `kStopped` | The join owner | After its join returns |
 
 Join rules:
 
-1. The join owner is the thread that moves the `std::thread` object out of the controller under the lifecycle mutex. Only one thread can do that, so only one thread joins.
+1. The join owner is the thread that moves the `std::thread` object out of the controller under the control mutex. Only one thread can do that, so only one thread joins.
 2. The worker never becomes the join owner. A thread compares its id with the recorded worker id first. The id stays recorded after another thread moves the object out.
-3. After its join returns, the join owner locks the lifecycle mutex, sets `kStopped`, and notifies all waiters. No other thread leaves `kStopping`.
-4. A thread that did not get the object waits on the lifecycle condition variable until the value is `kStopped`. The wait uses that predicate, so a notify before the wait is not lost.
+3. After its join returns, the join owner locks the control mutex, sets `kStopped`, and notifies all `lifecycle_changed` waiters. No other thread leaves `kStopping`.
+4. A thread that did not get the object waits on `lifecycle_changed` until the value is `kStopped`. The wait uses that predicate, so a notify before the wait is not lost.
 5. So `kStopped` means that the worker has exited, or that no worker was made. A `start` or `shutdown()` that waits for the worker returns only after `kStopped`.
 6. The worker never joins and never waits for `kStopped`.
 
-The stop wait is the step that `start` and `shutdown()` share. Under the lifecycle mutex, if the object is still in the controller, move it out. Then unlock, join, lock, set `kStopped`, and notify all. If the object is gone, wait for `kStopped`. In `kStopped`, the object is gone and the predicate is already true, so the stop wait returns with no block.
+The stop wait is the step that `start` and `shutdown()` share. Under the control mutex, if the object is still in the controller, move it out. Then unlock, join, lock, set `kStopped`, and notify all `lifecycle_changed` waiters. If the object is gone, wait on `lifecycle_changed` for `kStopped`. In `kStopped`, the object is gone and the predicate is already true, so the stop wait returns with no block.
 
-The stop request is a flag in the request queue. A thread sets it under the queue mutex and notifies the worker. The worker waits with a predicate that includes the flag, so no wake is lost. At the top of each loop, the worker checks the flag. If it is set, the worker runs the shutdown steps.
+The stop state needs no separate flag. A thread sets `kStopping` under the control mutex and notifies `worker_wake`. The worker waits on `worker_wake` with a predicate that checks for `kStopping` or `kStopped`, so no wake is lost. At the top of each loop, the worker checks that stop state. If a stop is active, the worker runs the shutdown steps.
 
 `start(init)`:
 
-1. Under the lifecycle mutex: in `kCreated`, set `kStarting`, make the worker thread, and record its id. In `kStarting` or `kRunning`, return `kInvalidArgument`. In `kStopping` or `kStopped`, return `kFeedClosed`. Neither error case makes a thread. Then unlock the lifecycle mutex.
+1. Under the control mutex: in `kCreated`, set `kStarting`, make the worker thread, and record its id. In `kStarting` or `kRunning`, return `kInvalidArgument`. In `kStopping` or `kStopped`, return `kFeedClosed`. Neither error case makes a thread. Then unlock the control mutex.
 2. If a test set the start test hook, run it. In production, this step does nothing.
-3. Lock the lifecycle mutex again. Wait on the lifecycle condition variable until the init result is recorded. The wait uses that predicate, so a result recorded before the wait is not lost.
-4. The worker runs `init` first, records the result under the lifecycle mutex, and notifies. If `init` failed, the worker makes no gateway call, because the gateway is not bound. In one locked section of the queue mutex, it closes the queue and completes each queued request with `kFeedClosed`. Then it exits.
-5. When the step 3 wait ends, `start` still holds the lifecycle mutex. In that locked section, it reads the init result and the lifecycle value. It then acts by the table "`start` after the init result".
+3. Lock the control mutex again. Wait on `lifecycle_changed` until the init result is recorded. The wait uses that predicate, so a result recorded before the wait is not lost.
+4. The worker runs `init` first, records the result under the control mutex, and notifies `lifecycle_changed`. If `init` failed, the worker makes no gateway call, because the gateway is not bound. In that same locked section, it closes the queue and completes each queued request with `kFeedClosed`. Then it exits.
+5. When the step 3 wait ends, `start` still holds the control mutex. In that locked section, it reads the init result and the lifecycle value. It then acts by the table "`start` after the init result".
 
 `start` after the init result:
 
@@ -771,9 +773,9 @@ Rules for the table:
 
 `shutdown()`:
 
-1. If the calling thread is the worker, which is only possible inside `WorkerInit`: in `kStarting`, set the shutdown flag and `kStopping`, and post the stop request. Return in each case. No join and no wait.
-2. In `kCreated`: no worker exists. In one locked section of the lifecycle mutex, set `kStopped`, close the request queue, and complete each queued request with `kFeedClosed` on the calling thread. No queued request holds a `Feed` or a lease, because only the worker calls `subscribe`. No gateway call runs.
-3. In `kStarting` or `kRunning`: set the shutdown flag and `kStopping`. Post the stop request. Run the stop wait. The value change and the move of the object are in one locked section.
+1. If the calling thread is the worker (possible only inside `WorkerInit`): in `kStarting`, set `kStopping` and notify `lifecycle_changed` and `worker_wake`. Return in each case. No join and no wait.
+2. In `kCreated`: no worker exists. Under the control mutex, set `kStopped` and close the request queue. In the same locked section, complete each queued request with `kFeedClosed` on the calling thread. No queued request holds a `Feed` or a lease, because only the worker calls `subscribe`. No gateway call runs.
+3. In `kStarting` or `kRunning`: set `kStopping` and notify `lifecycle_changed` and `worker_wake`. Run the stop wait. The value change and the move of the object are in one locked section.
 4. In `kStopping`: run the stop wait. The object can still be in the controller, for example after a `shutdown()` from `WorkerInit`.
 5. In `kStopped`: return.
 
@@ -781,7 +783,7 @@ The three overlap cases that the rules close:
 
 1. `init` fails while a `shutdown()` on thread B owns the join. `start` finds no object and waits for `kStopped`. B sets `kStopped` after its join. A third `shutdown()` also waits. No call returns before the worker exits.
 2. `WorkerInit` calls `shutdown()`, and `init` then succeeds. The value is `kStopping`, and the object is still in the controller. `start` or a `shutdown()` on another thread takes it, joins, and sets `kStopped`. The other one waits for `kStopped`.
-3. A `shutdown()` on thread B comes in `kStarting`, and `init` succeeds. B owns the join. The worker records the init result, sees the stop request, runs the shutdown steps, and exits. B sets `kStopped` before `start` gets the lifecycle mutex in step 3. `start` reads `kStopped`, the stop wait returns with no block, and `start` returns `kFeedClosed`.
+3. A `shutdown()` on thread B comes in `kStarting`, and `init` succeeds. B owns the join. The worker records the init result, sees `kStopping`, runs the shutdown steps, and exits. B sets `kStopped` before `start` gets the control mutex in step 3. `start` reads `kStopped`, the stop wait returns with no block, and `start` returns `kFeedClosed`.
 
 Controller test hooks:
 
@@ -809,7 +811,7 @@ class ControllerTestAccess final {      // src/acquisition_support/controller_te
 4. The hook runs with no controller lock held. A hook that blocks therefore blocks only `start`. The worker and each `shutdown()` caller keep running.
 5. `[F]` The header is under `src/acquisition_support/`, and the package installs only the headers under `include/` (`src/venimapping_camera/CMakeLists.txt:111`). Only the package tests include it.
 6. `Controller.ShutdownJoinedBeforeStartReads` uses `set_before_init_wait` (section 11).
-7. `queued_requests(controller)` reads the pending request count under the queue mutex. `QueuedBeforeStart`, `InitFailure`, and `ShutdownBeforeStart` wait on this count instead of a fixed sleep.
+7. `queued_requests(controller)` reads the pending request count under the control mutex. `QueuedBeforeStart`, `InitFailure`, and `ShutdownBeforeStart` wait on this count instead of a fixed sleep.
 
 The worker shutdown steps. The worker does each gateway step, because only it may call the gateway (input 4):
 
@@ -1872,7 +1874,7 @@ Why the order is exact:
 
 1. In step 6, B finds `kStarting`, because A cannot set `kRunning` while the hook holds it. B therefore sets `kStopping`, moves the thread object out, and joins (`shutdown()` step 3).
 2. The worker records the success result before it exits. B returns only after its join returns and it sets `kStopped`. So at step 7, the init result is success and the value is `kStopped`.
-3. After test step 8, A runs `start` step 3 and locks the lifecycle mutex. The init result is already recorded, so the wait ends at once. `start` reads the "Succeeded, `kStopped`" row.
+3. After test step 8, A runs `start` step 3 and locks the control mutex. The init result is already recorded, so the wait ends at once. `start` reads the "Succeeded, `kStopped`" row.
 4. Step 7 also proves that the worker and the join owner need nothing from `start`. B returns while A is held.
 
 A `start` with no row for a successful `init` in `kStopped` fails step 9. A result other than `kFeedClosed` fails it, and success on a shut-down controller also fails it. If `start` does not return by the step 9 limit, the test reports the failure and aborts, because the stuck thread cannot be joined.
