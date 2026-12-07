@@ -18,20 +18,17 @@ namespace {
 // The camera features are under kRemoteDevice. Another module reads a different feature set.
 constexpr FeatureModule kModule = FeatureModule::kRemoteDevice;
 
-constexpr std::string_view kPixelFormatName = "PixelFormat";
-constexpr std::string_view kWidthName = "Width";
-constexpr std::string_view kHeightName = "Height";
-constexpr std::string_view kTriggerSelectorName = "TriggerSelector";
-constexpr std::string_view kFrameStart = "FrameStart";
-constexpr std::string_view kTriggerModeName = "TriggerMode";
-constexpr std::string_view kFrameRateEnableName = "AcquisitionFrameRateEnable";
-constexpr std::string_view kFrameRateName = "AcquisitionFrameRate";
-constexpr std::string_view kExposureTimeName = "ExposureTime";
-
-[[nodiscard]] std::string name(std::string_view feature)
-{
-  return std::string{feature};
-}
+// The gateway takes each name as a std::string. feature_name() and
+// WriteReport::first_error_feature point into these, so they have static storage.
+const std::string kPixelFormatName = "PixelFormat";
+const std::string kWidthName = "Width";
+const std::string kHeightName = "Height";
+const std::string kTriggerSelectorName = "TriggerSelector";
+const std::string kFrameStart = "FrameStart";
+const std::string kTriggerModeName = "TriggerMode";
+const std::string kFrameRateEnableName = "AcquisitionFrameRateEnable";
+const std::string kFrameRateName = "AcquisitionFrameRate";
+const std::string kExposureTimeName = "ExposureTime";
 
 // Runs the check, then the call. A failed call keeps its error unchanged.
 template <typename Call>
@@ -51,6 +48,40 @@ template <typename Call>
   } else {
     return std::move(*result);
   }
+}
+
+// One readback call. Moves its value into target. After a stop, it keeps the stop in stop
+// and returns false, so the readback makes no further call.
+template <typename Target, typename Call>
+[[nodiscard]] bool read_into(Target& target,
+                             std::optional<ReadbackStop>& stop,
+                             const CallCheck& check,
+                             const Call& call)
+{
+  auto value = checked_call(check, call);
+  if (!value) {
+    stop = std::move(value.error());
+    return false;
+  }
+  target = std::move(*value);
+  return true;
+}
+
+// Readback step 4, a write that returns no value. TriggerMode applies to the current
+// selector, and camera_status() leaves the selector on its last value. The selector write
+// is allowed during a stream.
+[[nodiscard]] bool select_frame_start(CameraGateway& gateway,
+                                      std::optional<ReadbackStop>& stop,
+                                      const CallCheck& check)
+{
+  auto selected = checked_call(check, [&gateway] {
+    return gateway.feature_enum_set(kTriggerSelectorName, kFrameStart, kModule);
+  });
+  if (!selected) {
+    stop = std::move(selected.error());
+    return false;
+  }
+  return true;
 }
 
 [[nodiscard]] bool floats_match(double read, double expected) noexcept
@@ -95,73 +126,36 @@ std::expected<ProfileReading, ReadbackStop> read_profile(CameraGateway& gateway,
                                                          const CallCheck& check)
 {
   ProfileReading reading;
-
-  auto pixel_format = checked_call(check, [&gateway] {
-    return gateway.feature_enum_get(name(kPixelFormatName), kModule);
-  });
-  if (!pixel_format) {
-    return std::unexpected(std::move(pixel_format.error()));
+  std::optional<ReadbackStop> stop;
+  // && ends the readback at the first step that stops, so no call follows a stop.
+  const bool complete =
+      read_into(reading.pixel_format, stop, check, [&gateway] {
+        return gateway.feature_enum_get(kPixelFormatName, kModule);
+      }) &&
+      read_into(reading.width, stop, check, [&gateway] {
+        return gateway.feature_int_get(kWidthName, kModule);
+      }) &&
+      read_into(reading.height, stop, check, [&gateway] {
+        return gateway.feature_int_get(kHeightName, kModule);
+      }) &&
+      select_frame_start(gateway, stop, check) &&
+      read_into(reading.trigger_mode, stop, check, [&gateway] {
+        return gateway.feature_enum_get(kTriggerModeName, kModule);
+      }) &&
+      read_into(reading.frame_rate_enable, stop, check, [&gateway] {
+        return gateway.feature_bool_get(kFrameRateEnableName, kModule);
+      }) &&
+      read_into(reading.frame_rate_hz, stop, check, [&gateway] {
+        return gateway.feature_float_get(kFrameRateName, kModule);
+      }) &&
+      read_into(reading.exposure_time_us, stop, check, [&gateway] {
+        return gateway.feature_float_get(kExposureTimeName, kModule);
+      });
+  if (complete) {
+    return reading;
   }
-  reading.pixel_format = std::move(*pixel_format);
-
-  auto width = checked_call(check, [&gateway] {
-    return gateway.feature_int_get(name(kWidthName), kModule);
-  });
-  if (!width) {
-    return std::unexpected(std::move(width.error()));
-  }
-  reading.width = *width;
-
-  auto height = checked_call(check, [&gateway] {
-    return gateway.feature_int_get(name(kHeightName), kModule);
-  });
-  if (!height) {
-    return std::unexpected(std::move(height.error()));
-  }
-  reading.height = *height;
-
-  // TriggerMode applies to the current selector, and camera_status() leaves the selector
-  // on its last value. The selector write is allowed during a stream.
-  auto selector = checked_call(check, [&gateway] {
-    return gateway.feature_enum_set(name(kTriggerSelectorName), name(kFrameStart), kModule);
-  });
-  if (!selector) {
-    return std::unexpected(std::move(selector.error()));
-  }
-
-  auto trigger_mode = checked_call(check, [&gateway] {
-    return gateway.feature_enum_get(name(kTriggerModeName), kModule);
-  });
-  if (!trigger_mode) {
-    return std::unexpected(std::move(trigger_mode.error()));
-  }
-  reading.trigger_mode = std::move(*trigger_mode);
-
-  auto frame_rate_enable = checked_call(check, [&gateway] {
-    return gateway.feature_bool_get(name(kFrameRateEnableName), kModule);
-  });
-  if (!frame_rate_enable) {
-    return std::unexpected(std::move(frame_rate_enable.error()));
-  }
-  reading.frame_rate_enable = *frame_rate_enable;
-
-  auto frame_rate = checked_call(check, [&gateway] {
-    return gateway.feature_float_get(name(kFrameRateName), kModule);
-  });
-  if (!frame_rate) {
-    return std::unexpected(std::move(frame_rate.error()));
-  }
-  reading.frame_rate_hz = *frame_rate;
-
-  auto exposure_time = checked_call(check, [&gateway] {
-    return gateway.feature_float_get(name(kExposureTimeName), kModule);
-  });
-  if (!exposure_time) {
-    return std::unexpected(std::move(exposure_time.error()));
-  }
-  reading.exposure_time_us = *exposure_time;
-
-  return reading;
+  // The step that returned false set stop.
+  return std::unexpected(std::move(stop).value_or(ReadbackStop{}));
 }
 
 std::vector<ProfileValue> profile_differences(const AcquisitionProfile& profile,
@@ -214,17 +208,17 @@ WriteReport write_corrections(CameraGateway& gateway,
     switch (value) {
       case ProfileValue::kPixelFormat:
         note(kPixelFormatName,
-             gateway.feature_enum_set(name(kPixelFormatName), profile.pixel_format, kModule));
+             gateway.feature_enum_set(kPixelFormatName, profile.pixel_format, kModule));
         break;
       case ProfileValue::kWidth:
-        note(kWidthName, gateway.feature_int_set(name(kWidthName), profile.width, kModule));
+        note(kWidthName, gateway.feature_int_set(kWidthName, profile.width, kModule));
         break;
       case ProfileValue::kHeight:
-        note(kHeightName, gateway.feature_int_set(name(kHeightName), profile.height, kModule));
+        note(kHeightName, gateway.feature_int_set(kHeightName, profile.height, kModule));
         break;
       case ProfileValue::kTriggerMode: {
         const Expected<void> selected =
-            gateway.feature_enum_set(name(kTriggerSelectorName), name(kFrameStart), kModule);
+            gateway.feature_enum_set(kTriggerSelectorName, kFrameStart, kModule);
         note(kTriggerSelectorName, selected);
         // A driver error means that the camera refused the selector change, so a mode write
         // would change the mode of another selector. A gateway error, for example a timeout,
@@ -237,20 +231,20 @@ WriteReport write_corrections(CameraGateway& gateway,
           return report;
         }
         note(kTriggerModeName,
-             gateway.feature_enum_set(name(kTriggerModeName), profile.trigger_mode, kModule));
+             gateway.feature_enum_set(kTriggerModeName, profile.trigger_mode, kModule));
         break;
       }
       case ProfileValue::kFrameRateEnable:
         note(kFrameRateEnableName,
-             gateway.feature_bool_set(name(kFrameRateEnableName), profile.frame_rate_enable, kModule));
+             gateway.feature_bool_set(kFrameRateEnableName, profile.frame_rate_enable, kModule));
         break;
       case ProfileValue::kFrameRate:
         note(kFrameRateName,
-             gateway.feature_float_set(name(kFrameRateName), profile.frame_rate_hz, kModule));
+             gateway.feature_float_set(kFrameRateName, profile.frame_rate_hz, kModule));
         break;
       case ProfileValue::kExposureTime:
         note(kExposureTimeName,
-             gateway.feature_float_set(name(kExposureTimeName), profile.exposure_time_us, kModule));
+             gateway.feature_float_set(kExposureTimeName, profile.exposure_time_us, kModule));
         break;
     }
   }

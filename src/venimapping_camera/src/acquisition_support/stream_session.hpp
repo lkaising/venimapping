@@ -10,6 +10,7 @@
 #pragma once
 
 #include "acquisition_support/lease_link.hpp"
+#include "acquisition_support/profile_readback.hpp"
 
 namespace venimapping::camera::detail {
 
@@ -41,9 +42,30 @@ class StreamSession final {
   };
 
   using StartResult = std::expected<void, StartFailure>;
+  template <typename Value>
+  using StartStep = std::expected<Value, StartFailure>;
 
-  [[nodiscard]] static StartResult stopped(CheckPoint by);
-  [[nodiscard]] static StartResult failed(Error error);
+  // One run of the start sequence. Its steps share it.
+  struct StartAttempt {
+    // Empty for a recovery with no request.
+    RequestState* request = nullptr;
+    // The check point that stopped the sequence, if one did.
+    CheckPoint stopped_by = CheckPoint::kContinue;
+    // last_error keeps the first error of this operation, so a final mismatch does not hide
+    // the write error that caused it.
+    bool error_recorded = false;
+  };
+
+  // The result of start sequence steps 1 to 3.
+  struct SyncedProfile {
+    acquisition_support::ProfileReading reading;
+    // The values of the final readback that still differ from the profile.
+    std::vector<acquisition_support::ProfileValue> differences;
+    acquisition_support::WriteReport writes;
+  };
+
+  [[nodiscard]] static std::unexpected<StartFailure> stopped(CheckPoint by);
+  [[nodiscard]] static std::unexpected<StartFailure> failed(Error error);
 
   void serve();
   void run_shutdown_steps();
@@ -53,6 +75,19 @@ class StreamSession final {
   [[nodiscard]] std::optional<Error> refuse(const RequestState& request) const;
   [[nodiscard]] StartResult prepare_stream(RequestState* request);
   [[nodiscard]] StartResult run_start_sequence(RequestState* request);
+  [[nodiscard]] StartStep<SyncedProfile> sync_profile(StartAttempt& attempt);
+  [[nodiscard]] StartStep<std::uint8_t> check_final_reading(StartAttempt& attempt,
+                                                            const SyncedProfile& synced);
+  [[nodiscard]] StartResult wait_for_match(StartAttempt& attempt);
+  [[nodiscard]] StartResult open_and_start(StartAttempt& attempt, std::uint8_t significant_bits);
+  // The check point before each call of the attempt. Records what stopped it.
+  [[nodiscard]] bool pass_check(StartAttempt& attempt) const;
+  // pass_check in the form that the readback and the corrective writes take.
+  [[nodiscard]] acquisition_support::CallCheck call_check(StartAttempt& attempt) const;
+  // Records the error in last_error unless the attempt already recorded one.
+  [[nodiscard]] std::unexpected<StartFailure> fail_start(StartAttempt& attempt, Error error);
+  [[nodiscard]] std::unexpected<StartFailure> readback_failure(StartAttempt& attempt,
+                                                               acquisition_support::ReadbackStop stop);
   [[nodiscard]] Error recover_from_stream_failure(Error first);
   [[nodiscard]] CheckPoint check_point(RequestState* request) const;
   void deliver(RequestState& request, Feed feed) const;

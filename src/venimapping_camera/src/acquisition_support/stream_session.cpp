@@ -14,7 +14,6 @@
 #include "venimapping_camera/types/acquisition_error.hpp"
 
 #include "acquisition_support/control_block.hpp"
-#include "acquisition_support/profile_readback.hpp"
 #include "acquisition_support/stream_formats.hpp"
 
 namespace venimapping::camera::detail {
@@ -41,6 +40,15 @@ constexpr std::int32_t kDriverCameraNotFound = -3;
   return error.domain() == ErrorDomain::kDriver && error.code() == code;
 }
 
+[[nodiscard]] Error not_matched_error()
+{
+  return acquisition_error(
+      AcquisitionCode::kSubscriptionNotMatched,
+      std::format("no matched image publisher after {} ms; check that the driver runs under "
+                  "the same namespace",
+                  kMatchLimit.count()));
+}
+
 [[nodiscard]] std::string write_note(const acquisition_support::WriteReport& writes)
 {
   if (!writes.first_error) {
@@ -63,12 +71,12 @@ StreamSession::StreamSession(CameraGateway& gateway,
 {
 }
 
-auto StreamSession::stopped(CheckPoint by) -> StartResult
+auto StreamSession::stopped(CheckPoint by) -> std::unexpected<StartFailure>
 {
   return std::unexpected(StartFailure{.stopped_by = by, .error = std::nullopt});
 }
 
-auto StreamSession::failed(Error error) -> StartResult
+auto StreamSession::failed(Error error) -> std::unexpected<StartFailure>
 {
   return std::unexpected(StartFailure{.stopped_by = CheckPoint::kContinue, .error = std::move(error)});
 }
@@ -269,131 +277,142 @@ auto StreamSession::prepare_stream(RequestState* request) -> StartResult
   return failed(feed_closed_error());
 }
 
+// --- Start sequence -----------------------------------------------------------
+
 auto StreamSession::run_start_sequence(RequestState* request) -> StartResult
 {
-  CheckPoint stopped_by = CheckPoint::kContinue;
-  const CallCheck check = [this, request, &stopped_by] {
-    stopped_by = check_point(request);
-    return stopped_by == CheckPoint::kContinue;
-  };
-  // last_error keeps the first error of this operation, so a final mismatch does not hide
-  // the write error that caused it.
-  bool recorded = false;
-  const auto fail = [this, &recorded](Error error) {
-    if (!recorded) {
-      control_->record_last_error(error);
-    }
-    return failed(std::move(error));
-  };
-  const auto read_failed = [&stopped_by, &fail](ReadbackStop stop) {
-    if (!stop.error) {
-      return stopped(stopped_by);
-    }
-    return fail(std::move(*stop.error));
-  };
+  StartAttempt attempt{.request = request};
+  auto synced = sync_profile(attempt);
+  if (!synced) {
+    return std::unexpected(std::move(synced.error()));
+  }
+  const auto significant_bits = check_final_reading(attempt, *synced);
+  if (!significant_bits) {
+    return std::unexpected(significant_bits.error());
+  }
+  if (auto matched = wait_for_match(attempt); !matched) {
+    return matched;
+  }
+  return open_and_start(attempt, *significant_bits);
+}
+
+// Steps 1 to 3.
+auto StreamSession::sync_profile(StartAttempt& attempt) -> StartStep<SyncedProfile>
+{
+  const CallCheck check = call_check(attempt);
 
   // Step 1.
   auto first = acquisition_support::read_profile(gateway_, check);
   if (!first) {
-    return read_failed(std::move(first.error()));
+    return readback_failure(attempt, std::move(first.error()));
   }
-  ProfileReading final_reading = std::move(*first);
-  std::vector<ProfileValue> differences =
-      acquisition_support::profile_differences(profile_, final_reading);
+  SyncedProfile synced;
+  synced.reading = std::move(*first);
+  synced.differences = acquisition_support::profile_differences(profile_, synced.reading);
+  if (synced.differences.empty()) {
+    return synced;
+  }
 
   // Step 2. Each corrective write runs on a confirmed stopped stream, because PixelFormat,
   // Width, and TriggerMode are read only while streaming.
-  acquisition_support::WriteReport writes;
-  if (!differences.empty()) {
-    if (!stop_confirmed_) {
-      if (!check()) {
-        return stopped(stopped_by);
-      }
-      auto stopped_stream = gateway_.stream_stop();
-      if (!stopped_stream) {
-        return failed(recover_from_stream_failure(std::move(stopped_stream.error())));
-      }
-      stop_confirmed_ = true;
+  if (!stop_confirmed_) {
+    if (!pass_check(attempt)) {
+      return stopped(attempt.stopped_by);
     }
-    writes = acquisition_support::write_corrections(gateway_, profile_, differences, check);
-    if (writes.first_error) {
-      control_->record_last_error(*writes.first_error);
-      recorded = true;
+    auto stopped_stream = gateway_.stream_stop();
+    if (!stopped_stream) {
+      return failed(recover_from_stream_failure(std::move(stopped_stream.error())));
     }
-    if (writes.stopped) {
-      return stopped(stopped_by);
-    }
-    auto second = acquisition_support::read_profile(gateway_, check);
-    if (!second) {
-      return read_failed(std::move(second.error()));
-    }
-    // Step 3. The second readback is the final readback.
-    final_reading = std::move(*second);
-    differences = acquisition_support::profile_differences(profile_, final_reading);
+    stop_confirmed_ = true;
+  }
+  synced.writes =
+      acquisition_support::write_corrections(gateway_, profile_, synced.differences, check);
+  if (synced.writes.first_error) {
+    control_->record_last_error(*synced.writes.first_error);
+    attempt.error_recorded = true;
+  }
+  if (synced.writes.stopped) {
+    return stopped(attempt.stopped_by);
+  }
+  auto second = acquisition_support::read_profile(gateway_, check);
+  if (!second) {
+    return readback_failure(attempt, std::move(second.error()));
   }
 
+  // Step 3. The second readback is the final readback.
+  synced.reading = std::move(*second);
+  synced.differences = acquisition_support::profile_differences(profile_, synced.reading);
+  return synced;
+}
+
+// Steps 4 and 5. Returns the bit depth of the final PixelFormat.
+auto StreamSession::check_final_reading(StartAttempt& attempt, const SyncedProfile& synced)
+    -> StartStep<std::uint8_t>
+{
   // Step 4. Before the mismatch check, because a start at a refused format wedges the driver.
-  const auto bits = acquisition_support::significant_bits(final_reading.pixel_format);
-  if (!acquisition_support::is_allowed(profile_, final_reading.pixel_format) || !bits) {
-    return fail(acquisition_error(
-        AcquisitionCode::kFormatNotStreamable,
-        std::format("PixelFormat {} is not in the allowed formats {}{}",
-                    final_reading.pixel_format,
-                    acquisition_support::format_list(profile_.allowed_formats),
-                    write_note(writes))));
+  const ProfileReading& reading = synced.reading;
+  const auto bits = acquisition_support::significant_bits(reading.pixel_format);
+  if (!acquisition_support::is_allowed(profile_, reading.pixel_format) || !bits) {
+    const std::string text = std::format("PixelFormat {} is not in the allowed formats {}{}",
+                                         reading.pixel_format,
+                                         acquisition_support::format_list(profile_.allowed_formats),
+                                         write_note(synced.writes));
+    return fail_start(attempt, acquisition_error(AcquisitionCode::kFormatNotStreamable, text));
   }
 
   // Step 5.
-  if (!differences.empty()) {
-    return fail(acquisition_error(
-        AcquisitionCode::kProfileMismatch,
-        std::format("the final readback differs from the profile: {}{}",
-                    acquisition_support::describe_differences(differences, profile_, final_reading),
-                    write_note(writes))));
+  if (!synced.differences.empty()) {
+    const std::string text = std::format(
+        "the final readback differs from the profile: {}{}",
+        acquisition_support::describe_differences(synced.differences, profile_, reading),
+        write_note(synced.writes));
+    return fail_start(attempt, acquisition_error(AcquisitionCode::kProfileMismatch, text));
   }
+  return *bits;
+}
 
-  // Step 6.
+// Step 6.
+auto StreamSession::wait_for_match(StartAttempt& attempt) -> StartResult
+{
   const auto give_up = SteadyClock::now() + kMatchLimit;
-  const auto not_matched = [&fail] {
-    return fail(acquisition_error(
-        AcquisitionCode::kSubscriptionNotMatched,
-        std::format("no matched image publisher after {} ms; check that the driver runs "
-                    "under the same namespace",
-                    kMatchLimit.count())));
-  };
   while (true) {
-    if (!check()) {
-      return stopped(stopped_by);
+    if (!pass_check(attempt)) {
+      return stopped(attempt.stopped_by);
     }
     const auto polled_at = SteadyClock::now();
     // A late wake must not poll, because it could see a publisher that came after the limit.
     if (polled_at > give_up) {
-      return not_matched();
+      return fail_start(attempt, not_matched_error());
     }
     if (frames_.matched_publishers() > 0) {
-      break;
+      return {};
     }
     if (polled_at >= give_up) {
-      return not_matched();
+      return fail_start(attempt, not_matched_error());
     }
     std::this_thread::sleep_until(std::min(polled_at + kMatchPollPeriod, give_up));
   }
+}
 
+// Steps 7 to 9.
+auto StreamSession::open_and_start(StartAttempt& attempt, std::uint8_t significant_bits)
+    -> StartResult
+{
   // Step 7. Admission opens before stream_start, because the first frames arrive before
   // its reply. The bit depth comes from the final readback. The silence rule starts at the
   // call time, because an admitted frame can arrive before the call returns.
-  if (!check()) {
-    return stopped(stopped_by);
+  if (!pass_check(attempt)) {
+    return stopped(attempt.stopped_by);
   }
   const auto admission_called_at = SteadyClock::now();
-  const EpochStart epoch = frames_.open_admission(*bits);
+  const EpochStart epoch = frames_.open_admission(significant_bits);
   admission_opened_at_ = admission_called_at;
   control_->record_epoch(epoch.epoch);
 
   // Step 8. A stop here clears each queue, so no frame of the unstarted epoch stays.
-  if (!check()) {
+  if (!pass_check(attempt)) {
     frames_.close_admission();
-    return stopped(stopped_by);
+    return stopped(attempt.stopped_by);
   }
   // A call that times out can still start the stream.
   stop_confirmed_ = false;
@@ -408,6 +427,36 @@ auto StreamSession::run_start_sequence(RequestState* request) -> StartResult
   state_ = StreamState::kStreaming;
   return {};
 }
+
+bool StreamSession::pass_check(StartAttempt& attempt) const
+{
+  attempt.stopped_by = check_point(attempt.request);
+  return attempt.stopped_by == CheckPoint::kContinue;
+}
+
+CallCheck StreamSession::call_check(StartAttempt& attempt) const
+{
+  return [this, &attempt] { return pass_check(attempt); };
+}
+
+auto StreamSession::fail_start(StartAttempt& attempt, Error error) -> std::unexpected<StartFailure>
+{
+  if (!attempt.error_recorded) {
+    control_->record_last_error(error);
+  }
+  return failed(std::move(error));
+}
+
+auto StreamSession::readback_failure(StartAttempt& attempt, ReadbackStop stop)
+    -> std::unexpected<StartFailure>
+{
+  if (!stop.error) {
+    return stopped(attempt.stopped_by);
+  }
+  return fail_start(attempt, std::move(*stop.error));
+}
+
+// --- Recovery -----------------------------------------------------------------
 
 // One reconciliation stop separates a wedged driver from a transient failure. The driver
 // leaves kStarting or kStopping after each failed call, and no service resets that state.
