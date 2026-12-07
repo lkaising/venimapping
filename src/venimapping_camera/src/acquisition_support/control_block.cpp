@@ -17,6 +17,16 @@
 
 namespace venimapping::camera::detail {
 
+namespace {
+
+[[nodiscard]] const ControlBlock*& active_worker() noexcept
+{
+  thread_local const ControlBlock* worker = nullptr;
+  return worker;
+}
+
+}  // namespace
+
 std::optional<Error> ControlBlock::launch_worker(WorkerInit init, WorkerBody body)
 {
   const std::lock_guard lock{mutex_};
@@ -34,8 +44,10 @@ std::optional<Error> ControlBlock::launch_worker(WorkerInit init, WorkerBody bod
     return acquisition_error(AcquisitionCode::kInvalidArgument, "start needs a WorkerInit");
   }
   // Hold mutex_ across thread start so shutdown() in init sees worker_id_ and kStarting.
-  worker_ = std::thread{
-      [run = std::move(body), worker_init = std::move(init)] { run(worker_init); }};
+  worker_ = std::thread{[this, run = std::move(body), worker_init = std::move(init)] {
+    active_worker() = this;
+    run(worker_init);
+  }};
   worker_id_ = worker_.get_id();
   lifecycle_ = Lifecycle::kStarting;
   lifecycle_changed_.notify_all();
@@ -86,7 +98,7 @@ void ControlBlock::shutdown() noexcept
 {
   Lock lock{mutex_};
   // Worker cannot join itself; inside WorkerInit only request stop.
-  if (std::this_thread::get_id() == worker_id_) {
+  if (active_worker() == this && std::this_thread::get_id() == worker_id_) {
     if (lifecycle_ == Lifecycle::kStarting) {
       lifecycle_ = Lifecycle::kStopping;
       lifecycle_changed_.notify_all();
@@ -120,7 +132,7 @@ void ControlBlock::shutdown() noexcept
 bool ControlBlock::on_worker_thread() const
 {
   const std::lock_guard lock{mutex_};
-  return std::this_thread::get_id() == worker_id_;
+  return active_worker() == this && std::this_thread::get_id() == worker_id_;
 }
 
 bool ControlBlock::is_stopping_or_stopped_locked() const noexcept
@@ -136,7 +148,7 @@ void ControlBlock::stop_wait_locked(Lock& lock)
     owned.join();
     lock.lock();
     lifecycle_ = Lifecycle::kStopped;
-    // Clear worker_id_ after join so a reused OS thread id cannot match.
+    // A new thread can reuse this ID before the join owner regains mutex_.
     worker_id_ = std::thread::id{};
     lifecycle_changed_.notify_all();
     return;

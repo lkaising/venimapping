@@ -1,0 +1,13 @@
+{
+  "round": 2,
+  "fixes": [
+    {
+      "id": "r2-10",
+      "status": "applied",
+      "reason": "Added an anonymous-namespace active_worker() helper with thread_local const ControlBlock* worker in control_block.cpp. Set active_worker() = this before run(worker_init) in launch_worker. Required active_worker() == this beside worker_id_ in shutdown and on_worker_thread, and replaced the comment in stop_wait_locked. Used a function-local thread_local instead of static member active_worker_ in control_block.hpp because .clang-tidy checks static members under VariableCase and rejects trailing underscores.",
+      "check": "Traced launch_worker, shutdown, on_worker_thread, stop_wait_locked, and ~AcquisitionController across the unlocked join window. Verified ControlBlock lifetime pinning, lock order, and trivial pointer destruction.",
+      "code_delta": 9,
+      "comment_delta": 0
+    }
+  ]
+}
