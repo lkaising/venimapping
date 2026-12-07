@@ -1,0 +1,19 @@
+$ scripts/tidy.sh check
+[venimapping] running clang-tidy...
+
+[venimapping] findings:
+/home/labuser/workspace/projects/venimapping-image-acq-step-5-quality/src/venimapping_camera/src/acquisition_support/control_block.cpp:66:8: warning: unchecked access to optional value [bugprone-unchecked-optional-access]
+/home/labuser/workspace/projects/venimapping-image-acq-step-5-quality/src/venimapping_camera/src/acquisition_support/control_block.cpp:67:19: warning: unchecked access to optional value [bugprone-unchecked-optional-access]
+/home/labuser/workspace/projects/venimapping-image-acq-step-5-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:143:23: warning: the value returned by this function should not be disregarded; neglecting it may lead to errors [bugprone-unused-return-value]
+/home/labuser/workspace/projects/venimapping-image-acq-step-5-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:153:23: warning: the value returned by this function should not be disregarded; neglecting it may lead to errors [bugprone-unused-return-value]
+
+[venimapping] findings by check:
+      2 [bugprone-unused-return-value]
+      2 [bugprone-unchecked-optional-access]
+[venimapping] total findings: 4
+
+[venimapping] report: build/venimapping_camera/tidy/report.txt
+[venimapping] fixes: build/venimapping_camera/tidy/fixes.yaml
+[venimapping] ERROR: clang-tidy check failed (findings: 4)
+[exit 1, 61.60 s]
+
