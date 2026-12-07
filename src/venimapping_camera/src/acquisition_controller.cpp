@@ -227,21 +227,21 @@ struct AcquisitionController::Impl {
   void handle_request(const std::shared_ptr<RequestState>& request);
   void answer(RequestState& request, Error error);
   [[nodiscard]] std::optional<Error> refuse(const RequestState& request) const;
-  [[nodiscard]] StartResult prepare_stream(RequestState* request, const LeaseLink* own);
-  [[nodiscard]] StartResult run_start_sequence(RequestState* request, const LeaseLink* own);
-  [[nodiscard]] Error recover_from_stream_failure(Error first, const LeaseLink* own);
+  [[nodiscard]] StartResult prepare_stream(RequestState* request);
+  [[nodiscard]] StartResult run_start_sequence(RequestState* request);
+  [[nodiscard]] Error recover_from_stream_failure(Error first);
   [[nodiscard]] CheckPoint check_point(RequestState* request) const;
   void deliver(RequestState& request, Feed feed) const;
   void fail_request(RequestState& request, StartFailure failure);
   void process_releases();
   void run_last_release();
-  [[nodiscard]] bool has_other_lease(const LeaseLink* own) const;
   [[nodiscard]] bool has_live_lease() const;
   [[nodiscard]] Error wedged_error() const;
 
   // The worker writes the status. Any thread reads it.
   void set_state(StreamState next);
   void publish_leases();
+  void publish_state_and_leases();
   void record_last_error(const Error& error);
   void record_reconciliation(std::optional<Error> error);
   void record_epoch(std::uint32_t epoch);
@@ -571,16 +571,19 @@ void AcquisitionController::Impl::handle_request(const std::shared_ptr<RequestSt
   FrameSubscription* const raw = subscription->get();
   auto link = std::make_shared<LeaseLink>(request->kind, queue, raw);
   std::optional<Feed> feed{AcquisitionController::make_feed(std::move(*subscription), link)};
-  leases.push_back(link);
-  publish_leases();
 
-  StartResult ready = prepare_stream(request.get(), link.get());
+  // The link joins the lease set only after the stream is ready. A failed or stopped start
+  // therefore leaves no lease and no release stop.
+  StartResult ready = prepare_stream(request.get());
   if (!ready) {
-    // Closes the subscription and posts the release, which the next loop handles.
+    // Closes the local subscription. The link is not in the set, so its release does nothing.
     feed.reset();
     fail_request(*request, std::move(ready.error()));
     return;
   }
+  // An undelivered Feed posts its release, and the next loop handles it.
+  leases.push_back(std::move(link));
+  publish_state_and_leases();
   deliver(*request, std::move(*feed));
 }
 
@@ -622,13 +625,12 @@ std::optional<Error> AcquisitionController::Impl::refuse(const RequestState& req
   return std::nullopt;
 }
 
-auto AcquisitionController::Impl::prepare_stream(RequestState* request, const LeaseLink* own)
-    -> StartResult
+auto AcquisitionController::Impl::prepare_stream(RequestState* request) -> StartResult
 {
   switch (state) {
     case StreamState::kIdle:
     case StreamState::kFaulted:
-      return run_start_sequence(request, own);
+      return run_start_sequence(request);
     case StreamState::kStreaming:
     case StreamState::kOutage:
     case StreamState::kConnectionUnknown:
@@ -643,8 +645,7 @@ auto AcquisitionController::Impl::prepare_stream(RequestState* request, const Le
   return failed(feed_closed_error());
 }
 
-auto AcquisitionController::Impl::run_start_sequence(RequestState* request, const LeaseLink* own)
-    -> StartResult
+auto AcquisitionController::Impl::run_start_sequence(RequestState* request) -> StartResult
 {
   CheckPoint stopped_by = CheckPoint::kContinue;
   const CallCheck check = [this, request, &stopped_by] {
@@ -686,7 +687,7 @@ auto AcquisitionController::Impl::run_start_sequence(RequestState* request, cons
       }
       auto stopped_stream = gateway.stream_stop();
       if (!stopped_stream) {
-        return failed(recover_from_stream_failure(std::move(stopped_stream.error()), own));
+        return failed(recover_from_stream_failure(std::move(stopped_stream.error())));
       }
       stop_confirmed = true;
     }
@@ -775,23 +776,27 @@ auto AcquisitionController::Impl::run_start_sequence(RequestState* request, cons
 
   // Step 9.
   if (!started) {
-    return failed(recover_from_stream_failure(std::move(started.error()), own));
+    return failed(recover_from_stream_failure(std::move(started.error())));
   }
-  set_state(StreamState::kStreaming);
+  // Worker only. The caller publishes the state together with the new lease count, so
+  // status() never shows kStreaming with no lease.
+  state = StreamState::kStreaming;
   return {};
 }
 
 // One reconciliation stop separates a wedged driver from a transient failure. The driver
 // leaves kStarting or kStopping after each failed call, and no service resets that state.
-Error AcquisitionController::Impl::recover_from_stream_failure(Error first, const LeaseLink* own)
+// The lease of the request that caused a start is not in the set yet, so each lease here
+// belongs to another user.
+Error AcquisitionController::Impl::recover_from_stream_failure(Error first)
 {
   frames.close_admission();
   record_last_error(first);
 
   if (is_driver_code(first, kDriverCameraNotFound)) {
-    // A stop cannot reach an unreachable camera, so the outage rules apply. The last
-    // release in kOutage enters kIdle with no stream call, and the stop stays unconfirmed.
-    // With no lease left, that last release has already happened.
+    // A stop cannot reach an unreachable camera. With a lease, the outage rules apply.
+    // With no lease, the state becomes kIdle with no stream call, and the stop stays
+    // unconfirmed.
     set_state(has_live_lease() ? StreamState::kOutage : StreamState::kIdle);
     return first;
   }
@@ -800,7 +805,7 @@ Error AcquisitionController::Impl::recover_from_stream_failure(Error first, cons
   if (reconciled) {
     stop_confirmed = true;
     record_reconciliation(std::nullopt);
-    set_state(has_other_lease(own) ? StreamState::kFaulted : StreamState::kIdle);
+    set_state(has_live_lease() ? StreamState::kFaulted : StreamState::kIdle);
     return first;
   }
 
@@ -891,19 +896,12 @@ void AcquisitionController::Impl::run_last_release()
     auto stopped_stream = gateway.stream_stop();
     if (!stopped_stream) {
       // No request waits for this result. The recovery records both errors and sets the state.
-      static_cast<void>(recover_from_stream_failure(std::move(stopped_stream.error()), nullptr));
+      static_cast<void>(recover_from_stream_failure(std::move(stopped_stream.error())));
       return;
     }
     stop_confirmed = true;
   }
   set_state(StreamState::kIdle);
-}
-
-bool AcquisitionController::Impl::has_other_lease(const LeaseLink* own) const
-{
-  return std::ranges::any_of(leases, [own](const std::shared_ptr<LeaseLink>& link) {
-    return link.get() != own && !link->released();
-  });
 }
 
 bool AcquisitionController::Impl::has_live_lease() const
@@ -936,6 +934,13 @@ void AcquisitionController::Impl::set_state(StreamState next)
 void AcquisitionController::Impl::publish_leases()
 {
   const std::lock_guard lock{status_mutex};
+  reported.leases = static_cast<std::uint32_t>(leases.size());
+}
+
+void AcquisitionController::Impl::publish_state_and_leases()
+{
+  const std::lock_guard lock{status_mutex};
+  reported.state = state;
   reported.leases = static_cast<std::uint32_t>(leases.size());
 }
 

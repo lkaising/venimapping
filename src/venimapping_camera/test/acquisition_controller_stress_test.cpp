@@ -932,6 +932,120 @@ TEST(ControllerStress, ShutdownTrueWedgeKeepsLastError)
   EXPECT_TRUE(is_error(status.last_reconciliation, ErrorDomain::kDriver, fakes::kVmbErrorInvalidCall));
 }
 
+// --- Regressions: non-speculative lease ownership ------------------------------------------
+
+// Long enough that a status watcher sees a lease published before the start sequence.
+constexpr std::chrono::milliseconds kSlowRead{20};
+
+struct ColdFailure {
+  std::string_view name;
+  // Makes the first cold start fail. Runs before start.
+  std::function<void(Rig&)> arm;
+  std::function<bool(const Expected<Feed>&)> failed_as_expected;
+  // Lets the retry succeed.
+  std::function<void(Rig&)> heal;
+  std::size_t starts_after_retry;
+};
+
+// A cold start that fails before or at stream_start leaves no lease and makes no stop. A
+// controller that stops a stream it never started would wedge here, because each stop
+// times out.
+void run_cold_start_failure(const ColdFailure& failure)
+{
+  Rig rig;
+  failure.arm(rig);
+  rig.gateway.script(GatewayMethod::kStreamStop,
+                     {ScriptedResult::fail(fake_gateway_timeout()),
+                      ScriptedResult::fail(fake_gateway_timeout())});
+  ASSERT_TRUE(rig.start());
+
+  std::atomic<bool> done{false};
+  std::atomic<int> lease_seen{0};
+  std::atomic<int> outage_seen{0};
+  std::atomic<int> wedge_seen{0};
+  std::jthread watcher{[&] {
+    while (!done.load()) {
+      const ControllerStatus status = rig.status();
+      lease_seen += status.leases > 0U ? 1 : 0;
+      outage_seen += status.state == StreamState::kOutage ? 1 : 0;
+      wedge_seen += status.state == StreamState::kWedged ? 1 : 0;
+    }
+  }};
+  const auto failed = rig.open();
+  done.store(true);
+  watcher.join();
+
+  EXPECT_TRUE(failure.failed_as_expected(failed)) << describe(failed);
+  EXPECT_EQ(lease_seen.load(), 0) << "status() showed a lease of the failed request";
+  EXPECT_EQ(outage_seen.load(), 0) << "status() showed kOutage";
+  EXPECT_EQ(wedge_seen.load(), 0) << "status() showed kWedged";
+  ControllerStatus status = rig.status();
+  EXPECT_EQ(status.state, StreamState::kIdle);
+  EXPECT_EQ(status.leases, 0U);
+
+  // The worker is serial, so the retry runs after each step of the failed request.
+  failure.heal(rig);
+  const auto retry = rig.open();
+  EXPECT_TRUE(retry.has_value()) << describe(retry);
+  const auto calls = rig.gateway_calls();
+  EXPECT_EQ(count_entry(calls, "stream_stop"), 0U);
+  EXPECT_EQ(count_entry(calls, "stream_start"), failure.starts_after_retry);
+  status = rig.status();
+  EXPECT_EQ(status.state, StreamState::kStreaming);
+  EXPECT_EQ(status.leases, 1U);
+}
+
+TEST(ControllerStress, ColdStartFailureMatrix)
+{
+  const auto slow_failing_read = [](Error error) {
+    return [error](Rig& rig) {
+      rig.gateway.delay(GatewayMethod::kFeatureEnumGet, "PixelFormat", kSlowRead);
+      rig.gateway.script(GatewayMethod::kFeatureEnumGet, "PixelFormat", {ScriptedResult::fail(error)});
+    };
+  };
+  const auto nothing = [](Rig&) {};
+  const std::vector<ColdFailure> failures{
+      {.name = "a readback timeout",
+       .arm = slow_failing_read(fake_gateway_timeout()),
+       .failed_as_expected =
+           [](const Expected<Feed>& result) {
+             return !result.has_value() && result.error().domain() == ErrorDomain::kGateway &&
+                    result.error().code() == fakes::kGatewayResponseTimeout;
+           },
+       .heal = nothing,
+       .starts_after_retry = 1},
+      {.name = "a readback -3",
+       .arm = slow_failing_read(fake_driver_error(fakes::kVmbErrorNotFound)),
+       .failed_as_expected =
+           [](const Expected<Feed>& result) { return is_driver(result, fakes::kVmbErrorNotFound); },
+       .heal = nothing,
+       .starts_after_retry = 1},
+      {.name = "a match timeout",
+       .arm = [](Rig& rig) { rig.source.set_matched_publishers(0); },
+       .failed_as_expected =
+           [](const Expected<Feed>& result) {
+             return is_code(result, AcquisitionCode::kSubscriptionNotMatched);
+           },
+       .heal = [](Rig& rig) { rig.source.set_matched_publishers(1); },
+       .starts_after_retry = 1},
+      {.name = "a stream_start -3",
+       .arm =
+           [](Rig& rig) {
+             rig.gateway.delay(GatewayMethod::kFeatureEnumGet, "PixelFormat", kSlowRead);
+             rig.gateway.script(GatewayMethod::kStreamStart,
+                                {ScriptedResult::fail(fake_driver_error(fakes::kVmbErrorNotFound))});
+           },
+       .failed_as_expected =
+           [](const Expected<Feed>& result) { return is_driver(result, fakes::kVmbErrorNotFound); },
+       .heal = nothing,
+       .starts_after_retry = 2},
+  };
+  for (const ColdFailure& failure : failures) {
+    SCOPED_TRACE(failure.name);
+    ASSERT_NO_FATAL_FAILURE(run_cold_start_failure(failure));
+  }
+}
+
 // --- Fixed-seed chaos --------------------------------------------------------------------
 
 constexpr std::uint32_t kChaosSeed = 20261207;

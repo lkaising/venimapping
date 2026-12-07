@@ -106,12 +106,6 @@ template <typename Value>
   return entry.starts_with("source ");
 }
 
-[[nodiscard]] bool is_feature_call(std::string_view entry)
-{
-  return !is_source_event(entry) && entry != "stream_start" && entry != "stream_stop" &&
-         entry != "connection_status" && entry != "camera_status";
-}
-
 [[nodiscard]] std::vector<std::string> gateway_only(const std::vector<std::string>& log)
 {
   std::vector<std::string> calls;
@@ -146,13 +140,16 @@ template <typename Value>
   return count;
 }
 
-[[nodiscard]] std::vector<std::string> entries_after(const std::vector<std::string>& log,
-                                                     std::size_t index)
+// The entries strictly between first and last.
+[[nodiscard]] std::vector<std::string> entries_between(const std::vector<std::string>& log,
+                                                       std::size_t first,
+                                                       std::size_t last)
 {
-  if (index >= log.size()) {
+  if (first >= last || last > log.size()) {
     return {};
   }
-  return {log.begin() + static_cast<std::ptrdiff_t>(index) + 1, log.end()};
+  return {log.begin() + static_cast<std::ptrdiff_t>(first) + 1,
+          log.begin() + static_cast<std::ptrdiff_t>(last)};
 }
 
 // The eight calls of design section 8, "Configuration order and readback".
@@ -670,18 +667,20 @@ TEST_F(Controller, ExpiredDuringReadback)
 
   EXPECT_TRUE(is_code(feed, AcquisitionCode::kDeadlinePassed)) << describe(feed);
   expect_about(elapsed, 300ms);
+  EXPECT_EQ(rig_.status().leases, 0U);
 
-  // The release stop shows that the worker finished with the request.
-  ASSERT_TRUE(wait_for([this] {
-    return rig_.status().leases == 0U && count_entry(rig_.gateway_calls(), "stream_stop") > 0U;
-  }));
+  // The worker is serial, so the next feed runs after the expired request has ended. The
+  // expired request held no lease, so no release stop comes between the two.
+  const auto next = rig_.open();
+  ASSERT_TRUE(next.has_value()) << describe(next);
   const auto calls = rig_.gateway_calls();
   const auto width = find_entry(calls, "int_get Width");
   ASSERT_TRUE(width.has_value());
-  for (std::size_t i = *width + 1; i < calls.size(); ++i) {
-    EXPECT_FALSE(is_feature_call(calls[i])) << "feature call after the deadline: " << calls[i];
-  }
-  EXPECT_EQ(count_entry(calls, "stream_start"), 0U);
+  ASSERT_LT(*width + 1, calls.size());
+  // After the Width call, the next gateway call is the first read of the next feed.
+  EXPECT_EQ(calls[*width + 1], "enum_get PixelFormat") << "a call came after the deadline";
+  EXPECT_EQ(count_entry(calls, "stream_stop"), 0U);
+  EXPECT_EQ(count_entry(calls, "stream_start"), 1U);
 }
 
 TEST_F(Controller, ExpiredBeforeStart)
@@ -696,21 +695,27 @@ TEST_F(Controller, ExpiredBeforeStart)
   EXPECT_TRUE(is_code(feed, AcquisitionCode::kDeadlinePassed)) << describe(feed);
   expect_about(elapsed, 300ms);
 
-  ASSERT_TRUE(wait_for([this] {
-    return rig_.status().leases == 0U && count_entry(rig_.gateway_calls(), "stream_stop") > 0U;
-  }));
-  // The check point before stream_start closes admission at once. The last release closes
-  // it again and stops the stream, because a new controller has no confirmed stop. Without
-  // the first close, only the release entries follow open_admission.
+  // The check point before stream_start closes admission at once.
+  ASSERT_TRUE(rig_.gateway.wait_for_call("source close_admission", kWaitLimit));
+  EXPECT_FALSE(rig_.source.stats().admission_open);
+  const ControllerStatus status = rig_.status();
+  EXPECT_EQ(status.state, StreamState::kIdle);
+  EXPECT_EQ(status.leases, 0U);
+
+  // The worker is serial, so the next feed runs after the expired request has ended. The
+  // expired request held no lease, so no release closes admission again or stops the stream.
+  rig_.source.on_open_admission({});
+  const auto next = rig_.open();
+  ASSERT_TRUE(next.has_value()) << describe(next);
   const auto log = rig_.gateway.calls();
   const auto admission = find_entry(log, "source open_admission 8");
   ASSERT_TRUE(admission.has_value());
-  EXPECT_EQ(entries_after(log, *admission),
-            (std::vector<std::string>{
-                "source close_admission", "source close_admission", "stream_stop"}));
-  EXPECT_EQ(count_entry(log, "stream_start"), 0U);
-  EXPECT_FALSE(rig_.source.stats().admission_open);
-  EXPECT_EQ(rig_.status().state, StreamState::kIdle);
+  const auto next_subscribe = find_entry(log, "source subscribe 1", *admission);
+  ASSERT_TRUE(next_subscribe.has_value());
+  EXPECT_EQ(entries_between(log, *admission, *next_subscribe),
+            (std::vector<std::string>{"source close_admission"}));
+  EXPECT_EQ(count_entry(log, "stream_stop"), 0U);
+  EXPECT_EQ(count_entry(log, "stream_start"), 1U);
 }
 
 // --- Failure recovery ------------------------------------------------------------
@@ -734,22 +739,22 @@ void expect_start_fail_reconciled(Rig& rig, std::int32_t code)
   EXPECT_GE(elapsed, kReconciliationDelay - kTolerance)
       << "feed_open returned before the reconciliation stop ended";
   EXPECT_EQ(count_entry(rig.gateway_calls(), "stream_stop"), 1U);
-
-  // The confirmed stop leaves the last release with only its close_admission.
-  ASSERT_TRUE(wait_for([&rig] {
-    const auto log = rig.gateway.calls();
-    return rig.status().leases == 0U &&
-           count_entry(log, "source close_admission") == 2U;
-  }));
-  const auto log = rig.gateway.calls();
-  const auto start = find_entry(log, "stream_start");
-  ASSERT_TRUE(start.has_value());
-  EXPECT_EQ(entries_after(log, *start),
-            (std::vector<std::string>{
-                "source close_admission", "stream_stop", "source close_admission"}));
   const ControllerStatus status = rig.status();
   EXPECT_FALSE(status.last_reconciliation.has_value());
   EXPECT_EQ(status.state, StreamState::kIdle);
+  EXPECT_EQ(status.leases, 0U);
+
+  // The worker is serial, so the next feed runs after the failed request has ended. The
+  // failed request held no lease, so no release closes admission a second time.
+  const auto next = rig.open();
+  ASSERT_TRUE(next.has_value()) << describe(next);
+  const auto log = rig.gateway.calls();
+  const auto start = find_entry(log, "stream_start");
+  ASSERT_TRUE(start.has_value());
+  const auto next_subscribe = find_entry(log, "source subscribe 1", *start);
+  ASSERT_TRUE(next_subscribe.has_value());
+  EXPECT_EQ(entries_between(log, *start, *next_subscribe),
+            (std::vector<std::string>{"source close_admission", "stream_stop"}));
 }
 
 TEST_F(Controller, StartFailReconciled)
