@@ -1,0 +1,1175 @@
+VeniMapping include audit
+=========================
+
+  Result        VERIFIED
+  Started       2026-12-07 16:41:08 -0500
+  Finished      2026-12-07 16:44:58 -0500 (229 s)
+
+Every removal under "Removable together" was in place at the same time for the
+final standalone header checks, the source checks and a clean full build.
+
+Summary
+-------
+  Include directives examined   206
+  Verified removable together   0
+  Kept, removal failed a check  179
+  Not tried                     27
+  Standalone header checks      32 of 32 passed with all removals in place
+  Source checks                 31 of 31 passed with all removals in place
+  Clean full build              passed from empty build/, install/ and log/
+                                (venimapping_bringup, venimapping_camera)
+
+Where the evidence applies
+--------------------------
+  Snapshot      working tree of /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality
+                HEAD c689474 on feat/image-acquisition-step-5-quality, with 0 changed and 0 untracked files
+  Compiler      /usr/bin/c++ -> /usr/bin/x86_64-linux-gnu-g++-13
+                c++ (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0
+  Standard      -std=c++23
+  CMake         venimapping_camera: Unix Makefiles, CMAKE_BUILD_TYPE empty
+  Build         colcon build --symlink-install, COLCON_DEFAULTS_FILE .devcontainer/colcon-defaults.yaml
+  Underlays     /home/labuser/workspace/upstream/vimbax-ros2-driver/install
+                /home/labuser/workspace/upstream/ros2-jazzy/install
+  ROS_DISTRO    jazzy
+  Packages      venimapping_bringup, venimapping_camera
+
+Removable together (verified)
+-----------------------------
+Each entry shows the original line number and directive. The note says what the
+trace of the file's own check showed with all removals in place.
+
+None.
+
+Kept: removal failed a check
+----------------------------
+src/venimapping_camera/include/venimapping_camera/acquisition_controller.hpp  (public header)
+  12  #include <functional>
+      Failed its standalone check:
+      src/venimapping_camera/include/venimapping_camera/acquisition_controller.hpp:105:27:
+      error: ‘function’ in namespace ‘std’ does not name a template type
+  14  #include "venimapping_camera/camera_gateway.hpp"
+      Failed its standalone check:
+      src/venimapping_camera/include/venimapping_camera/acquisition_controller.hpp:109:7:
+      error: ‘CameraGateway’ has not been declared
+  15  #include "venimapping_camera/frame_source.hpp"
+      Failed its standalone check:
+      src/venimapping_camera/include/venimapping_camera/acquisition_controller.hpp:44:8:
+      error: ‘chrono’ in namespace ‘std’ does not name a type
+
+src/venimapping_camera/include/venimapping_camera/camera_gateway.hpp  (public header)
+  11  #include "venimapping_camera/types/camera_status.hpp"
+      Failed its standalone check:
+      src/venimapping_camera/include/venimapping_camera/camera_gateway.hpp:37:34:
+      error: ‘CameraStatus’ was not declared in this scope
+  12  #include "venimapping_camera/types/expected.hpp"
+      Failed its standalone check:
+      src/venimapping_camera/include/venimapping_camera/camera_gateway.hpp:35:25:
+      error: ‘Expected’ does not name a type
+  13  #include "venimapping_camera/types/feature_access_mode.hpp"
+      Failed its standalone check:
+      src/venimapping_camera/include/venimapping_camera/camera_gateway.hpp:55:34:
+      error: ‘FeatureAccessMode’ was not declared in this scope
+  14  #include "venimapping_camera/types/feature_enum_info.hpp"
+      Failed its standalone check:
+      src/venimapping_camera/include/venimapping_camera/camera_gateway.hpp:108:34:
+      error: ‘FeatureEnumInfo’ was not declared in this scope; did you mean
+      ‘FeatureIntInfo’?
+  15  #include "venimapping_camera/types/feature_float_info.hpp"
+      Failed its standalone check:
+      src/venimapping_camera/include/venimapping_camera/camera_gateway.hpp:77:34:
+      error: ‘FeatureFloatInfo’ was not declared in this scope; did you mean
+      ‘FeatureIntInfo’?
+  16  #include "venimapping_camera/types/feature_info_list.hpp"
+      Failed its standalone check:
+      src/venimapping_camera/include/venimapping_camera/camera_gateway.hpp:51:34:
+      error: ‘FeatureInfoList’ was not declared in this scope; did you mean
+      ‘FeatureList’?
+  17  #include "venimapping_camera/types/feature_int_info.hpp"
+      Failed its standalone check:
+      src/venimapping_camera/include/venimapping_camera/camera_gateway.hpp:66:34:
+      error: ‘FeatureIntInfo’ was not declared in this scope; did you mean
+      ‘FeatureInfo’?
+  18  #include "venimapping_camera/types/feature_list.hpp"
+      Failed its standalone check:
+      src/venimapping_camera/include/venimapping_camera/camera_gateway.hpp:47:34:
+      error: ‘FeatureList’ was not declared in this scope; did you mean
+      ‘FeatureInfoList’?
+  19  #include "venimapping_camera/types/feature_module.hpp"
+      Failed its standalone check:
+      src/venimapping_camera/include/venimapping_camera/camera_gateway.hpp:48:7:
+      error: ‘FeatureModule’ has not been declared
+  20  #include "venimapping_camera/types/feature_raw_value.hpp"
+      Failed its standalone check:
+      src/venimapping_camera/include/venimapping_camera/camera_gateway.hpp:128:34:
+      error: ‘FeatureRawValue’ was not declared in this scope
+
+src/venimapping_camera/include/venimapping_camera/frame_source.hpp  (public header)
+  11  #include <chrono>
+      Failed its standalone check:
+      src/venimapping_camera/include/venimapping_camera/frame_source.hpp:43:8:
+      error: ‘optional’ in namespace ‘std’ does not name a template type
+  13  #include "venimapping_camera/image_frame.hpp"
+      Failed its standalone check:
+      src/venimapping_camera/include/venimapping_camera/frame_source.hpp:61:48:
+      error: ‘ImageFrame’ was not declared in this scope
+
+src/venimapping_camera/include/venimapping_camera/image_frame.hpp  (public header)
+  11  #include <memory>
+      Failed its standalone check:
+      src/venimapping_camera/include/venimapping_camera/image_frame.hpp:42:52:
+      error: ‘std::shared_ptr’ has not been declared
+  12  #include <span>
+      Failed its standalone check:
+      src/venimapping_camera/include/venimapping_camera/image_frame.hpp:43:52:
+      error: ‘std::span’ has not been declared
+  14  #include "venimapping_camera/types/expected.hpp"
+      Failed its standalone check:
+      src/venimapping_camera/include/venimapping_camera/image_frame.hpp:41:24:
+      error: ‘Expected’ does not name a type
+
+src/venimapping_camera/include/venimapping_camera/types/acquisition_error.hpp  (public header)
+  11  #include "venimapping_camera/types/error.hpp"
+      Failed its standalone check:
+      src/venimapping_camera/include/venimapping_camera/types/acquisition_error.hpp:17:12:
+      error: use of enum ‘AcquisitionCode’ without previous declaration
+
+src/venimapping_camera/include/venimapping_camera/types/camera_status.hpp  (public header)
+  11  #include <cstdint>
+      Failed its standalone check:
+      src/venimapping_camera/include/venimapping_camera/types/camera_status.hpp:34:8:
+      error: ‘uint32_t’ in namespace ‘std’ does not name a type; did you mean
+      ‘wint_t’?
+  12  #include <optional>
+      Failed its standalone check:
+      src/venimapping_camera/include/venimapping_camera/types/camera_status.hpp:39:8:
+      error: ‘optional’ in namespace ‘std’ does not name a template type
+  13  #include <string>
+      Failed its standalone check:
+      src/venimapping_camera/include/venimapping_camera/types/camera_status.hpp:19:8:
+      error: ‘string’ in namespace ‘std’ does not name a type
+  14  #include <vector>
+      Failed its standalone check:
+      src/venimapping_camera/include/venimapping_camera/types/camera_status.hpp:38:8:
+      error: ‘vector’ in namespace ‘std’ does not name a template type
+
+src/venimapping_camera/include/venimapping_camera/types/error.hpp  (public header)
+  11  #include <cassert>
+      Failed its standalone check:
+      src/venimapping_camera/include/venimapping_camera/types/error.hpp:27:5:
+      error: ‘assert’ was not declared in this scope
+  12  #include <cstdint>
+      Failed its standalone check:
+      src/venimapping_camera/include/venimapping_camera/types/error.hpp:17:12:
+      error: use of enum ‘ErrorDomain’ without previous declaration
+  13  #include <string>
+      Failed its standalone check:
+      src/venimapping_camera/include/venimapping_camera/types/error.hpp:25:71:
+      error: ‘std::string’ has not been declared
+
+src/venimapping_camera/include/venimapping_camera/types/expected.hpp  (public header)
+  11  #include <expected>
+      Failed its standalone check:
+      src/venimapping_camera/include/venimapping_camera/types/expected.hpp:18:23:
+      error: ‘expected’ in namespace ‘std’ does not name a template type
+  13  #include "venimapping_camera/types/error.hpp"
+      Failed its standalone check:
+      src/venimapping_camera/include/venimapping_camera/types/expected.hpp:18:35:
+      error: ‘Error’ was not declared in this scope
+
+src/venimapping_camera/include/venimapping_camera/types/feature_enum_info.hpp  (public header)
+  11  #include <string>
+      Failed its standalone check:
+      src/venimapping_camera/include/venimapping_camera/types/feature_enum_info.hpp:17:20:
+      error: ‘string’ is not a member of ‘std’
+  12  #include <vector>
+      Failed its standalone check:
+      src/venimapping_camera/include/venimapping_camera/types/feature_enum_info.hpp:17:8:
+      error: ‘vector’ in namespace ‘std’ does not name a template type
+
+src/venimapping_camera/include/venimapping_camera/types/feature_info_list.hpp  (public header)
+  11  #include <cstdint>
+      Failed its standalone check:
+      src/venimapping_camera/include/venimapping_camera/types/feature_info_list.hpp:18:12:
+      error: use of enum ‘FeatureDataType’ without previous declaration
+  12  #include <string>
+      Failed its standalone check:
+      src/venimapping_camera/include/venimapping_camera/types/feature_info_list.hpp:41:8:
+      error: ‘string’ in namespace ‘std’ does not name a type
+  13  #include <vector>
+      Failed its standalone check:
+      src/venimapping_camera/include/venimapping_camera/types/feature_info_list.hpp:52:8:
+      error: ‘vector’ in namespace ‘std’ does not name a template type
+
+src/venimapping_camera/include/venimapping_camera/types/feature_int_info.hpp  (public header)
+  11  #include <cstdint>
+      Failed its standalone check:
+      src/venimapping_camera/include/venimapping_camera/types/feature_int_info.hpp:16:8:
+      error: ‘int64_t’ in namespace ‘std’ does not name a type
+
+src/venimapping_camera/include/venimapping_camera/types/feature_list.hpp  (public header)
+  11  #include <string>
+      Failed its standalone check:
+      src/venimapping_camera/include/venimapping_camera/types/feature_list.hpp:17:20:
+      error: ‘string’ is not a member of ‘std’
+  12  #include <vector>
+      Failed its standalone check:
+      src/venimapping_camera/include/venimapping_camera/types/feature_list.hpp:17:8:
+      error: ‘vector’ in namespace ‘std’ does not name a template type
+
+src/venimapping_camera/include/venimapping_camera/types/feature_module.hpp  (public header)
+  11  #include <cstdint>
+      Failed its standalone check:
+      src/venimapping_camera/include/venimapping_camera/types/feature_module.hpp:16:12:
+      error: use of enum ‘FeatureModule’ without previous declaration
+
+src/venimapping_camera/include/venimapping_camera/types/feature_raw_value.hpp  (public header)
+  11  #include <cstdint>
+      Failed its standalone check:
+      src/venimapping_camera/include/venimapping_camera/types/feature_raw_value.hpp:17:20:
+      error: ‘uint8_t’ is not a member of ‘std’
+  12  #include <vector>
+      Failed its standalone check:
+      src/venimapping_camera/include/venimapping_camera/types/feature_raw_value.hpp:17:8:
+      error: ‘vector’ in namespace ‘std’ does not name a template type
+
+src/venimapping_camera/include/venimapping_camera/vimbax_camera_gateway.hpp  (public header)
+  11  #include "rclcpp/node.hpp"
+      Failed its standalone check:
+      src/venimapping_camera/include/venimapping_camera/vimbax_camera_gateway.hpp:59:7:
+      error: ‘rclcpp’ has not been declared
+  12  #include "vimbax_camera_msgs/srv/connection_status.hpp"
+      Failed its standalone check:
+      src/venimapping_camera/include/venimapping_camera/vimbax_camera_gateway.hpp:202:38:
+      error: ‘ConnectionStatus’ is not a member of ‘vimbax_camera_msgs::srv’
+  13  #include "vimbax_camera_msgs/srv/feature_access_mode_get.hpp"
+      Failed its standalone check:
+      src/venimapping_camera/include/venimapping_camera/vimbax_camera_gateway.hpp:210:38:
+      error: ‘FeatureAccessModeGet’ is not a member of ‘vimbax_camera_msgs::srv’
+  14  #include "vimbax_camera_msgs/srv/feature_bool_get.hpp"
+      Failed its standalone check:
+      src/venimapping_camera/include/venimapping_camera/vimbax_camera_gateway.hpp:220:38:
+      error: ‘FeatureBoolGet’ is not a member of ‘vimbax_camera_msgs::srv’; did
+      you mean ‘FeatureBoolSet’?
+  15  #include "vimbax_camera_msgs/srv/feature_bool_set.hpp"
+      Failed its standalone check:
+      src/venimapping_camera/include/venimapping_camera/vimbax_camera_gateway.hpp:221:38:
+      error: ‘FeatureBoolSet’ is not a member of ‘vimbax_camera_msgs::srv’; did
+      you mean ‘FeatureBoolGet’?
+  16  #include "vimbax_camera_msgs/srv/feature_command_is_done.hpp"
+      Failed its standalone check:
+      src/venimapping_camera/include/venimapping_camera/vimbax_camera_gateway.hpp:228:38:
+      error: ‘FeatureCommandIsDone’ is not a member of
+      ‘vimbax_camera_msgs::srv’; did you mean ‘FeatureCommandRun’?
+  17  #include "vimbax_camera_msgs/srv/feature_command_run.hpp"
+      Failed its standalone check:
+      src/venimapping_camera/include/venimapping_camera/vimbax_camera_gateway.hpp:227:38:
+      error: ‘FeatureCommandRun’ is not a member of ‘vimbax_camera_msgs::srv’;
+      did you mean ‘FeatureCommandIsDone’?
+  18  #include "vimbax_camera_msgs/srv/feature_enum_as_int_get.hpp"
+      Failed its standalone check:
+      src/venimapping_camera/include/venimapping_camera/vimbax_camera_gateway.hpp:225:38:
+      error: ‘FeatureEnumAsIntGet’ is not a member of ‘vimbax_camera_msgs::srv’;
+      did you mean ‘FeatureEnumInfoGet’?
+  19  #include "vimbax_camera_msgs/srv/feature_enum_as_string_get.hpp"
+      Failed its standalone check:
+      src/venimapping_camera/include/venimapping_camera/vimbax_camera_gateway.hpp:226:38:
+      error: ‘FeatureEnumAsStringGet’ is not a member of
+      ‘vimbax_camera_msgs::srv’; did you mean ‘FeatureEnumAsIntGet’?
+  20  #include "vimbax_camera_msgs/srv/feature_enum_get.hpp"
+      Failed its standalone check:
+      src/venimapping_camera/include/venimapping_camera/vimbax_camera_gateway.hpp:222:38:
+      error: ‘FeatureEnumGet’ is not a member of ‘vimbax_camera_msgs::srv’; did
+      you mean ‘FeatureEnumSet’?
+  21  #include "vimbax_camera_msgs/srv/feature_enum_info_get.hpp"
+      Failed its standalone check:
+      src/venimapping_camera/include/venimapping_camera/vimbax_camera_gateway.hpp:224:38:
+      error: ‘FeatureEnumInfoGet’ is not a member of ‘vimbax_camera_msgs::srv’;
+      did you mean ‘FeatureIntInfoGet’?
+  22  #include "vimbax_camera_msgs/srv/feature_enum_set.hpp"
+      Failed its standalone check:
+      src/venimapping_camera/include/venimapping_camera/vimbax_camera_gateway.hpp:223:38:
+      error: ‘FeatureEnumSet’ is not a member of ‘vimbax_camera_msgs::srv’; did
+      you mean ‘FeatureEnumGet’?
+  23  #include "vimbax_camera_msgs/srv/feature_float_get.hpp"
+      Failed its standalone check:
+      src/venimapping_camera/include/venimapping_camera/vimbax_camera_gateway.hpp:214:38:
+      error: ‘FeatureFloatGet’ is not a member of ‘vimbax_camera_msgs::srv’; did
+      you mean ‘FeatureFloatSet’?
+  24  #include "vimbax_camera_msgs/srv/feature_float_info_get.hpp"
+      Failed its standalone check:
+      src/venimapping_camera/include/venimapping_camera/vimbax_camera_gateway.hpp:216:38:
+      error: ‘FeatureFloatInfoGet’ is not a member of ‘vimbax_camera_msgs::srv’;
+      did you mean ‘FeatureRawInfoGet’?
+  25  #include "vimbax_camera_msgs/srv/feature_float_set.hpp"
+      Failed its standalone check:
+      src/venimapping_camera/include/venimapping_camera/vimbax_camera_gateway.hpp:215:38:
+      error: ‘FeatureFloatSet’ is not a member of ‘vimbax_camera_msgs::srv’; did
+      you mean ‘FeatureFloatGet’?
+  26  #include "vimbax_camera_msgs/srv/feature_info_query.hpp"
+      Failed its standalone check:
+      src/venimapping_camera/include/venimapping_camera/vimbax_camera_gateway.hpp:209:38:
+      error: ‘FeatureInfoQuery’ is not a member of ‘vimbax_camera_msgs::srv’;
+      did you mean ‘FeatureIntSet’?
+  27  #include "vimbax_camera_msgs/srv/feature_int_get.hpp"
+      Failed its standalone check:
+      src/venimapping_camera/include/venimapping_camera/vimbax_camera_gateway.hpp:211:38:
+      error: ‘FeatureIntGet’ is not a member of ‘vimbax_camera_msgs::srv’; did
+      you mean ‘FeatureIntSet’?
+  28  #include "vimbax_camera_msgs/srv/feature_int_info_get.hpp"
+      Failed its standalone check:
+      src/venimapping_camera/include/venimapping_camera/vimbax_camera_gateway.hpp:213:38:
+      error: ‘FeatureIntInfoGet’ is not a member of ‘vimbax_camera_msgs::srv’;
+      did you mean ‘FeatureRawInfoGet’?
+  29  #include "vimbax_camera_msgs/srv/feature_int_set.hpp"
+      Failed its standalone check:
+      src/venimapping_camera/include/venimapping_camera/vimbax_camera_gateway.hpp:212:38:
+      error: ‘FeatureIntSet’ is not a member of ‘vimbax_camera_msgs::srv’; did
+      you mean ‘FeatureIntGet’?
+  30  #include "vimbax_camera_msgs/srv/feature_raw_get.hpp"
+      Failed its standalone check:
+      src/venimapping_camera/include/venimapping_camera/vimbax_camera_gateway.hpp:229:38:
+      error: ‘FeatureRawGet’ is not a member of ‘vimbax_camera_msgs::srv’; did
+      you mean ‘FeatureRawSet’?
+  31  #include "vimbax_camera_msgs/srv/feature_raw_info_get.hpp"
+      Failed its standalone check:
+      src/venimapping_camera/include/venimapping_camera/vimbax_camera_gateway.hpp:231:38:
+      error: ‘FeatureRawInfoGet’ is not a member of ‘vimbax_camera_msgs::srv’;
+      did you mean ‘FeatureIntInfoGet’?
+  32  #include "vimbax_camera_msgs/srv/feature_raw_set.hpp"
+      Failed its standalone check:
+      src/venimapping_camera/include/venimapping_camera/vimbax_camera_gateway.hpp:230:38:
+      error: ‘FeatureRawSet’ is not a member of ‘vimbax_camera_msgs::srv’; did
+      you mean ‘FeatureRawGet’?
+  33  #include "vimbax_camera_msgs/srv/feature_string_get.hpp"
+      Failed its standalone check:
+      src/venimapping_camera/include/venimapping_camera/vimbax_camera_gateway.hpp:217:38:
+      error: ‘FeatureStringGet’ is not a member of ‘vimbax_camera_msgs::srv’;
+      did you mean ‘FeatureStringSet’?
+  34  #include "vimbax_camera_msgs/srv/feature_string_info_get.hpp"
+      Failed its standalone check:
+      src/venimapping_camera/include/venimapping_camera/vimbax_camera_gateway.hpp:219:38:
+      error: ‘FeatureStringInfoGet’ is not a member of
+      ‘vimbax_camera_msgs::srv’; did you mean ‘FeatureStringGet’?
+  35  #include "vimbax_camera_msgs/srv/feature_string_set.hpp"
+      Failed its standalone check:
+      src/venimapping_camera/include/venimapping_camera/vimbax_camera_gateway.hpp:218:38:
+      error: ‘FeatureStringSet’ is not a member of ‘vimbax_camera_msgs::srv’;
+      did you mean ‘FeatureStringGet’?
+  36  #include "vimbax_camera_msgs/srv/features_list_get.hpp"
+      Failed its standalone check:
+      src/venimapping_camera/include/venimapping_camera/vimbax_camera_gateway.hpp:208:38:
+      error: ‘FeaturesListGet’ is not a member of ‘vimbax_camera_msgs::srv’; did
+      you mean ‘FeatureIntGet’?
+  37  #include "vimbax_camera_msgs/srv/settings_load_save.hpp"
+      Failed its standalone check:
+      src/venimapping_camera/include/venimapping_camera/vimbax_camera_gateway.hpp:206:38:
+      error: ‘SettingsLoadSave’ is not a member of ‘vimbax_camera_msgs::srv’
+  38  #include "vimbax_camera_msgs/srv/status.hpp"
+      Failed its standalone check:
+      src/venimapping_camera/include/venimapping_camera/vimbax_camera_gateway.hpp:203:38:
+      error: ‘Status’ is not a member of ‘vimbax_camera_msgs::srv’
+  39  #include "vimbax_camera_msgs/srv/stream_start_stop.hpp"
+      Failed its standalone check:
+      src/venimapping_camera/include/venimapping_camera/vimbax_camera_gateway.hpp:204:38:
+      error: ‘StreamStartStop’ is not a member of ‘vimbax_camera_msgs::srv’
+  41  #include "venimapping_camera/camera_gateway.hpp"
+      Failed its standalone check:
+      src/venimapping_camera/include/venimapping_camera/vimbax_camera_gateway.hpp:53:56:
+      error: expected class-name before ‘{’ token
+
+src/venimapping_camera/include/venimapping_camera/vimbax_frame_source.hpp  (public header)
+  11  #include "rclcpp/node.hpp"
+      Failed its standalone check:
+      src/venimapping_camera/include/venimapping_camera/vimbax_frame_source.hpp:22:7:
+      error: ‘rclcpp’ has not been declared
+  13  #include "venimapping_camera/frame_source.hpp"
+      Failed its standalone check:
+      src/venimapping_camera/include/venimapping_camera/vimbax_frame_source.hpp:18:52:
+      error: expected class-name before ‘{’ token
+
+src/venimapping_camera/probes/camera_gateway_probe.cpp
+  9   #include "rclcpp/rclcpp.hpp"
+      Failed its own compile:
+      src/venimapping_camera/probes/camera_gateway_probe.cpp:1012:11: error:
+      ‘rclcpp::executors’ has not been declared
+  11  #include "venimapping_camera/vimbax_camera_gateway.hpp"
+      Failed its own compile:
+      src/venimapping_camera/probes/camera_gateway_probe.cpp:15:7: error:
+      ‘venimapping’ has not been declared
+
+src/venimapping_camera/src/acquisition_controller.cpp
+  12  #include <cmath>
+      Failed its own compile:
+      src/venimapping_camera/src/acquisition_controller.cpp:74:13: error:
+      ‘isfinite’ is not a member of ‘std’
+  14  #include "venimapping_camera/types/acquisition_error.hpp"
+      Failed its own compile:
+      src/venimapping_camera/src/acquisition_controller.cpp:46:28: error:
+      ‘AcquisitionCode’ has not been declared
+  16  #include "acquisition_support/control_block.hpp"
+      Failed its own compile:
+      src/venimapping_camera/src/acquisition_controller.cpp:108:22: error:
+      invalid use of incomplete type ‘using
+      std::__shared_ptr_access<venimapping::camera::detail::ControlBlock,
+      __gnu_cxx::_S_atomic, false, false>::element_type = class
+      venimapping::camera::detail::ControlBlock’ {aka ‘class
+      venimapping::camera::detail::ControlBlock’}
+  17  #include "acquisition_support/controller_test_access.hpp"
+      Failed its own compile:
+      src/venimapping_camera/src/acquisition_controller.cpp:238:75: error:
+      invalid use of incomplete type ‘class
+      venimapping::camera::detail::ControllerTestAccess’
+  18  #include "acquisition_support/stream_formats.hpp"
+      Failed its own compile:
+      src/venimapping_camera/src/acquisition_controller.cpp:56:31: error:
+      ‘significant_bits’ is not a member of
+      ‘venimapping::camera::acquisition_support’
+  19  #include "acquisition_support/stream_session.hpp"
+      Failed its own compile:
+      src/venimapping_camera/src/acquisition_controller.cpp:25:15: error:
+      ‘LeaseKind’ has not been declared in ‘venimapping::camera::detail’
+
+src/venimapping_camera/src/acquisition_support/control_block.cpp
+  12  #include <utility>
+      Failed its own compile:
+      src/venimapping_camera/src/acquisition_support/control_block.cpp:215:24:
+      error: ‘exchange’ is not a member of ‘std’
+  14  #include "venimapping_camera/types/acquisition_error.hpp"
+      Failed its own compile:
+      src/venimapping_camera/src/acquisition_support/control_block.cpp:28:32:
+      error: ‘AcquisitionCode’ has not been declared
+  16  #include "acquisition_support/lease_link.hpp"
+      Failed its own compile:
+      src/venimapping_camera/src/acquisition_support/control_block.cpp:31:14:
+      error: ‘feed_closed_error’ was not declared in this scope
+
+src/venimapping_camera/src/acquisition_support/control_block.hpp
+  12  #include <condition_variable>
+      Failed its standalone check:
+      src/venimapping_camera/src/acquisition_support/control_block.hpp:73:21:
+      error: ‘unique_lock’ in namespace ‘std’ does not name a template type
+  13  #include <deque>
+      Failed its standalone check:
+      src/venimapping_camera/src/acquisition_support/control_block.hpp:89:8:
+      error: ‘deque’ in namespace ‘std’ does not name a template type
+  15  #include "venimapping_camera/acquisition_controller.hpp"
+      Failed its standalone check:
+      src/venimapping_camera/src/acquisition_support/control_block.hpp:25:22:
+      error: ‘AcquisitionController’ does not name a type
+
+src/venimapping_camera/src/acquisition_support/controller_test_access.hpp
+  12  #include "venimapping_camera/acquisition_controller.hpp"
+      Failed its standalone check:
+      src/venimapping_camera/src/acquisition_support/controller_test_access.hpp:19:36:
+      error: ‘AcquisitionController’ has not been declared
+
+src/venimapping_camera/src/acquisition_support/lease_link.cpp
+  11  #include "venimapping_camera/types/acquisition_error.hpp"
+      Failed its own compile:
+      src/venimapping_camera/src/acquisition_support/lease_link.cpp:21:28:
+      error: ‘AcquisitionCode’ has not been declared
+  13  #include "acquisition_support/control_block.hpp"
+      Failed its own compile:
+      src/venimapping_camera/src/acquisition_support/lease_link.cpp:129:13:
+      error: invalid use of incomplete type ‘using
+      std::__shared_ptr_access<venimapping::camera::detail::ControlBlock,
+      __gnu_cxx::_S_atomic, false, false>::element_type = class
+      venimapping::camera::detail::ControlBlock’ {aka ‘class
+      venimapping::camera::detail::ControlBlock’}
+
+src/venimapping_camera/src/acquisition_support/lease_link.hpp
+  12  #include <condition_variable>
+      Failed its standalone check:
+      src/venimapping_camera/src/acquisition_support/lease_link.hpp:64:8: error:
+      ‘condition_variable’ in namespace ‘std’ does not name a type
+  14  #include "venimapping_camera/acquisition_controller.hpp"
+      Failed its standalone check:
+      src/venimapping_camera/src/acquisition_support/lease_link.hpp:37:15:
+      error: ‘Error’ does not name a type; did you mean ‘error_t’?
+
+src/venimapping_camera/src/acquisition_support/profile_readback.cpp
+  12  #include "venimapping_camera/types/acquisition_error.hpp"
+      Failed its own compile:
+      src/venimapping_camera/src/acquisition_support/profile_readback.cpp:274:7:
+      error: ‘AcquisitionCode’ has not been declared
+
+src/venimapping_camera/src/acquisition_support/profile_readback.hpp
+  11  #include "venimapping_camera/acquisition_controller.hpp"
+      Failed its standalone check:
+      src/venimapping_camera/src/acquisition_support/profile_readback.hpp:19:8:
+      error: ‘string’ in namespace ‘std’ does not name a type
+
+src/venimapping_camera/src/acquisition_support/stream_formats.hpp
+  11  #include <array>
+      Failed its standalone check:
+      src/venimapping_camera/src/acquisition_support/stream_formats.hpp:24:23:
+      error: ‘array’ in namespace ‘std’ does not name a template type
+  12  #include <cstdint>
+      Failed its standalone check:
+      src/venimapping_camera/src/acquisition_support/stream_formats.hpp:20:8:
+      error: ‘uint8_t’ in namespace ‘std’ does not name a type; did you mean
+      ‘wint_t’?
+  13  #include <optional>
+      Failed its standalone check:
+      src/venimapping_camera/src/acquisition_support/stream_formats.hpp:29:30:
+      error: ‘optional’ in namespace ‘std’ does not name a template type
+  14  #include <string_view>
+      Failed its standalone check:
+      src/venimapping_camera/src/acquisition_support/stream_formats.hpp:19:8:
+      error: ‘string_view’ in namespace ‘std’ does not name a type
+
+src/venimapping_camera/src/acquisition_support/stream_session.cpp
+  12  #include <algorithm>
+      Failed its own compile:
+      src/venimapping_camera/src/acquisition_support/stream_session.cpp:224:20:
+      error: ‘any_of’ is not a member of ‘std::ranges’; did you mean
+      ‘std::any_of’?
+  14  #include "venimapping_camera/types/acquisition_error.hpp"
+      Failed its own compile:
+      src/venimapping_camera/src/acquisition_support/stream_session.cpp:43:7:
+      error: ‘AcquisitionCode’ has not been declared
+  16  #include "acquisition_support/control_block.hpp"
+      Failed its own compile:
+      src/venimapping_camera/src/acquisition_support/stream_session.cpp:85:16:
+      error: invalid use of incomplete type ‘using
+      std::__shared_ptr_access<venimapping::camera::detail::ControlBlock,
+      __gnu_cxx::_S_atomic, false, false>::element_type = class
+      venimapping::camera::detail::ControlBlock’ {aka ‘class
+      venimapping::camera::detail::ControlBlock’}
+  17  #include "acquisition_support/stream_formats.hpp"
+      Failed its own compile:
+      src/venimapping_camera/src/acquisition_support/stream_session.cpp:318:42:
+      error: ‘significant_bits’ is not a member of
+      ‘venimapping::camera::acquisition_support’
+
+src/venimapping_camera/src/acquisition_support/stream_session.hpp
+  12  #include "acquisition_support/lease_link.hpp"
+      Failed its standalone check:
+      src/venimapping_camera/src/acquisition_support/stream_session.hpp:23:33:
+      error: ‘ControlBlock’ was not declared in this scope
+  13  #include "acquisition_support/profile_readback.hpp"
+      Failed its standalone check:
+      src/venimapping_camera/src/acquisition_support/stream_session.hpp:51:5:
+      error: ‘acquisition_support’ does not name a type
+
+src/venimapping_camera/src/frame_support/frame_fanout.cpp
+  11  #include <utility>
+      Failed its own compile:
+      src/venimapping_camera/src/frame_support/frame_fanout.cpp:66:42: error:
+      ‘exchange’ is not a member of ‘std’
+  13  #include "venimapping_camera/types/acquisition_error.hpp"
+      Failed its own compile:
+      src/venimapping_camera/src/frame_support/frame_fanout.cpp:149:32: error:
+      ‘AcquisitionCode’ has not been declared
+
+src/venimapping_camera/src/frame_support/frame_fanout.hpp
+  11  #include <condition_variable>
+      Failed its standalone check:
+      src/venimapping_camera/src/frame_support/frame_fanout.hpp:55:8: error:
+      ‘condition_variable’ in namespace ‘std’ does not name a type
+  12  #include <list>
+      Failed its standalone check:
+      src/venimapping_camera/src/frame_support/frame_fanout.hpp:41:24: error:
+      ‘list’ in namespace ‘std’ does not name a template type
+  14  #include "venimapping_camera/frame_source.hpp"
+      Failed its standalone check:
+      src/venimapping_camera/src/frame_support/frame_fanout.hpp:52:19: error:
+      ‘optional’ is not a member of ‘std’
+
+src/venimapping_camera/src/gateway_support/gateway_errors.hpp
+  11  #include "venimapping_camera/types/error.hpp"
+      Failed its standalone check:
+      src/venimapping_camera/src/gateway_support/gateway_errors.hpp:16:12:
+      error: use of enum ‘GatewayDiagnostic’ without previous declaration
+
+src/venimapping_camera/src/gateway_support/vimbax_response_conversion.hpp
+  11  #include "venimapping_camera/types/camera_status.hpp"
+      Failed its standalone check:
+      src/venimapping_camera/src/gateway_support/vimbax_response_conversion.hpp:32:15:
+      error: ‘CameraStatus’ does not name a type
+  12  #include "venimapping_camera/types/feature_access_mode.hpp"
+      Failed its standalone check:
+      src/venimapping_camera/src/gateway_support/vimbax_response_conversion.hpp:41:15:
+      error: ‘FeatureAccessMode’ does not name a type
+  13  #include "venimapping_camera/types/feature_enum_info.hpp"
+      Failed its standalone check:
+      src/venimapping_camera/src/gateway_support/vimbax_response_conversion.hpp:50:15:
+      error: ‘FeatureEnumInfo’ does not name a type; did you mean
+      ‘FeatureIntInfo’?
+  14  #include "venimapping_camera/types/feature_float_info.hpp"
+      Failed its standalone check:
+      src/venimapping_camera/src/gateway_support/vimbax_response_conversion.hpp:47:15:
+      error: ‘FeatureFloatInfo’ does not name a type; did you mean
+      ‘FeatureIntInfo’?
+  15  #include "venimapping_camera/types/feature_info_list.hpp"
+      Failed its standalone check:
+      src/venimapping_camera/src/gateway_support/vimbax_response_conversion.hpp:38:15:
+      error: ‘FeatureInfoList’ does not name a type; did you mean ‘FeatureList’?
+  16  #include "venimapping_camera/types/feature_int_info.hpp"
+      Failed its standalone check:
+      src/venimapping_camera/src/gateway_support/vimbax_response_conversion.hpp:44:15:
+      error: ‘FeatureIntInfo’ does not name a type; did you mean ‘FeatureInfo’?
+  17  #include "venimapping_camera/types/feature_list.hpp"
+      Failed its standalone check:
+      src/venimapping_camera/src/gateway_support/vimbax_response_conversion.hpp:35:15:
+      error: ‘FeatureList’ does not name a type; did you mean ‘FeatureInfoList’?
+  18  #include "venimapping_camera/types/feature_raw_value.hpp"
+      Failed its standalone check:
+      src/venimapping_camera/src/gateway_support/vimbax_response_conversion.hpp:53:15:
+      error: ‘FeatureRawValue’ does not name a type
+  19  #include "vimbax_camera_msgs/srv/feature_access_mode_get.hpp"
+      Failed its standalone check:
+      src/venimapping_camera/src/gateway_support/vimbax_response_conversion.hpp:42:23:
+      error: ‘FeatureAccessModeGet’ in namespace
+      ‘venimapping::camera::gateway_support::vimbax_srv’ does not name a type
+  20  #include "vimbax_camera_msgs/srv/feature_enum_info_get.hpp"
+      Failed its standalone check:
+      src/venimapping_camera/src/gateway_support/vimbax_response_conversion.hpp:51:17:
+      error:
+      ‘venimapping::camera::gateway_support::vimbax_srv::FeatureEnumInfoGet’ has
+      not been declared
+  21  #include "vimbax_camera_msgs/srv/feature_float_info_get.hpp"
+      Failed its standalone check:
+      src/venimapping_camera/src/gateway_support/vimbax_response_conversion.hpp:48:23:
+      error: ‘FeatureFloatInfoGet’ in namespace
+      ‘venimapping::camera::gateway_support::vimbax_srv’ does not name a type;
+      did you mean ‘FeatureIntInfoGet’?
+  22  #include "vimbax_camera_msgs/srv/feature_info_query.hpp"
+      Failed its standalone check:
+      src/venimapping_camera/src/gateway_support/vimbax_response_conversion.hpp:39:17:
+      error:
+      ‘venimapping::camera::gateway_support::vimbax_srv::FeatureInfoQuery’ has
+      not been declared
+  23  #include "vimbax_camera_msgs/srv/feature_int_info_get.hpp"
+      Failed its standalone check:
+      src/venimapping_camera/src/gateway_support/vimbax_response_conversion.hpp:45:23:
+      error: ‘FeatureIntInfoGet’ in namespace
+      ‘venimapping::camera::gateway_support::vimbax_srv’ does not name a type;
+      did you mean ‘FeatureEnumInfoGet’?
+  24  #include "vimbax_camera_msgs/srv/feature_raw_get.hpp"
+      Failed its standalone check:
+      src/venimapping_camera/src/gateway_support/vimbax_response_conversion.hpp:54:17:
+      error: ‘venimapping::camera::gateway_support::vimbax_srv::FeatureRawGet’
+      has not been declared
+  25  #include "vimbax_camera_msgs/srv/features_list_get.hpp"
+      Failed its standalone check:
+      src/venimapping_camera/src/gateway_support/vimbax_response_conversion.hpp:36:17:
+      error: ‘venimapping::camera::gateway_support::vimbax_srv::FeaturesListGet’
+      has not been declared
+  26  #include "vimbax_camera_msgs/srv/status.hpp"
+      Failed its standalone check:
+      src/venimapping_camera/src/gateway_support/vimbax_response_conversion.hpp:33:17:
+      error: ‘venimapping::camera::gateway_support::vimbax_srv::Status’ has not
+      been declared
+
+src/venimapping_camera/src/gateway_support/vimbax_service_calls.hpp
+  11  #include "rclcpp/node.hpp"
+      Failed its standalone check:
+      src/venimapping_camera/src/gateway_support/vimbax_service_calls.hpp:21:20:
+      error: ‘chrono’ in namespace ‘std’ does not name a type
+  12  #include "vimbax_camera_msgs/msg/feature_module.hpp"
+      Failed its standalone check:
+      src/venimapping_camera/src/gateway_support/vimbax_service_calls.hpp:51:21:
+      error: ‘vimbax_camera_msgs’ does not name a type
+  14  #include "venimapping_camera/types/expected.hpp"
+      Failed its standalone check:
+      src/venimapping_camera/src/gateway_support/vimbax_service_calls.hpp:74:15:
+      error: ‘Expected’ does not name a type
+  15  #include "venimapping_camera/types/feature_module.hpp"
+      Failed its standalone check:
+      src/venimapping_camera/src/gateway_support/vimbax_service_calls.hpp:49:55:
+      error: ‘FeatureModule’ was not declared in this scope; did you mean
+      ‘vimbax_camera_msgs::msg::FeatureModule’?
+  17  #include "gateway_errors.hpp"
+      Failed its standalone check:
+      src/venimapping_camera/src/gateway_support/vimbax_service_calls.hpp:92:7:
+      error: ‘GatewayDiagnostic’ was not declared in this scope
+
+src/venimapping_camera/src/image_frame.cpp
+  11  #include <format>
+      Failed its own compile: src/venimapping_camera/src/image_frame.cpp:25:14:
+      error: ‘format’ is not a member of ‘std’
+  13  #include "venimapping_camera/types/acquisition_error.hpp"
+      Failed its own compile: src/venimapping_camera/src/image_frame.cpp:24:9:
+      error: ‘AcquisitionCode’ was not declared in this scope
+
+src/venimapping_camera/src/vimbax_camera_gateway.cpp
+  11  #include "gateway_support/vimbax_response_conversion.hpp"
+      Failed its own compile:
+      src/venimapping_camera/src/vimbax_camera_gateway.cpp:247:33: error:
+      ‘to_camera_status’ is not a member of
+      ‘venimapping::camera::gateway_support’
+  12  #include "gateway_support/vimbax_service_calls.hpp"
+      Failed its own compile:
+      src/venimapping_camera/src/vimbax_camera_gateway.cpp:22:45: error:
+      ‘gateway_error’ is not a member of ‘venimapping::camera::gateway_support’
+
+src/venimapping_camera/src/vimbax_frame_source.cpp
+  11  #include "sensor_msgs/msg/image.hpp"
+      Failed its own compile:
+      src/venimapping_camera/src/vimbax_frame_source.cpp:21:15: error:
+      ‘sensor_msgs’ does not name a type
+  13  #include "venimapping_camera/types/acquisition_error.hpp"
+      Failed its own compile:
+      src/venimapping_camera/src/vimbax_frame_source.cpp:109:9: error:
+      ‘AcquisitionCode’ was not declared in this scope
+  15  #include "frame_support/frame_fanout.hpp"
+      Failed its own compile:
+      src/venimapping_camera/src/vimbax_frame_source.cpp:39:62: error: expected
+      class-name before ‘{’ token
+
+src/venimapping_camera/test/acquisition_controller_stress_test.cpp
+  10  #include <random>
+      Failed its own compile:
+      src/venimapping_camera/test/acquisition_controller_stress_test.cpp:856:29:
+      error: ‘mt19937’ is not a member of ‘std’
+  12  #include "acquisition_support/controller_test_access.hpp"
+      Failed its own compile:
+      src/venimapping_camera/test/acquisition_controller_stress_test.cpp:450:42:
+      error: incomplete type ‘venimapping::camera::detail::ControllerTestAccess’
+      used in nested name specifier
+  13  #include "acquisition_support/lease_link.hpp"
+      Failed its own compile:
+      src/venimapping_camera/test/acquisition_controller_stress_test.cpp:518:51:
+      error: ‘CheckPoint’ is not a member of ‘venimapping::camera::detail’
+  14  #include "acquisition_support/profile_readback.hpp"
+      Failed its own compile:
+      src/venimapping_camera/test/acquisition_controller_stress_test.cpp:626:24:
+      error: ‘acquisition_support’ has not been declared
+  15  #include "controller_test_support.hpp"
+      Failed its own compile:
+      src/venimapping_camera/test/acquisition_controller_stress_test.cpp:49:3:
+      error: ‘Rig’ was not declared in this scope
+
+src/venimapping_camera/test/acquisition_error_test.cpp
+  9   #include <gtest/gtest.h>
+      Failed its own compile:
+      src/venimapping_camera/test/acquisition_error_test.cpp:21:5: error:
+      expected constructor, destructor, or type conversion before ‘(’ token
+  11  #include "venimapping_camera/types/acquisition_error.hpp"
+      Failed its own compile:
+      src/venimapping_camera/test/acquisition_error_test.cpp:16:31: error:
+      ‘AcquisitionCode’ was not declared in this scope
+
+src/venimapping_camera/test/controller_leases_deadlines_test.cpp
+  9   #include "controller_test_support.hpp"
+      Failed its own compile:
+      src/venimapping_camera/test/controller_leases_deadlines_test.cpp:14:22:
+      error: ‘chrono_literals’ is not a namespace-name
+
+src/venimapping_camera/test/controller_lifecycle_test.cpp
+  9   #include "acquisition_support/controller_test_access.hpp"
+      Failed its own compile:
+      src/venimapping_camera/test/controller_lifecycle_test.cpp:44:62: error:
+      incomplete type ‘venimapping::camera::detail::ControllerTestAccess’ used
+      in nested name specifier
+  10  #include "controller_test_support.hpp"
+      Failed its own compile:
+      src/venimapping_camera/test/controller_lifecycle_test.cpp:35:7: error:
+      expected constructor, destructor, or type conversion before ‘(’ token
+
+src/venimapping_camera/test/controller_recovery_test.cpp
+  9   #include "controller_test_support.hpp"
+      Failed its own compile:
+      src/venimapping_camera/test/controller_recovery_test.cpp:14:22: error:
+      ‘chrono_literals’ is not a namespace-name
+
+src/venimapping_camera/test/controller_start_sequence_test.cpp
+  10  #include <algorithm>
+      Failed its own compile:
+      src/venimapping_camera/test/controller_start_sequence_test.cpp:76:28:
+      error: ‘all_of’ is not a member of ‘std::ranges’; did you mean
+      ‘std::all_of’?
+  12  #include "controller_test_support.hpp"
+      Failed its own compile:
+      src/venimapping_camera/test/controller_start_sequence_test.cpp:17:22:
+      error: ‘chrono_literals’ is not a namespace-name
+
+src/venimapping_camera/test/controller_test_support.hpp
+  12  #include <gtest/gtest.h>
+      Failed its standalone check:
+      src/venimapping_camera/test/controller_test_support.hpp:194:29: error:
+      ‘::testing’ has not been declared
+  14  #include <thread>
+      Failed its standalone check:
+      src/venimapping_camera/test/controller_test_support.hpp:156:8: error:
+      ‘jthread’ in namespace ‘std’ does not name a type
+  16  #include "fakes/fake_camera_gateway.hpp"
+      Failed its standalone check:
+      src/venimapping_camera/test/controller_test_support.hpp:23:14: error:
+      ‘fake_driver_error’ has not been declared in ‘venimapping::camera::fakes’
+  17  #include "fakes/fake_frame_source.hpp"
+      Failed its standalone check:
+      src/venimapping_camera/test/controller_test_support.hpp:26:14: error:
+      ‘FakeFrameSource’ has not been declared in ‘venimapping::camera::fakes’
+  18  #include "venimapping_camera/acquisition_controller.hpp"
+      Failed its standalone check:
+      src/venimapping_camera/test/controller_test_support.hpp:43:15: error:
+      ‘ControllerOptions’ does not name a type
+  19  #include "venimapping_camera/types/acquisition_error.hpp"
+      Failed its standalone check:
+      src/venimapping_camera/test/controller_test_support.hpp:63:59: error:
+      ‘AcquisitionCode’ has not been declared
+
+src/venimapping_camera/test/fakes/fake_camera_gateway.cpp
+  12  #include <gtest/gtest.h>
+      Failed its own compile:
+      src/venimapping_camera/test/fakes/fake_camera_gateway.cpp:30:3: error:
+      ‘ADD_FAILURE’ was not declared in this scope; did you mean ‘EXIT_FAILURE’?
+  14  #include <algorithm>
+      Failed its own compile:
+      src/venimapping_camera/test/fakes/fake_camera_gateway.cpp:247:48: error:
+      ‘count’ is not a member of ‘std::ranges’; did you mean ‘std::count’?
+
+src/venimapping_camera/test/fakes/fake_camera_gateway.hpp
+  12  #include <condition_variable>
+      Failed its standalone check:
+      src/venimapping_camera/test/fakes/fake_camera_gateway.hpp:191:41: error:
+      ‘std::chrono’ has not been declared
+  13  #include <deque>
+      Failed its standalone check:
+      src/venimapping_camera/test/fakes/fake_camera_gateway.hpp:420:26: error:
+      ‘deque’ is not a member of ‘std’
+  14  #include <format>
+      Failed its standalone check:
+      src/venimapping_camera/test/fakes/fake_camera_gateway.hpp:77:28: error:
+      ‘variant’ in namespace ‘std’ does not name a template type
+  15  #include <functional>
+      Failed its standalone check:
+      src/venimapping_camera/test/fakes/fake_camera_gateway.hpp:195:24: error:
+      ‘std::function’ has not been declared
+  16  #include <map>
+      Failed its standalone check:
+      src/venimapping_camera/test/fakes/fake_camera_gateway.hpp:420:8: error:
+      ‘map’ in namespace ‘std’ does not name a template type
+  18  #include "venimapping_camera/camera_gateway.hpp"
+      Failed its standalone check:
+      src/venimapping_camera/test/fakes/fake_camera_gateway.hpp:30:15: error:
+      ‘Error’ does not name a type; did you mean ‘error_t’?
+
+src/venimapping_camera/test/fakes/fake_frame_source.cpp
+  11  #include <gtest/gtest.h>
+      Failed its own compile:
+      src/venimapping_camera/test/fakes/fake_frame_source.cpp:29:8: error: ‘map’
+      in namespace ‘std’ does not name a template type
+
+src/venimapping_camera/test/fakes/fake_frame_source.hpp
+  12  #include <functional>
+      Failed its standalone check:
+      src/venimapping_camera/test/fakes/fake_frame_source.hpp:56:26: error:
+      ‘std::function’ has not been declared
+  14  #include "test_clock.hpp"
+      Failed its standalone check:
+      src/venimapping_camera/test/fakes/fake_frame_source.hpp:23:50: error:
+      expected class-name before ‘{’ token
+
+src/venimapping_camera/test/fakes/test_clock.hpp
+  11  #include "frame_support/frame_fanout.hpp"
+      Failed its standalone check:
+      src/venimapping_camera/test/fakes/test_clock.hpp:15:32: error:
+      ‘frame_support’ has not been declared
+
+src/venimapping_camera/test/frame_fanout_test.cpp
+  10  #include <gtest/gtest.h>
+      Failed its own compile:
+      src/venimapping_camera/test/frame_fanout_test.cpp:77:5: error:
+      ‘ADD_FAILURE’ was not declared in this scope; did you mean ‘EXIT_FAILURE’?
+  12  #include <thread>
+      Failed its own compile:
+      src/venimapping_camera/test/frame_fanout_test.cpp:303:8: error: ‘jthread’
+      is not a member of ‘std’
+  14  #include "fakes/test_clock.hpp"
+      Failed its own compile:
+      src/venimapping_camera/test/frame_fanout_test.cpp:20:7: error: ‘fakes’ has
+      not been declared
+  15  #include "venimapping_camera/types/acquisition_error.hpp"
+      Failed its own compile:
+      src/venimapping_camera/test/frame_fanout_test.cpp:93:42: error:
+      ‘AcquisitionCode’ has not been declared
+
+src/venimapping_camera/test/image_frame_test.cpp
+  9   #include <gtest/gtest.h>
+      Failed its own compile:
+      src/venimapping_camera/test/image_frame_test.cpp:29:22: error: ‘vector’ is
+      not a member of ‘std’
+  11  #include "venimapping_camera/image_frame.hpp"
+      Failed its own compile:
+      src/venimapping_camera/test/image_frame_test.cpp:17:1: error:
+      ‘ImageFrameFields’ does not name a type
+  12  #include "venimapping_camera/types/acquisition_error.hpp"
+      Failed its own compile:
+      src/venimapping_camera/test/image_frame_test.cpp:59:48: error:
+      ‘AcquisitionCode’ was not declared in this scope
+
+src/venimapping_camera/test/vimbax_frame_source_test.cpp
+  9   #include <gtest/gtest.h>
+      Failed its own compile:
+      src/venimapping_camera/test/vimbax_frame_source_test.cpp:45:26: error:
+      ‘::testing’ has not been declared
+  11  #include "rclcpp/executors/single_threaded_executor.hpp"
+      Failed its own compile:
+      src/venimapping_camera/test/vimbax_frame_source_test.cpp:178:11: error:
+      ‘executors’ in namespace ‘rclcpp’ does not name a type
+  12  #include "sensor_msgs/msg/image.hpp"
+      Failed its own compile:
+      src/venimapping_camera/test/vimbax_frame_source_test.cpp:20:15: error:
+      ‘sensor_msgs’ does not name a type
+  14  #include "venimapping_camera/types/acquisition_error.hpp"
+      Failed its own compile:
+      src/venimapping_camera/test/vimbax_frame_source_test.cpp:199:46: error:
+      ‘AcquisitionCode’ was not declared in this scope
+  15  #include "venimapping_camera/vimbax_frame_source.hpp"
+      Failed its own compile:
+      src/venimapping_camera/test/vimbax_frame_source_test.cpp:67:17: error:
+      ‘VimbaXFrameSource’ was not declared in this scope
+
+Not tried
+---------
+src/venimapping_camera/src/acquisition_controller.cpp
+  10  #include "venimapping_camera/acquisition_controller.hpp"
+      Own declaration header of this source file. Not tried.
+
+src/venimapping_camera/src/acquisition_support/control_block.cpp
+  10  #include "acquisition_support/control_block.hpp"
+      Own declaration header of this source file. Not tried.
+
+src/venimapping_camera/src/acquisition_support/lease_link.cpp
+  9   #include "acquisition_support/lease_link.hpp"
+      Own declaration header of this source file. Not tried.
+
+src/venimapping_camera/src/acquisition_support/profile_readback.cpp
+  10  #include "acquisition_support/profile_readback.hpp"
+      Own declaration header of this source file. Not tried.
+
+src/venimapping_camera/src/acquisition_support/stream_session.cpp
+  10  #include "acquisition_support/stream_session.hpp"
+      Own declaration header of this source file. Not tried.
+
+src/venimapping_camera/src/frame_support/frame_fanout.cpp
+  9   #include "frame_support/frame_fanout.hpp"
+      Own declaration header of this source file. Not tried.
+
+src/venimapping_camera/src/gateway_support/gateway_errors.cpp
+  9   #include "gateway_errors.hpp"
+      Own declaration header of this source file. Not tried.
+
+src/venimapping_camera/src/gateway_support/vimbax_response_conversion.cpp
+  9   #include "vimbax_response_conversion.hpp"
+      Own declaration header of this source file. Not tried.
+
+src/venimapping_camera/src/gateway_support/vimbax_service_calls.cpp
+  9   #include "vimbax_service_calls.hpp"
+      Own declaration header of this source file. Not tried.
+
+src/venimapping_camera/src/image_frame.cpp
+  9   #include "venimapping_camera/image_frame.hpp"
+      Own declaration header of this source file. Not tried.
+
+src/venimapping_camera/src/vimbax_camera_gateway.cpp
+  9   #include "venimapping_camera/vimbax_camera_gateway.hpp"
+      Own declaration header of this source file. Not tried.
+
+src/venimapping_camera/src/vimbax_frame_source.cpp
+  9   #include "venimapping_camera/vimbax_frame_source.hpp"
+      Own declaration header of this source file. Not tried.
+
+src/venimapping_camera/test/controller_test_support.cpp
+  9   #include "controller_test_support.hpp"
+      Own declaration header of this source file. Not tried.
+
+src/venimapping_camera/test/fakes/fake_camera_gateway.cpp
+  10  #include "fake_camera_gateway.hpp"
+      Own declaration header of this source file. Not tried.
+
+src/venimapping_camera/test/fakes/fake_frame_source.cpp
+  9   #include "fake_frame_source.hpp"
+      Own declaration header of this source file. Not tried.
+
+src/venimapping_camera/test/fakes/test_clock.cpp
+  9   #include "test_clock.hpp"
+      Own declaration header of this source file. Not tried.
+
+src/venimapping_camera/test/installed_consumer/main.cpp
+  10  #include <cstddef>
+      No check in this build compiles this file. Unverified.
+  11  #include <cstdint>
+      No check in this build compiles this file. Unverified.
+  12  #include <expected>
+      No check in this build compiles this file. Unverified.
+  13  #include <iostream>
+      No check in this build compiles this file. Unverified.
+  14  #include <memory>
+      No check in this build compiles this file. Unverified.
+  15  #include <string>
+      No check in this build compiles this file. Unverified.
+  16  #include <utility>
+      No check in this build compiles this file. Unverified.
+  18  #include "venimapping_camera/acquisition_controller.hpp"
+      No check in this build compiles this file. Unverified.
+  19  #include "venimapping_camera/camera_gateway.hpp"
+      No check in this build compiles this file. Unverified.
+  20  #include "venimapping_camera/frame_source.hpp"
+      No check in this build compiles this file. Unverified.
+  21  #include "venimapping_camera/types/acquisition_error.hpp"
+      No check in this build compiles this file. Unverified.
+
+Checks
+------
+A standalone check compiles a generated translation unit whose only line
+includes the header. A public header gets the flags of a minimal consumer of the
+narrowest library target whose include directories reach it. Any other header
+gets the flags of a target that compiles it. A source check runs the compile
+command of the source with -fsyntax-only. Every check keeps the compiler,
+working directory, defines, standard and include order of its CMake command.
+
+  src/venimapping_camera/include/venimapping_camera/acquisition_controller.hpp
+      standalone, consumer of venimapping_camera_acquisition: baseline passed, final passed
+  src/venimapping_camera/include/venimapping_camera/camera_gateway.hpp
+      standalone, consumer of venimapping_camera_acquisition: baseline passed, final passed
+  src/venimapping_camera/include/venimapping_camera/frame_source.hpp
+      standalone, consumer of venimapping_camera_acquisition: baseline passed, final passed
+  src/venimapping_camera/include/venimapping_camera/image_frame.hpp
+      standalone, consumer of venimapping_camera_acquisition: baseline passed, final passed
+  src/venimapping_camera/include/venimapping_camera/types/acquisition_error.hpp
+      standalone, consumer of venimapping_camera_acquisition: baseline passed, final passed
+  src/venimapping_camera/include/venimapping_camera/types/camera_status.hpp
+      standalone, consumer of venimapping_camera_acquisition: baseline passed, final passed
+  src/venimapping_camera/include/venimapping_camera/types/error.hpp
+      standalone, consumer of venimapping_camera_acquisition: baseline passed, final passed
+  src/venimapping_camera/include/venimapping_camera/types/expected.hpp
+      standalone, consumer of venimapping_camera_acquisition: baseline passed, final passed
+  src/venimapping_camera/include/venimapping_camera/types/feature_access_mode.hpp
+      standalone, consumer of venimapping_camera_acquisition: baseline passed, final passed
+  src/venimapping_camera/include/venimapping_camera/types/feature_enum_info.hpp
+      standalone, consumer of venimapping_camera_acquisition: baseline passed, final passed
+  src/venimapping_camera/include/venimapping_camera/types/feature_float_info.hpp
+      standalone, consumer of venimapping_camera_acquisition: baseline passed, final passed
+  src/venimapping_camera/include/venimapping_camera/types/feature_info_list.hpp
+      standalone, consumer of venimapping_camera_acquisition: baseline passed, final passed
+  src/venimapping_camera/include/venimapping_camera/types/feature_int_info.hpp
+      standalone, consumer of venimapping_camera_acquisition: baseline passed, final passed
+  src/venimapping_camera/include/venimapping_camera/types/feature_list.hpp
+      standalone, consumer of venimapping_camera_acquisition: baseline passed, final passed
+  src/venimapping_camera/include/venimapping_camera/types/feature_module.hpp
+      standalone, consumer of venimapping_camera_acquisition: baseline passed, final passed
+  src/venimapping_camera/include/venimapping_camera/types/feature_raw_value.hpp
+      standalone, consumer of venimapping_camera_acquisition: baseline passed, final passed
+  src/venimapping_camera/include/venimapping_camera/vimbax_camera_gateway.hpp
+      standalone, consumer of venimapping_camera_vimbax_gateway: baseline passed, final passed
+  src/venimapping_camera/include/venimapping_camera/vimbax_frame_source.hpp
+      standalone, consumer of venimapping_camera_vimbax_frame_source: baseline passed, final passed
+  src/venimapping_camera/src/acquisition_support/control_block.hpp
+      standalone, target venimapping_camera_acquisition: baseline passed, final passed
+  src/venimapping_camera/src/acquisition_support/controller_test_access.hpp
+      standalone, target test_acquisition_controller: baseline passed, final passed
+  src/venimapping_camera/src/acquisition_support/lease_link.hpp
+      standalone, target test_acquisition_controller_stress: baseline passed, final passed
+  src/venimapping_camera/src/acquisition_support/profile_readback.hpp
+      standalone, target test_acquisition_controller_stress: baseline passed, final passed
+  src/venimapping_camera/src/acquisition_support/stream_formats.hpp
+      standalone, target venimapping_camera_acquisition: baseline passed, final passed
+  src/venimapping_camera/src/acquisition_support/stream_session.hpp
+      standalone, target venimapping_camera_acquisition: baseline passed, final passed
+  src/venimapping_camera/src/frame_support/frame_fanout.hpp
+      standalone, target test_acquisition_controller: baseline passed, final passed
+  src/venimapping_camera/src/gateway_support/gateway_errors.hpp
+      standalone, target venimapping_camera_vimbax_gateway: baseline passed, final passed
+  src/venimapping_camera/src/gateway_support/vimbax_response_conversion.hpp
+      standalone, target venimapping_camera_vimbax_gateway: baseline passed, final passed
+  src/venimapping_camera/src/gateway_support/vimbax_service_calls.hpp
+      standalone, target venimapping_camera_vimbax_gateway: baseline passed, final passed
+  src/venimapping_camera/test/controller_test_support.hpp
+      standalone, target test_acquisition_controller: baseline passed, final passed
+  src/venimapping_camera/test/fakes/fake_camera_gateway.hpp
+      standalone, target test_acquisition_controller: baseline passed, final passed
+  src/venimapping_camera/test/fakes/fake_frame_source.hpp
+      standalone, target test_acquisition_controller: baseline passed, final passed
+  src/venimapping_camera/test/fakes/test_clock.hpp
+      standalone, target test_acquisition_controller: baseline passed, final passed
+  src/venimapping_camera/probes/camera_gateway_probe.cpp
+      source, target camera_gateway_probe: baseline passed, final passed
+  src/venimapping_camera/src/acquisition_controller.cpp
+      source, target venimapping_camera_acquisition: baseline passed, final passed
+  src/venimapping_camera/src/acquisition_support/control_block.cpp
+      source, target venimapping_camera_acquisition: baseline passed, final passed
+  src/venimapping_camera/src/acquisition_support/lease_link.cpp
+      source, target venimapping_camera_acquisition: baseline passed, final passed
+  src/venimapping_camera/src/acquisition_support/profile_readback.cpp
+      source, target venimapping_camera_acquisition: baseline passed, final passed
+  src/venimapping_camera/src/acquisition_support/stream_session.cpp
+      source, target venimapping_camera_acquisition: baseline passed, final passed
+  src/venimapping_camera/src/frame_support/frame_fanout.cpp
+      source, target venimapping_camera_frame_api: baseline passed, final passed
+  src/venimapping_camera/src/gateway_support/gateway_errors.cpp
+      source, target venimapping_camera_vimbax_gateway: baseline passed, final passed
+  src/venimapping_camera/src/gateway_support/vimbax_response_conversion.cpp
+      source, target venimapping_camera_vimbax_gateway: baseline passed, final passed
+  src/venimapping_camera/src/gateway_support/vimbax_service_calls.cpp
+      source, target venimapping_camera_vimbax_gateway: baseline passed, final passed
+  src/venimapping_camera/src/image_frame.cpp
+      source, target venimapping_camera_frame_api: baseline passed, final passed
+  src/venimapping_camera/src/vimbax_camera_gateway.cpp
+      source, target venimapping_camera_vimbax_gateway: baseline passed, final passed
+  src/venimapping_camera/src/vimbax_frame_source.cpp
+      source, target venimapping_camera_vimbax_frame_source: baseline passed, final passed
+  src/venimapping_camera/test/acquisition_controller_stress_test.cpp
+      source, target test_acquisition_controller_stress: baseline passed, final passed
+  src/venimapping_camera/test/acquisition_error_test.cpp
+      source, target test_acquisition_error: baseline passed, final passed
+  src/venimapping_camera/test/controller_leases_deadlines_test.cpp
+      source, target test_acquisition_controller: baseline passed, final passed
+  src/venimapping_camera/test/controller_lifecycle_test.cpp
+      source, target test_acquisition_controller: baseline passed, final passed
+  src/venimapping_camera/test/controller_recovery_test.cpp
+      source, target test_acquisition_controller: baseline passed, final passed
+  src/venimapping_camera/test/controller_start_sequence_test.cpp
+      source, target test_acquisition_controller: baseline passed, final passed
+  src/venimapping_camera/test/controller_test_support.cpp
+      source, target test_acquisition_controller: baseline passed, final passed
+  src/venimapping_camera/test/controller_test_support.cpp
+      source, target test_acquisition_controller_stress: baseline passed, final passed
+  src/venimapping_camera/test/fakes/fake_camera_gateway.cpp
+      source, target test_acquisition_controller: baseline passed, final passed
+  src/venimapping_camera/test/fakes/fake_camera_gateway.cpp
+      source, target test_acquisition_controller_stress: baseline passed, final passed
+  src/venimapping_camera/test/fakes/fake_frame_source.cpp
+      source, target test_acquisition_controller: baseline passed, final passed
+  src/venimapping_camera/test/fakes/fake_frame_source.cpp
+      source, target test_acquisition_controller_stress: baseline passed, final passed
+  src/venimapping_camera/test/fakes/test_clock.cpp
+      source, target test_acquisition_controller: baseline passed, final passed
+  src/venimapping_camera/test/fakes/test_clock.cpp
+      source, target test_acquisition_controller_stress: baseline passed, final passed
+  src/venimapping_camera/test/fakes/test_clock.cpp
+      source, target test_frame_fanout: baseline passed, final passed
+  src/venimapping_camera/test/frame_fanout_test.cpp
+      source, target test_frame_fanout: baseline passed, final passed
+  src/venimapping_camera/test/image_frame_test.cpp
+      source, target test_image_frame: baseline passed, final passed
+  src/venimapping_camera/test/vimbax_frame_source_test.cpp
+      source, target test_vimbax_frame_source: baseline passed, final passed
+
+  No check of its own: src/venimapping_camera/test/installed_consumer/main.cpp.
+
+179 removal trials ran 1932 compiler runs, up to 20 at a time.
+
+Limits
+------
+  - The results apply to the compiler, flags and dependency versions above.
+    Another compiler, standard library or ROS release can need an include that
+    this one supplies through other headers.
+  - Removable means that this build does not need the directive. The file can
+    still use declarations from the removed header. "Supplied by" and "Still
+    included through" name the includes that bring it in. Keep a direct include
+    for a header whose declarations the file uses itself if you do not want to
+    depend on those includes.
+  - A check proves that the code compiles. It cannot show that a removal changes
+    which overload or specialization a call selects.
+  - A removal from a file marked "public header" changes what code outside this
+    workspace receives through that header. The checks cover consumers inside
+    this workspace only.
+  - Directives under "Not tried" are unverified.
+  - Trials run in a fixed order: files from leaf headers to sources, directives
+    from top to bottom. When two directives can replace each other, the earlier
+    one in that order is removed. The set is valid as a whole. It is not
+    necessarily the largest valid set.
