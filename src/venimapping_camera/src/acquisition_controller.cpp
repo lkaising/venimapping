@@ -26,15 +26,13 @@ using detail::LeaseKind;
 using detail::RequestState;
 using SteadyClock = std::chrono::steady_clock;
 
-[[nodiscard]] SteadyClock::time_point deadline_after(std::chrono::milliseconds timeout)
+[[nodiscard]] SteadyClock::time_point deadline_after(std::chrono::milliseconds timeout) noexcept
 {
   const auto now = SteadyClock::now();
-  // The request has already expired. A very negative value would also overflow in the
-  // conversion to clock ticks.
+  // Clamp non-positive or huge timeouts to prevent steady_clock overflow.
   if (timeout <= std::chrono::milliseconds::zero()) {
     return now;
   }
-  // A very long deadline would overflow the time point.
   const auto room =
       std::chrono::duration_cast<std::chrono::milliseconds>(SteadyClock::time_point::max() - now);
   if (timeout >= room) {
@@ -61,7 +59,6 @@ using SteadyClock = std::chrono::steady_clock;
           std::format("allowed format {} is not on the driver start gate", format));
     }
   }
-  // Each start would end in kFormatNotStreamable, so the profile contradicts itself.
   if (!acquisition_support::is_allowed(profile, profile.pixel_format)) {
     return invalid_option(std::format("profile.pixel_format {} is not in the allowed formats {}",
                                       profile.pixel_format,
@@ -82,8 +79,6 @@ using SteadyClock = std::chrono::steady_clock;
     return invalid_option(std::format("profile.exposure_time_us {} is not a positive number",
                                       profile.exposure_time_us));
   }
-  // The controller stops the stream at the last release. A linger that it does not run
-  // would only look like one.
   if (options.linger != std::chrono::milliseconds::zero()) {
     return invalid_option(std::format(
         "linger {} ms is not supported; the stream stops at the last release",
@@ -94,10 +89,6 @@ using SteadyClock = std::chrono::steady_clock;
 
 }  // namespace
 
-// -----------------------------------------------------------------------------
-// Impl
-// -----------------------------------------------------------------------------
-
 struct AcquisitionController::Impl {
   Impl(CameraGateway& gateway, FrameSource& frames, ControllerOptions options)
       : control{std::make_shared<detail::ControlBlock>()},
@@ -105,13 +96,6 @@ struct AcquisitionController::Impl {
   {
   }
 
-  Impl(const Impl&) = delete;
-  Impl(Impl&&) = delete;
-  Impl& operator=(const Impl&) = delete;
-  Impl& operator=(Impl&&) = delete;
-  ~Impl() = default;
-
-  // Any thread. Waits until the worker completes the request or the deadline passes.
   [[nodiscard]] Expected<Feed> open(LeaseKind kind,
                                     std::size_t capacity,
                                     std::chrono::milliseconds timeout) const
@@ -119,8 +103,7 @@ struct AcquisitionController::Impl {
     auto request = std::make_shared<RequestState>(kind, capacity, deadline_after(timeout));
     bool posted = false;
     {
-      // Pin ControlBlock across post_request so a concurrent controller destructor cannot
-      // free it before post_request returns, then drop the reference before wait().
+      // Pin ControlBlock across post_request() only; drop before wait().
       const std::shared_ptr<detail::ControlBlock> pinned = control;
       posted = pinned->post_request(request);
     }
@@ -130,15 +113,10 @@ struct AcquisitionController::Impl {
     return request->wait();
   }
 
-  // Each lease link holds it too, so it can outlive the controller.
   const std::shared_ptr<detail::ControlBlock> control;
   // Only the worker thread uses it.
   detail::StreamSession session;
 };
-
-// -----------------------------------------------------------------------------
-// AcquisitionController
-// -----------------------------------------------------------------------------
 
 Expected<std::unique_ptr<AcquisitionController>> AcquisitionController::create(
     CameraGateway& gateway,
@@ -166,13 +144,12 @@ AcquisitionController::~AcquisitionController()
 
 Expected<void> AcquisitionController::start(WorkerInit init)
 {
-  detail::StreamSession& session = impl_->session;
-  auto refused = impl_->control->launch_worker(
-      std::move(init), [&session](const WorkerInit& worker_init) { session.run(worker_init); });
-  if (refused) {
+  if (auto refused = impl_->control->launch_worker(
+          std::move(init),
+          [this](const WorkerInit& worker_init) { impl_->session.run(worker_init); })) {
     return std::unexpected(std::move(*refused));
   }
-  // Start step 2. No controller lock is held, so a blocking hook blocks only start.
+  // Run test hook with no lock held.
   if (before_init_wait_) {
     before_init_wait_();
   }
@@ -181,8 +158,7 @@ Expected<void> AcquisitionController::start(WorkerInit init)
 
 void AcquisitionController::shutdown() noexcept
 {
-  // Pin ControlBlock across shutdown() so a concurrent destructor that observes kShutDown
-  // cannot free it while this call unlocks and returns.
+  // Pin ControlBlock across shutdown() against a concurrent destructor.
   const std::shared_ptr<detail::ControlBlock> control = impl_->control;
   control->shutdown();
 }
@@ -197,20 +173,13 @@ ControllerStatus AcquisitionController::status() const
   return impl_->control->status();
 }
 
-// -----------------------------------------------------------------------------
-// Feed
-// -----------------------------------------------------------------------------
-
 Feed::Feed(std::shared_ptr<FrameSubscription> subscription,
            std::shared_ptr<detail::LeaseLink> link) noexcept
     : subscription_{std::move(subscription)}, link_{std::move(link)}
 {
 }
 
-Feed::Feed(Feed&& other) noexcept
-    : subscription_{std::move(other.subscription_)}, link_{std::move(other.link_)}
-{
-}
+Feed::Feed(Feed&& other) noexcept = default;
 
 Feed& Feed::operator=(Feed&& other) noexcept
 {
@@ -262,10 +231,6 @@ FrameSubscriptionStats Feed::stats() const
   }
   return subscription_->stats();
 }
-
-// -----------------------------------------------------------------------------
-// ControllerTestAccess
-// -----------------------------------------------------------------------------
 
 namespace detail {
 

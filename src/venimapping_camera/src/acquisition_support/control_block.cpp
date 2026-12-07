@@ -17,8 +17,6 @@
 
 namespace venimapping::camera::detail {
 
-// --- Lifecycle ----------------------------------------------------------------
-
 std::optional<Error> ControlBlock::launch_worker(WorkerInit init, WorkerBody body)
 {
   const std::lock_guard lock{mutex_};
@@ -35,9 +33,9 @@ std::optional<Error> ControlBlock::launch_worker(WorkerInit init, WorkerBody bod
   if (!init) {
     return acquisition_error(AcquisitionCode::kInvalidArgument, "start needs a WorkerInit");
   }
-  // The worker waits for this lock before it records its init result, so worker_id_ is
-  // set before a shutdown() inside init compares it.
-  worker_ = std::thread{[run = std::move(body), worker_init = std::move(init)] { run(worker_init); }};
+  // Hold mutex_ across thread start so shutdown() in init sees worker_id_ and kStarting.
+  worker_ = std::thread{
+      [run = std::move(body), worker_init = std::move(init)] { run(worker_init); }};
   worker_id_ = worker_.get_id();
   lifecycle_ = Lifecycle::kStarting;
   lifecycle_changed_.notify_all();
@@ -50,10 +48,7 @@ bool ControlBlock::record_init_result(const Expected<void>& result)
     const std::lock_guard lock{mutex_};
     init_result_.emplace(result);
     if (!result) {
-      // In the same locked section as the result, and post_request checks under the same
-      // lock. So a request either waits in the queue and gets kFeedClosed here, or finds
-      // the queue closed and returns kFeedClosed at once. The gateway is not bound, so the
-      // worker makes no gateway call.
+      // Close queue under mutex_ with init_result_ so post_request() never races.
       close_and_fail_locked(feed_closed_error());
     }
   }
@@ -64,11 +59,7 @@ bool ControlBlock::record_init_result(const Expected<void>& result)
 Expected<void> ControlBlock::await_init()
 {
   Lock lock{mutex_};
-  // The loop condition covers a result recorded before the wait.
-  while (!init_result_.has_value()) {
-    lifecycle_changed_.wait(lock);
-  }
-  // Only start moves kStarting to kRunning, and no transition goes back.
+  lifecycle_changed_.wait(lock, [this] { return init_result_.has_value(); });
   assert(lifecycle_ == Lifecycle::kStarting || lifecycle_ == Lifecycle::kStopping ||
          lifecycle_ == Lifecycle::kStopped);
 
@@ -86,7 +77,6 @@ Expected<void> ControlBlock::await_init()
     lifecycle_changed_.notify_all();
     return {};
   }
-  // A shutdown() came first. The controller accepts no request after a shutdown starts.
   stop_wait_locked(lock);
   return std::unexpected(feed_closed_error());
 }
@@ -94,7 +84,7 @@ Expected<void> ControlBlock::await_init()
 void ControlBlock::shutdown() noexcept
 {
   Lock lock{mutex_};
-  // The worker cannot join its own thread, so inside WorkerInit it only requests the stop.
+  // Worker cannot join itself; inside WorkerInit only request stop.
   if (std::this_thread::get_id() == worker_id_) {
     if (lifecycle_ == Lifecycle::kStarting) {
       lifecycle_ = Lifecycle::kStopping;
@@ -106,10 +96,7 @@ void ControlBlock::shutdown() noexcept
 
   switch (lifecycle_) {
     case Lifecycle::kCreated:
-      // No worker exists, and only the worker calls subscribe, so no queued request holds
-      // a Feed or a lease. The queue closes in the same locked section as kStopped. A
-      // second shutdown() that sees kStopped returns at once, and its thread can then
-      // destroy the controller, so this thread must not touch it after the unlock.
+      // Close queue under mutex_ with kStopped so a concurrent shutdown() sees it closed.
       lifecycle_ = Lifecycle::kStopped;
       close_and_fail_locked(feed_closed_error());
       lifecycle_changed_.notify_all();
@@ -140,8 +127,6 @@ bool ControlBlock::is_stopping_or_stopped_locked() const noexcept
   return lifecycle_ == Lifecycle::kStopping || lifecycle_ == Lifecycle::kStopped;
 }
 
-// The step that start and shutdown share. Only the thread that moves the std::thread
-// object out joins and sets kStopped, so kStopped always means that the worker exited.
 void ControlBlock::stop_wait_locked(Lock& lock)
 {
   if (worker_.joinable()) {
@@ -150,16 +135,13 @@ void ControlBlock::stop_wait_locked(Lock& lock)
     owned.join();
     lock.lock();
     lifecycle_ = Lifecycle::kStopped;
-    // No thread is the worker after the join, so a new thread with a reused id is not
-    // taken for it.
+    // Clear worker_id_ after join so a reused OS thread id cannot match.
     worker_id_ = std::thread::id{};
     lifecycle_changed_.notify_all();
     return;
   }
   lifecycle_changed_.wait(lock, [this] { return lifecycle_ == Lifecycle::kStopped; });
 }
-
-// --- Callers ------------------------------------------------------------------
 
 bool ControlBlock::post_request(std::shared_ptr<RequestState> request)
 {
@@ -168,16 +150,13 @@ bool ControlBlock::post_request(std::shared_ptr<RequestState> request)
     return false;
   }
   requests_.push_back(std::move(request));
-  // Keep the notify inside mutex_ so a concurrent destructor cannot free worker_wake_
-  // between the unlock and the signal.
+  // Notify under mutex_ so a concurrent destructor cannot destroy worker_wake_ first.
   worker_wake_.notify_one();
   return true;
 }
 
 ControllerStatus ControlBlock::status() const
 {
-  // Lifecycle and status share one lock. The shutdown steps change the status only after
-  // kStopping, so a snapshot never shows a live state with the leases that shutdown cleared.
   const std::lock_guard lock{mutex_};
   ControllerStatus result = reported_;
   if (is_stopping_or_stopped_locked()) {
@@ -185,8 +164,6 @@ ControllerStatus ControlBlock::status() const
   }
   return result;
 }
-
-// --- Request queue --------------------------------------------------------------
 
 void ControlBlock::post_release() noexcept
 {
@@ -235,8 +212,6 @@ ControlBlock::Wake ControlBlock::wait_until(std::chrono::steady_clock::time_poin
   if (wake.stop) {
     return wake;
   }
-  // Taken in one locked section with the request, so a release posted before a request
-  // is handled before it.
   wake.releases = std::exchange(release_pending_, false);
   if (!requests_.empty()) {
     wake.request = std::move(requests_.front());
@@ -259,8 +234,6 @@ void ControlBlock::complete_all_locked(const Error& error)
   }
   requests_.clear();
 }
-
-// --- Status -------------------------------------------------------------------
 
 void ControlBlock::set_state(StreamState state)
 {
@@ -297,12 +270,6 @@ void ControlBlock::record_epoch(std::uint32_t epoch)
 {
   const std::lock_guard lock{mutex_};
   reported_.epoch = epoch;
-}
-
-ControllerStatus ControlBlock::reported() const
-{
-  const std::lock_guard lock{mutex_};
-  return reported_;
 }
 
 }  // namespace venimapping::camera::detail

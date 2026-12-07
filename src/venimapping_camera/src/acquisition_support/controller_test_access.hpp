@@ -13,18 +13,13 @@
 
 namespace venimapping::camera::detail {
 
-// Without the hook, start() wakes when the worker records the init result, so a test
-// cannot make a shutdown() set kStopped before start() reads that result.
 class ControllerTestAccess final {
  public:
-  // Runs on the start thread at start step 2, with no controller lock held. Call it
-  // before the thread that calls start is made: the thread start orders this write
-  // before the read, so the hook needs no lock.
+  // Runs in start() with no lock held; call before starting the start() thread (section 8).
   static void set_before_init_wait(AcquisitionController& controller,
                                    std::function<void()> hook);
 
-  // The requests that wait in the worker queue, read in the queue lock. A test waits on
-  // this count to know that a request is queued, so it needs no fixed sleep.
+  // Returns pending request count under ControlBlock::mutex_ (design section 8).
   [[nodiscard]] static std::size_t queued_requests(const AcquisitionController& controller);
 };
 

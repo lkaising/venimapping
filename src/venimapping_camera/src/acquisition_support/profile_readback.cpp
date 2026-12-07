@@ -15,11 +15,10 @@ namespace venimapping::camera::acquisition_support {
 
 namespace {
 
-// The camera features are under kRemoteDevice. Another module reads a different feature set.
+// Camera features live under kRemoteDevice.
 constexpr FeatureModule kModule = FeatureModule::kRemoteDevice;
 
-// The gateway takes each name as a std::string. feature_name() and
-// WriteReport::first_error_feature point into these, so they have static storage.
+// Static storage: WriteReport::first_error_feature holds string_view into these.
 const std::string kPixelFormatName = "PixelFormat";
 const std::string kWidthName = "Width";
 const std::string kHeightName = "Height";
@@ -30,56 +29,23 @@ const std::string kFrameRateEnableName = "AcquisitionFrameRateEnable";
 const std::string kFrameRateName = "AcquisitionFrameRate";
 const std::string kExposureTimeName = "ExposureTime";
 
-// Runs the check, then the call. A failed call keeps its error unchanged.
-template <typename Call>
-[[nodiscard]] auto checked_call(const CallCheck& check, const Call& call)
-    -> std::expected<typename std::invoke_result_t<const Call&>::value_type, ReadbackStop>
+template <typename Target, typename Call>
+[[nodiscard]] bool run_readback_call(std::optional<ReadbackStop>& stop,
+                                     const CallCheck& check,
+                                     Target target,
+                                     const Call& call)
 {
-  using Value = typename std::invoke_result_t<const Call&>::value_type;
   if (!check()) {
-    return std::unexpected(ReadbackStop{});
+    stop = ReadbackStop{};
+    return false;
   }
   auto result = call();
   if (!result) {
-    return std::unexpected(ReadbackStop{std::move(result.error())});
-  }
-  if constexpr (std::is_void_v<Value>) {
-    return {};
-  } else {
-    return std::move(*result);
-  }
-}
-
-// One readback call. Moves its value into target. After a stop, it keeps the stop in stop
-// and returns false, so the readback makes no further call.
-template <typename Target, typename Call>
-[[nodiscard]] bool read_into(Target& target,
-                             std::optional<ReadbackStop>& stop,
-                             const CallCheck& check,
-                             const Call& call)
-{
-  auto value = checked_call(check, call);
-  if (!value) {
-    stop = std::move(value.error());
+    stop = ReadbackStop{std::move(result.error())};
     return false;
   }
-  target = std::move(*value);
-  return true;
-}
-
-// Readback step 4, a write that returns no value. TriggerMode applies to the current
-// selector, and camera_status() leaves the selector on its last value. The selector write
-// is allowed during a stream.
-[[nodiscard]] bool select_frame_start(CameraGateway& gateway,
-                                      std::optional<ReadbackStop>& stop,
-                                      const CallCheck& check)
-{
-  auto selected = checked_call(check, [&gateway] {
-    return gateway.feature_enum_set(kTriggerSelectorName, kFrameStart, kModule);
-  });
-  if (!selected) {
-    stop = std::move(selected.error());
-    return false;
+  if constexpr (!std::is_null_pointer_v<Target>) {
+    *target = std::move(*result);
   }
   return true;
 }
@@ -90,7 +56,9 @@ template <typename Target, typename Call>
 }
 
 template <typename Value>
-[[nodiscard]] std::string mismatch(std::string_view feature, const Value& read, const Value& expected)
+[[nodiscard]] std::string mismatch(std::string_view feature,
+                                   const Value& read,
+                                   const Value& expected)
 {
   return std::format("{} reads {} and the profile expects {}", feature, read, expected);
 }
@@ -99,25 +67,23 @@ template <typename Value>
                                               const AcquisitionProfile& profile,
                                               const ProfileReading& reading)
 {
-  const std::string_view feature = feature_name(value);
   switch (value) {
     case ProfileValue::kPixelFormat:
-      return mismatch(feature, reading.pixel_format, profile.pixel_format);
+      return mismatch(kPixelFormatName, reading.pixel_format, profile.pixel_format);
     case ProfileValue::kWidth:
-      return mismatch(feature, reading.width, profile.width);
+      return mismatch(kWidthName, reading.width, profile.width);
     case ProfileValue::kHeight:
-      return mismatch(feature, reading.height, profile.height);
+      return mismatch(kHeightName, reading.height, profile.height);
     case ProfileValue::kTriggerMode:
-      return mismatch(feature, reading.trigger_mode, profile.trigger_mode);
+      return mismatch(kTriggerModeName, reading.trigger_mode, profile.trigger_mode);
     case ProfileValue::kFrameRateEnable:
-      return mismatch(feature, reading.frame_rate_enable, profile.frame_rate_enable);
+      return mismatch(kFrameRateEnableName, reading.frame_rate_enable, profile.frame_rate_enable);
     case ProfileValue::kFrameRate:
-      return mismatch(feature, reading.frame_rate_hz, profile.frame_rate_hz);
+      return mismatch(kFrameRateName, reading.frame_rate_hz, profile.frame_rate_hz);
     case ProfileValue::kExposureTime:
-      return mismatch(feature, reading.exposure_time_us, profile.exposure_time_us);
+      return mismatch(kExposureTimeName, reading.exposure_time_us, profile.exposure_time_us);
   }
-  // A value cast from a raw number can lie outside the enumerators.
-  return std::format("{} differs", feature);
+  return "unknown differs";
 }
 
 }  // namespace
@@ -127,34 +93,35 @@ std::expected<ProfileReading, ReadbackStop> read_profile(CameraGateway& gateway,
 {
   ProfileReading reading;
   std::optional<ReadbackStop> stop;
-  // && ends the readback at the first step that stops, so no call follows a stop.
   const bool complete =
-      read_into(reading.pixel_format, stop, check, [&gateway] {
+      run_readback_call(stop, check, &reading.pixel_format, [&gateway] {
         return gateway.feature_enum_get(kPixelFormatName, kModule);
       }) &&
-      read_into(reading.width, stop, check, [&gateway] {
+      run_readback_call(stop, check, &reading.width, [&gateway] {
         return gateway.feature_int_get(kWidthName, kModule);
       }) &&
-      read_into(reading.height, stop, check, [&gateway] {
+      run_readback_call(stop, check, &reading.height, [&gateway] {
         return gateway.feature_int_get(kHeightName, kModule);
       }) &&
-      select_frame_start(gateway, stop, check) &&
-      read_into(reading.trigger_mode, stop, check, [&gateway] {
+      // Select FrameStart before reading TriggerMode; allowed while streaming.
+      run_readback_call(stop, check, nullptr, [&gateway] {
+        return gateway.feature_enum_set(kTriggerSelectorName, kFrameStart, kModule);
+      }) &&
+      run_readback_call(stop, check, &reading.trigger_mode, [&gateway] {
         return gateway.feature_enum_get(kTriggerModeName, kModule);
       }) &&
-      read_into(reading.frame_rate_enable, stop, check, [&gateway] {
+      run_readback_call(stop, check, &reading.frame_rate_enable, [&gateway] {
         return gateway.feature_bool_get(kFrameRateEnableName, kModule);
       }) &&
-      read_into(reading.frame_rate_hz, stop, check, [&gateway] {
+      run_readback_call(stop, check, &reading.frame_rate_hz, [&gateway] {
         return gateway.feature_float_get(kFrameRateName, kModule);
       }) &&
-      read_into(reading.exposure_time_us, stop, check, [&gateway] {
+      run_readback_call(stop, check, &reading.exposure_time_us, [&gateway] {
         return gateway.feature_float_get(kExposureTimeName, kModule);
       });
   if (complete) {
     return reading;
   }
-  // The step that returned false set stop.
   return std::unexpected(std::move(stop).value_or(ReadbackStop{}));
 }
 
@@ -177,7 +144,6 @@ std::vector<ProfileValue> profile_differences(const AcquisitionProfile& profile,
   if (reading.frame_rate_enable != profile.frame_rate_enable) {
     differences.push_back(ProfileValue::kFrameRateEnable);
   }
-  // An exact comparison would rewrite a rate that the camera already holds.
   if (!floats_match(reading.frame_rate_hz, profile.frame_rate_hz)) {
     differences.push_back(ProfileValue::kFrameRate);
   }
@@ -220,9 +186,7 @@ WriteReport write_corrections(CameraGateway& gateway,
         const Expected<void> selected =
             gateway.feature_enum_set(kTriggerSelectorName, kFrameStart, kModule);
         note(kTriggerSelectorName, selected);
-        // A driver error means that the camera refused the selector change, so a mode write
-        // would change the mode of another selector. A gateway error, for example a timeout,
-        // can still apply, so the mode write runs. The second readback decides the result.
+        // kDriver refusal skips TriggerMode; kGateway timeout may still apply so continue.
         if (!selected && selected.error().domain() == ErrorDomain::kDriver) {
           break;
         }
@@ -251,33 +215,12 @@ WriteReport write_corrections(CameraGateway& gateway,
   return report;
 }
 
-std::string_view feature_name(ProfileValue value) noexcept
-{
-  switch (value) {
-    case ProfileValue::kPixelFormat:
-      return kPixelFormatName;
-    case ProfileValue::kWidth:
-      return kWidthName;
-    case ProfileValue::kHeight:
-      return kHeightName;
-    case ProfileValue::kTriggerMode:
-      return kTriggerModeName;
-    case ProfileValue::kFrameRateEnable:
-      return kFrameRateEnableName;
-    case ProfileValue::kFrameRate:
-      return kFrameRateName;
-    case ProfileValue::kExposureTime:
-      return kExposureTimeName;
-  }
-  return "unknown";
-}
-
-bool is_allowed(const AcquisitionProfile& profile, const std::string& pixel_format)
+bool is_allowed(const AcquisitionProfile& profile, std::string_view pixel_format)
 {
   return std::ranges::find(profile.allowed_formats, pixel_format) != profile.allowed_formats.end();
 }
 
-std::string format_list(const std::vector<std::string>& values)
+std::string format_list(std::span<const std::string> values)
 {
   std::string text = "[";
   for (std::size_t i = 0; i < values.size(); ++i) {

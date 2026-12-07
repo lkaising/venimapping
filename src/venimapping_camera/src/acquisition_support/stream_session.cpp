@@ -25,13 +25,11 @@ using acquisition_support::ProfileReading;
 using acquisition_support::ReadbackStop;
 using SteadyClock = std::chrono::steady_clock;
 
-// The worker wakes at least this often, so the silence and wedge polls have a tick.
 constexpr std::chrono::milliseconds kTickPeriod{100};
 constexpr std::chrono::milliseconds kMatchPollPeriod{10};
-// The publisher is VOLATILE and stream_start does not wait for a matched reader, so a
-// start before the match loses the first frames.
+// Publisher is VOLATILE; wait for a match before stream_start (design section 8).
 constexpr std::chrono::milliseconds kMatchLimit{1000};
-// VmbErrorNotFound. The camera is not reachable, so a reconciliation stop cannot reach it.
+// VmbErrorNotFound: camera unreachable.
 constexpr std::int32_t kDriverCameraNotFound = -3;
 
 [[nodiscard]] bool is_driver_code(const Error& error, std::int32_t code) noexcept
@@ -77,10 +75,9 @@ auto StreamSession::stopped(CheckPoint by) -> std::unexpected<StartFailure>
 
 auto StreamSession::failed(Error error) -> std::unexpected<StartFailure>
 {
-  return std::unexpected(StartFailure{.stopped_by = CheckPoint::kContinue, .error = std::move(error)});
+  return std::unexpected(
+      StartFailure{.stopped_by = CheckPoint::kContinue, .error = std::move(error)});
 }
-
-// --- Worker loop --------------------------------------------------------------
 
 void StreamSession::run(const AcquisitionController::WorkerInit& init)
 {
@@ -110,76 +107,59 @@ void StreamSession::serve()
 
 void StreamSession::run_shutdown_steps()
 {
-  // Step 1. A request that ran got kFeedClosed at its check point or at its answer. The
-  // queue stays open until step 5, and the lifecycle value kStopping refuses new requests.
+  // Design section 8 shutdown order: close leases before stop_for_shutdown().
   control_->fail_pending(feed_closed_error());
 
-  // Step 2. A waiting take returns kFeedClosed at once.
   for (const auto& link : leases_) {
     link->close_subscription();
   }
   leases_.clear();
   publish_leases();
 
-  // Step 3.
   frames_.close_admission();
-
-  // Step 4.
   stop_for_shutdown();
-
-  // Step 5.
   control_->close_and_fail(feed_closed_error());
 }
 
-// Shutdown step 4. Shutdown never enters kWedged, because no later request can need the
-// wedge rule. With the call in flight at the stop request, shutdown waits for at most
-// three gateway calls.
+Expected<void> StreamSession::run_reconciliation_stop()
+{
+  auto stopped = gateway_.stream_stop();
+  if (stopped) {
+    stop_confirmed_ = true;
+    control_->record_reconciliation(std::nullopt);
+    return {};
+  }
+  control_->record_reconciliation(stopped.error());
+  return stopped;
+}
+
 void StreamSession::stop_for_shutdown()
 {
   if (stop_confirmed_) {
     return;
   }
   if (state_ == StreamState::kWedged) {
-    // One stop, as the confirmation stop of a wedge: it causes no reconciliation stop, and
-    // last_error keeps the error that caused the wedge.
-    auto confirmed = gateway_.stream_stop();
-    if (confirmed) {
-      stop_confirmed_ = true;
-      control_->record_reconciliation(std::nullopt);
-      return;
-    }
-    control_->record_reconciliation(confirmed.error());
+    // kWedged runs one confirmation stop and preserves last_error.
+    static_cast<void>(run_reconciliation_stop());
     return;
   }
-  auto stopped_stream = gateway_.stream_stop();
+  const auto stopped_stream = gateway_.stream_stop();
   if (stopped_stream) {
     stop_confirmed_ = true;
     return;
   }
   control_->record_last_error(stopped_stream.error());
-  if (is_driver_code(stopped_stream.error(), kDriverCameraNotFound)) {
-    return;
+  if (!is_driver_code(stopped_stream.error(), kDriverCameraNotFound)) {
+    static_cast<void>(run_reconciliation_stop());
   }
-  auto reconciled = gateway_.stream_stop();
-  if (reconciled) {
-    stop_confirmed_ = true;
-    control_->record_reconciliation(std::nullopt);
-    return;
-  }
-  control_->record_reconciliation(reconciled.error());
 }
-
-// --- Requests -----------------------------------------------------------------
 
 void StreamSession::handle_request(const std::shared_ptr<RequestState>& request)
 {
-  // A release posted after the worker took this request runs its last-release rules first,
-  // so a new request never attaches to a stream whose last lease is gone. After a stop
-  // request, shutdown step 2 closes each lease instead.
+  // Drain pending releases before state/busy checks unless shutting down.
   if (!control_->stop_requested()) {
     process_releases();
   }
-  // An expired request gets no subscribe and no gateway call.
   switch (check_point(request.get())) {
     case CheckPoint::kContinue:
       break;
@@ -203,23 +183,19 @@ void StreamSession::handle_request(const std::shared_ptr<RequestState>& request)
   auto link = std::make_shared<LeaseLink>(request->kind, control_, subscription);
   std::optional<Feed> feed{Feed{std::move(subscription), link}};
 
-  // The link joins the lease set only after the stream is ready. A failed or stopped start
-  // therefore leaves no lease and no release stop.
+  // Non-speculative lease: insert link only after prepare_stream() succeeds.
   StartResult ready = prepare_stream(request.get());
   if (!ready) {
-    // Closes the local subscription. The link is not in the set, so its release does nothing.
     feed.reset();
     fail_request(*request, std::move(ready.error()));
     return;
   }
-  // An undelivered Feed posts its release, and the next loop handles it.
   leases_.push_back(std::move(link));
-  publish_state_and_leases();
+  control_->publish_state_and_leases(state_, static_cast<std::uint32_t>(leases_.size()));
   deliver(*request, std::move(*feed));
 }
 
-// A request that ran when the stop came gets kFeedClosed, also when its last gateway call
-// failed. The start sequence and the recovery keep that gateway error in last_error.
+// Shutdown supersedes a request error with kFeedClosed (design section 8).
 void StreamSession::answer(RequestState& request, Error error)
 {
   if (control_->stop_requested()) {
@@ -244,13 +220,10 @@ std::optional<Error> StreamSession::refuse(const RequestState& request) const
     case StreamState::kFaulted:
       break;
   }
-  // handle_request runs process_releases() first, so each link here is live, or its release
-  // came after that call. A released link still blocks: its stream stops at the next loop,
-  // so a new request must not attach to it.
-  const bool busy = std::ranges::any_of(leases_, [&request](const std::shared_ptr<LeaseLink>& link) {
-    return link->kind() == request.kind;
-  });
-  if (busy) {
+  // Check leases_ without peeking at released(): a later close stops on the next loop.
+  if (std::ranges::any_of(leases_, [&request](const auto& link) {
+        return link->kind() == request.kind;
+      })) {
     return busy_error(request.kind);
   }
   return std::nullopt;
@@ -266,7 +239,6 @@ auto StreamSession::prepare_stream(RequestState* request) -> StartResult
     case StreamState::kOutage:
     case StreamState::kConnectionUnknown:
     case StreamState::kStalled:
-      // Attach. The lease joins the running stream with no gateway call.
       return {};
     case StreamState::kWedged:
       return failed(wedged_error());
@@ -276,8 +248,6 @@ auto StreamSession::prepare_stream(RequestState* request) -> StartResult
   return failed(feed_closed_error());
 }
 
-// --- Start sequence -----------------------------------------------------------
-
 auto StreamSession::run_start_sequence(RequestState* request) -> StartResult
 {
   StartAttempt attempt{.request = request};
@@ -285,9 +255,9 @@ auto StreamSession::run_start_sequence(RequestState* request) -> StartResult
   if (!synced) {
     return std::unexpected(std::move(synced.error()));
   }
-  const auto significant_bits = check_final_reading(attempt, *synced);
+  auto significant_bits = check_final_reading(attempt, *synced);
   if (!significant_bits) {
-    return std::unexpected(significant_bits.error());
+    return std::unexpected(std::move(significant_bits.error()));
   }
   if (auto matched = wait_for_match(attempt); !matched) {
     return matched;
@@ -295,12 +265,10 @@ auto StreamSession::run_start_sequence(RequestState* request) -> StartResult
   return open_and_start(attempt, *significant_bits);
 }
 
-// Steps 1 to 3.
 auto StreamSession::sync_profile(StartAttempt& attempt) -> StartStep<SyncedProfile>
 {
-  const CallCheck check = call_check(attempt);
+  const CallCheck check = [this, &attempt] { return pass_check(attempt); };
 
-  // Step 1.
   auto first = acquisition_support::read_profile(gateway_, check);
   if (!first) {
     return readback_failure(attempt, std::move(first.error()));
@@ -312,8 +280,7 @@ auto StreamSession::sync_profile(StartAttempt& attempt) -> StartStep<SyncedProfi
     return synced;
   }
 
-  // Step 2. Each corrective write runs on a confirmed stopped stream, because PixelFormat,
-  // Width, and TriggerMode are read only while streaming.
+  // Confirm stop before writes: PixelFormat, Width, and TriggerMode lock while streaming.
   if (!stop_confirmed_) {
     if (!pass_check(attempt)) {
       return stopped(attempt.stopped_by);
@@ -338,17 +305,15 @@ auto StreamSession::sync_profile(StartAttempt& attempt) -> StartStep<SyncedProfi
     return readback_failure(attempt, std::move(second.error()));
   }
 
-  // Step 3. The second readback is the final readback.
   synced.reading = std::move(*second);
   synced.differences = acquisition_support::profile_differences(profile_, synced.reading);
   return synced;
 }
 
-// Steps 4 and 5. Returns the bit depth of the final PixelFormat.
 auto StreamSession::check_final_reading(StartAttempt& attempt, const SyncedProfile& synced)
     -> StartStep<std::uint8_t>
 {
-  // Step 4. Before the mismatch check, because a start at a refused format wedges the driver.
+  // Check format before mismatch: starting at an unsupported format wedges the driver.
   const ProfileReading& reading = synced.reading;
   const auto bits = acquisition_support::significant_bits(reading.pixel_format);
   if (!acquisition_support::is_allowed(profile_, reading.pixel_format) || !bits) {
@@ -359,7 +324,6 @@ auto StreamSession::check_final_reading(StartAttempt& attempt, const SyncedProfi
     return fail_start(attempt, acquisition_error(AcquisitionCode::kFormatNotStreamable, text));
   }
 
-  // Step 5.
   if (!synced.differences.empty()) {
     const std::string text = std::format(
         "the final readback differs from the profile: {}{}",
@@ -370,7 +334,6 @@ auto StreamSession::check_final_reading(StartAttempt& attempt, const SyncedProfi
   return *bits;
 }
 
-// Step 6.
 auto StreamSession::wait_for_match(StartAttempt& attempt) -> StartResult
 {
   const auto give_up = SteadyClock::now() + kMatchLimit;
@@ -379,7 +342,7 @@ auto StreamSession::wait_for_match(StartAttempt& attempt) -> StartResult
       return stopped(attempt.stopped_by);
     }
     const auto polled_at = SteadyClock::now();
-    // A late wake must not poll, because it could see a publisher that came after the limit.
+    // Do not poll after give_up.
     if (polled_at > give_up) {
       return fail_start(attempt, not_matched_error());
     }
@@ -393,13 +356,10 @@ auto StreamSession::wait_for_match(StartAttempt& attempt) -> StartResult
   }
 }
 
-// Steps 7 to 9.
 auto StreamSession::open_and_start(StartAttempt& attempt, std::uint8_t significant_bits)
     -> StartResult
 {
-  // Step 7. Admission opens before stream_start, because the first frames arrive before
-  // its reply. The bit depth comes from the final readback. The silence rule starts at the
-  // call time, because an admitted frame can arrive before the call returns.
+  // Open admission before stream_start: first frames arrive before its reply.
   if (!pass_check(attempt)) {
     return stopped(attempt.stopped_by);
   }
@@ -408,7 +368,6 @@ auto StreamSession::open_and_start(StartAttempt& attempt, std::uint8_t significa
   admission_opened_at_ = admission_called_at;
   control_->record_epoch(epoch.epoch);
 
-  // Step 8. A stop here clears each queue, so no frame of the unstarted epoch stays.
   if (!pass_check(attempt)) {
     frames_.close_admission();
     return stopped(attempt.stopped_by);
@@ -416,13 +375,10 @@ auto StreamSession::open_and_start(StartAttempt& attempt, std::uint8_t significa
   // A call that times out can still start the stream.
   stop_confirmed_ = false;
   auto started = gateway_.stream_start();
-
-  // Step 9.
   if (!started) {
     return failed(recover_from_stream_failure(std::move(started.error())));
   }
-  // Worker only. The caller publishes the state together with the new lease count, so
-  // status() never shows kStreaming with no lease.
+  // Caller publishes kStreaming and the new lease count together under one lock.
   state_ = StreamState::kStreaming;
   return {};
 }
@@ -431,11 +387,6 @@ bool StreamSession::pass_check(StartAttempt& attempt) const
 {
   attempt.stopped_by = check_point(attempt.request);
   return attempt.stopped_by == CheckPoint::kContinue;
-}
-
-CallCheck StreamSession::call_check(StartAttempt& attempt) const
-{
-  return [this, &attempt] { return pass_check(attempt); };
 }
 
 auto StreamSession::fail_start(StartAttempt& attempt, Error error) -> std::unexpected<StartFailure>
@@ -455,36 +406,24 @@ auto StreamSession::readback_failure(StartAttempt& attempt, ReadbackStop stop)
   return fail_start(attempt, std::move(*stop.error));
 }
 
-// --- Recovery -----------------------------------------------------------------
-
-// One reconciliation stop separates a wedged driver from a transient failure. The driver
-// leaves kStarting or kStopping after each failed call, and no service resets that state.
-// The lease of the request that caused a start is not in the set yet, so each lease here
-// belongs to another user.
+// Reconcile once to detect kStarting/kStopping wedge; current request is not in leases_.
 Error StreamSession::recover_from_stream_failure(Error first)
 {
   frames_.close_admission();
   control_->record_last_error(first);
 
   if (is_driver_code(first, kDriverCameraNotFound)) {
-    // A stop cannot reach an unreachable camera. With a lease, the outage rules apply.
-    // With no lease, the state becomes kIdle with no stream call, and the stop stays
-    // unconfirmed.
+    // Camera unreachable (-3): skip stop, leave stop unconfirmed.
     set_state(!leases_.empty() ? StreamState::kOutage : StreamState::kIdle);
     return first;
   }
 
-  auto reconciled = gateway_.stream_stop();
-  if (reconciled) {
-    stop_confirmed_ = true;
-    control_->record_reconciliation(std::nullopt);
-    set_state(!leases_.empty() ? StreamState::kFaulted : StreamState::kIdle);
-    return first;
+  if (const auto reconciled = run_reconciliation_stop(); !reconciled) {
+    set_state(StreamState::kWedged);
+    return acquisition_support::stream_wedged_error(first, reconciled.error());
   }
-
-  control_->record_reconciliation(reconciled.error());
-  set_state(StreamState::kWedged);
-  return acquisition_support::stream_wedged_error(first, reconciled.error());
+  set_state(!leases_.empty() ? StreamState::kFaulted : StreamState::kIdle);
+  return first;
 }
 
 CheckPoint StreamSession::check_point(RequestState* request) const
@@ -517,13 +456,9 @@ void StreamSession::fail_request(RequestState& request, StartFailure failure)
   }
 }
 
-// --- Leases -------------------------------------------------------------------
-
 void StreamSession::process_releases()
 {
-  const std::size_t before = leases_.size();
-  std::erase_if(leases_, [](const std::shared_ptr<LeaseLink>& link) { return link->released(); });
-  if (leases_.size() == before) {
+  if (std::erase_if(leases_, [](const auto& link) { return link->released(); }) == 0U) {
     return;
   }
   publish_leases();
@@ -532,7 +467,6 @@ void StreamSession::process_releases()
   }
 }
 
-// A feed and another lease share one stream, so only the last release stops it.
 void StreamSession::run_last_release()
 {
   switch (state_) {
@@ -543,7 +477,7 @@ void StreamSession::run_last_release()
       break;
     case StreamState::kOutage:
     case StreamState::kConnectionUnknown:
-      // The camera may be unreachable, so no stream call runs. The stop stays unconfirmed.
+      // Camera may be unreachable; leave stop unconfirmed.
       frames_.close_admission();
       set_state(StreamState::kIdle);
       return;
@@ -556,7 +490,6 @@ void StreamSession::run_last_release()
   if (!stop_confirmed_) {
     auto stopped_stream = gateway_.stream_stop();
     if (!stopped_stream) {
-      // No request waits for this result. The recovery records both errors and sets the state.
       static_cast<void>(recover_from_stream_failure(std::move(stopped_stream.error())));
       return;
     }
@@ -567,11 +500,9 @@ void StreamSession::run_last_release()
 
 Error StreamSession::wedged_error() const
 {
-  const ControllerStatus reported = control_->reported();
-  return acquisition_support::stream_wedged_error(reported.last_error, reported.last_reconciliation);
+  const ControllerStatus status = control_->status();
+  return acquisition_support::stream_wedged_error(status.last_error, status.last_reconciliation);
 }
-
-// --- Status -------------------------------------------------------------------
 
 void StreamSession::set_state(StreamState next)
 {
@@ -582,11 +513,6 @@ void StreamSession::set_state(StreamState next)
 void StreamSession::publish_leases()
 {
   control_->publish_leases(static_cast<std::uint32_t>(leases_.size()));
-}
-
-void StreamSession::publish_state_and_leases()
-{
-  control_->publish_state_and_leases(state_, static_cast<std::uint32_t>(leases_.size()));
 }
 
 }  // namespace venimapping::camera::detail

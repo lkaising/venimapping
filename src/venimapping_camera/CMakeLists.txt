@@ -107,7 +107,6 @@ if(BUILD_TESTING)
 endif()
 
 # --- venimapping_camera_acquisition -------------------------------------------
-# The controller stays ROS-free, so a consumer can link it without rclcpp.
 
 add_library(venimapping_camera_acquisition
   src/acquisition_controller.cpp
@@ -130,7 +129,6 @@ function(venimapping_camera_require_ros_free_acquisition)
     endif()
   endforeach()
 endfunction()
-# Deferred to the end of the configure step, so a link that a later block adds fails too.
 cmake_language(DEFER CALL venimapping_camera_require_ros_free_acquisition)
 
 install(TARGETS venimapping_camera_acquisition
@@ -140,8 +138,7 @@ install(TARGETS venimapping_camera_acquisition
   RUNTIME DESTINATION bin)
 
 if(BUILD_TESTING)
-  # The lifecycle cases repeat, and the sanitizer builds run them several times slower
-  # than the 60 s default allows.
+  # Sanitizer builds need more than 60 s for repeated lifecycle cases.
   ament_add_gtest(test_acquisition_controller
     test/controller_start_sequence_test.cpp
     test/controller_leases_deadlines_test.cpp
@@ -155,9 +152,7 @@ if(BUILD_TESTING)
   target_include_directories(test_acquisition_controller PRIVATE src)
   target_link_libraries(test_acquisition_controller venimapping_camera_acquisition)
 
-  # Concurrency, regression, and fixed-seed chaos cases. A separate target keeps the list
-  # of design cases in test_acquisition_controller exact. The race loops run long under
-  # the sanitizers.
+  # Separate target keeps test_acquisition_controller exact; sanitizer race loops need 900 s.
   ament_add_gtest(test_acquisition_controller_stress
     test/acquisition_controller_stress_test.cpp
     test/controller_test_support.cpp

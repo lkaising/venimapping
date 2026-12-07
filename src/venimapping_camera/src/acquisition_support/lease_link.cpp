@@ -26,15 +26,11 @@ namespace {
 
 Error busy_error(LeaseKind kind)
 {
-  switch (kind) {
-    case LeaseKind::kFeed:
-      break;
-    case LeaseKind::kGetImage:
-      return acquisition_error(AcquisitionCode::kRequestBusy,
-                               "a get image is already outstanding; phase 1 allows one get image");
-  }
-  return acquisition_error(AcquisitionCode::kRequestBusy,
-                           "a feed is already open; phase 1 allows one feed");
+  const char* const text =
+      kind == LeaseKind::kGetImage
+          ? "a get image is already outstanding; phase 1 allows one get image"
+          : "a feed is already open; phase 1 allows one feed";
+  return acquisition_error(AcquisitionCode::kRequestBusy, text);
 }
 
 Error feed_closed_error()
@@ -43,11 +39,9 @@ Error feed_closed_error()
                            "the acquisition controller has shut down or its WorkerInit failed");
 }
 
-// --- RequestState ---------------------------------------------------------------
-
 RequestState::RequestState(LeaseKind lease_kind,
                            std::size_t queue_capacity,
-                           std::chrono::steady_clock::time_point request_deadline)
+                           std::chrono::steady_clock::time_point request_deadline) noexcept
     : kind{lease_kind}, capacity{queue_capacity}, deadline{request_deadline}
 {
 }
@@ -55,13 +49,9 @@ RequestState::RequestState(LeaseKind lease_kind,
 Expected<Feed> RequestState::wait()
 {
   std::unique_lock lock{mutex};
-  const bool finished = changed.wait_until(lock, deadline, [this] {
-    return outcome != RequestOutcome::kPending;
-  });
-  if (!finished) {
-    // The worker sees kAbandoned at its next check point and destroys any Feed it built.
+  if (!changed.wait_until(
+          lock, deadline, [this] { return outcome != RequestOutcome::kPending; })) {
     outcome = RequestOutcome::kAbandoned;
-    return std::unexpected(deadline_error());
   }
   if (outcome == RequestOutcome::kAbandoned || !result.has_value()) {
     return std::unexpected(deadline_error());
@@ -71,24 +61,16 @@ Expected<Feed> RequestState::wait()
 
 void RequestState::deliver(Feed feed)
 {
-  {
-    const std::lock_guard lock{mutex};
-    if (outcome != RequestOutcome::kPending) {
-      return;
-    }
-    if (std::chrono::steady_clock::now() >= deadline) {
-      outcome = RequestOutcome::kAbandoned;
-    } else {
-      outcome = RequestOutcome::kDelivered;
-      result.emplace(std::move(feed));
-    }
-  }
-  changed.notify_all();
-  // An undelivered feed goes away here, outside the request lock, and posts its release.
+  finish(std::move(feed));
 }
 
 void RequestState::complete(Error error)
 {
+  finish(std::unexpected(std::move(error)));
+}
+
+void RequestState::finish(Expected<Feed> value)
+{
   {
     const std::lock_guard lock{mutex};
     if (outcome != RequestOutcome::kPending) {
@@ -98,29 +80,25 @@ void RequestState::complete(Error error)
       outcome = RequestOutcome::kAbandoned;
     } else {
       outcome = RequestOutcome::kDelivered;
-      result.emplace(std::unexpected(std::move(error)));
+      result.emplace(std::move(value));
     }
   }
   changed.notify_all();
+  // An undelivered Feed inside value goes away here, outside RequestState::mutex.
 }
 
 CheckPoint RequestState::check_deadline()
 {
-  bool abandoned_now = false;
-  {
-    const std::lock_guard lock{mutex};
-    if (outcome == RequestOutcome::kAbandoned) {
-      return CheckPoint::kExpired;
-    }
-    if (std::chrono::steady_clock::now() < deadline) {
-      return CheckPoint::kContinue;
-    }
-    if (outcome == RequestOutcome::kPending) {
-      outcome = RequestOutcome::kAbandoned;
-      abandoned_now = true;
-    }
+  std::unique_lock lock{mutex};
+  if (outcome == RequestOutcome::kAbandoned) {
+    return CheckPoint::kExpired;
   }
-  if (abandoned_now) {
+  if (std::chrono::steady_clock::now() < deadline) {
+    return CheckPoint::kContinue;
+  }
+  if (outcome == RequestOutcome::kPending) {
+    outcome = RequestOutcome::kAbandoned;
+    lock.unlock();
     changed.notify_all();
   }
   return CheckPoint::kExpired;
@@ -131,14 +109,11 @@ CheckPoint check_point(RequestState* request, bool stop_requested)
   if (stop_requested) {
     return CheckPoint::kShutdown;
   }
-  // A recovery with no request has no deadline, but the shutdown check above still applies.
   if (request == nullptr) {
     return CheckPoint::kContinue;
   }
   return request->check_deadline();
 }
-
-// --- LeaseLink ------------------------------------------------------------------
 
 LeaseLink::LeaseLink(LeaseKind kind,
                      std::shared_ptr<ControlBlock> control,

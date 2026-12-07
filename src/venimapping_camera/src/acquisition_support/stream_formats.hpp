@@ -20,15 +20,12 @@ struct StreamFormat {
   std::uint8_t significant_bits = 0;
 };
 
-// The camera offers Mono8, Mono10, Mono10p, Mono12, Mono12p, and Mono12Packed. Only Mono8
-// and Mono12 pass the driver start gate. The driver publishes Mono12 as mono16, so the
-// wire encoding hides the 12 source bits.
+// Only these camera formats pass the driver start gate; Mono12 publishes as mono16.
 inline constexpr std::array<StreamFormat, 2> kStreamFormats{{
     {.pixel_format = "Mono8", .significant_bits = 8},
     {.pixel_format = "Mono12", .significant_bits = 12},
 }};
 
-// Empty for a format that is not on the driver gate.
 [[nodiscard]] constexpr std::optional<std::uint8_t> significant_bits(
     std::string_view pixel_format) noexcept
 {

@@ -1,0 +1,413 @@
+{
+  "round": 1,
+  "fixes": [
+    {
+      "id": "r1-1",
+      "status": "applied",
+      "reason": "Deleted the three private file paths above the detail forward declarations.",
+      "check": "Compared the three forward declarations with the base header. They are unchanged.",
+      "code_delta": 0,
+      "comment_delta": -3
+    },
+    {
+      "id": "r1-2",
+      "status": "applied",
+      "reason": "Replaced 17 comment lines on the option and status structs with the 7 one-liners of the finding. The finding estimated -12 lines.",
+      "check": "Read the public interface sketch in design section 8. It states the start gate, capacity, deadline, and status field rules.",
+      "code_delta": 0,
+      "comment_delta": -10
+    },
+    {
+      "id": "r1-3",
+      "status": "applied",
+      "reason": "Replaced 16 comment lines on Feed with 3 one-liners. The take comment cites design section 7, not section 8, because section 7 holds the consumer thread rule. The finding estimated -12 lines.",
+      "check": "Found the first-pull rule in design section 7, \"Source, subscription, and backpressure\", and the ownership rules in section 8.",
+      "code_delta": 0,
+      "comment_delta": -13
+    },
+    {
+      "id": "r1-4",
+      "status": "applied",
+      "reason": "Replaced 29 comment lines on AcquisitionController with the 9 lines of the finding. The finding estimated -19 lines.",
+      "check": "Read design section 8, \"Public interface\" and \"Lifecycle and shutdown\". They state each rule that the header no longer repeats.",
+      "code_delta": 0,
+      "comment_delta": -20
+    },
+    {
+      "id": "r1-5",
+      "status": "applied",
+      "reason": "Added noexcept to deadline_after and merged its three comment lines into one.",
+      "check": "Followed the three return paths. Each one uses only steady_clock::now and integer duration arithmetic, which do not throw.",
+      "code_delta": 0,
+      "comment_delta": -2
+    },
+    {
+      "id": "r1-6",
+      "status": "applied",
+      "reason": "Deleted the three comment lines in validate that restate the pixel_format and linger checks.",
+      "check": "Read both error texts in validate. Each text states the same rule as the deleted comment.",
+      "code_delta": 0,
+      "comment_delta": -3
+    },
+    {
+      "id": "r1-7",
+      "status": "applied",
+      "reason": "Deleted the four section banners in acquisition_controller.cpp and the blank line after each.",
+      "check": "Read vimbax_camera_gateway.cpp in full. It has no section banner.",
+      "code_delta": 0,
+      "comment_delta": -12
+    },
+    {
+      "id": "r1-8",
+      "status": "applied",
+      "reason": "Deleted the four deleted copy and move members and the defaulted destructor of Impl.",
+      "check": "Read StreamSession, a direct member of Impl. It deletes copy and move, so Impl stays non-copyable and non-movable.",
+      "code_delta": -5,
+      "comment_delta": 0
+    },
+    {
+      "id": "r1-9",
+      "status": "applied",
+      "reason": "Deleted two restating comments in Impl and cut the pin comment to one line. The worker-only comment on session stays.",
+      "check": "Followed Impl::open. The pinned shared_ptr still covers only post_request and ends before request->wait().",
+      "code_delta": 0,
+      "comment_delta": -3
+    },
+    {
+      "id": "r1-10",
+      "status": "applied",
+      "reason": "Moved the launch_worker call into the if statement, captured this in the worker body, and shortened the hook comment.",
+      "check": "Followed the destructor. It runs shutdown(), which returns only after the worker exits, before impl_ is destroyed. The class is not movable.",
+      "code_delta": -1,
+      "comment_delta": 0
+    },
+    {
+      "id": "r1-11",
+      "status": "applied",
+      "reason": "Cut the pin comment in AcquisitionController::shutdown to one line.",
+      "check": "Read the function after the change. The local shared_ptr still pins ControlBlock across control->shutdown().",
+      "code_delta": 0,
+      "comment_delta": -1
+    },
+    {
+      "id": "r1-12",
+      "status": "applied",
+      "reason": "Replaced the manual Feed move constructor with an out-of-line default.",
+      "check": "Read the two Feed members. Both are std::shared_ptr, so the memberwise move empties the source as design section 8, \"Subscription ownership\", rule 6 requires.",
+      "code_delta": -3,
+      "comment_delta": 0
+    },
+    {
+      "id": "r1-13",
+      "status": "applied",
+      "reason": "Cut 28 comment lines in control_block.hpp to the two-line ownership and lock-order comment. The two comments on the locked helpers stay.",
+      "check": "Checked that the new class comment keeps the one-mutex rule and the order mutex_ -> RequestState::mutex of invariant 1.",
+      "code_delta": 0,
+      "comment_delta": -26
+    },
+    {
+      "id": "r1-14",
+      "status": "applied",
+      "reason": "Deleted the declaration of ControlBlock::reported and its comment.",
+      "check": "Searched the package for reported(). The only caller was StreamSession::wedged_error, which r1-39 changes.",
+      "code_delta": -1,
+      "comment_delta": -1
+    },
+    {
+      "id": "r1-15",
+      "status": "applied",
+      "reason": "Deleted the Mutex alias and used std::mutex in Lock and mutex_.",
+      "check": "Searched the acquisition files for Mutex. Only Lock and mutex_ used the alias, and the class still has one mutex.",
+      "code_delta": -1,
+      "comment_delta": 0
+    },
+    {
+      "id": "r1-16",
+      "status": "applied",
+      "reason": "Wrapped the worker thread construction in launch_worker across two lines.",
+      "check": "Searched the changed files for lines over 100 columns. None remain, and the captures are unchanged.",
+      "code_delta": 1,
+      "comment_delta": 0
+    },
+    {
+      "id": "r1-17",
+      "status": "applied",
+      "reason": "Deleted the definition of ControlBlock::reported.",
+      "check": "Compared reported() with status(). Both copy reported_ under mutex_, and they differ only in state, which the one caller did not read.",
+      "code_delta": -5,
+      "comment_delta": 0
+    },
+    {
+      "id": "r1-18",
+      "status": "applied",
+      "reason": "Replaced the manual wait loop in await_init with the predicate overload and deleted its comment.",
+      "check": "Compared both forms. The overload tests init_result_ under the lock before each wait, so a result recorded before the wait is not lost.",
+      "code_delta": -2,
+      "comment_delta": -1
+    },
+    {
+      "id": "r1-19",
+      "status": "applied",
+      "reason": "Deleted the dividers and narration in control_block.cpp and cut the six lock comments to one line each.",
+      "check": "Read launch_worker, shutdown, and post_request after the change. Each lock scope is unchanged, and post_request still notifies inside mutex_.",
+      "code_delta": 0,
+      "comment_delta": -21
+    },
+    {
+      "id": "r1-20",
+      "status": "applied",
+      "reason": "Cut 27 comment lines in lease_link.hpp to 5 and kept the \"Guarded by mutex\" line.",
+      "check": "Compared the new comments with LeaseLink::release and close_subscription. The close still comes before the released_ exchange.",
+      "code_delta": 0,
+      "comment_delta": -22
+    },
+    {
+      "id": "r1-21",
+      "status": "applied",
+      "reason": "Added noexcept to the RequestState constructor declaration.",
+      "check": "Read the libstdc++ 13 headers. The mutex and condition_variable default constructors are noexcept, and the other members are scalars, a time point, and an empty optional.",
+      "code_delta": 0,
+      "comment_delta": 0
+    },
+    {
+      "id": "r1-22",
+      "status": "applied",
+      "reason": "Declared the private helper RequestState::finish that r1-26 uses.",
+      "check": "Read the stress test that uses RequestState directly. The constructor, mutex, and outcome that it uses stay public.",
+      "code_delta": 2,
+      "comment_delta": 0
+    },
+    {
+      "id": "r1-23",
+      "status": "applied",
+      "reason": "Replaced the switch in busy_error with one conditional expression.",
+      "check": "Compared both texts with the base and read ControllerStress.GetImageBusyMessage. The code and the texts are unchanged.",
+      "code_delta": -4,
+      "comment_delta": 0
+    },
+    {
+      "id": "r1-24",
+      "status": "applied",
+      "reason": "Added noexcept to the RequestState constructor definition, to match r1-21.",
+      "check": "Read the initializer list. It copies an enum, a size, and a steady_clock time point, and none of them throws.",
+      "code_delta": 0,
+      "comment_delta": 0
+    },
+    {
+      "id": "r1-25",
+      "status": "applied",
+      "reason": "Merged the two deadline returns of RequestState::wait and deleted the comment. The finding estimated -2 code lines.",
+      "check": "Followed the timeout, abandoned, and delivered paths. A timeout sets kAbandoned under the lock, and the next if returns kDeadlinePassed.",
+      "code_delta": -3,
+      "comment_delta": -1
+    },
+    {
+      "id": "r1-26",
+      "status": "applied",
+      "reason": "Moved the shared body of deliver and complete into RequestState::finish.",
+      "check": "Followed the early return, the deadline path, and the delivery path. The lock_guard ends before the parameter value on each path, so no undelivered Feed is destroyed under RequestState::mutex.",
+      "code_delta": -8,
+      "comment_delta": 0
+    },
+    {
+      "id": "r1-27",
+      "status": "applied",
+      "reason": "Replaced the abandoned_now flag in check_deadline with an explicit unlock before the notify.",
+      "check": "Followed all four outcomes of check_deadline. Each return value is unchanged, and notify_all still runs after the unlock.",
+      "code_delta": -5,
+      "comment_delta": 0
+    },
+    {
+      "id": "r1-28",
+      "status": "applied",
+      "reason": "Deleted the two dividers and the narration comment in lease_link.cpp.",
+      "check": "Read check_point and its test RecoveryChecksShutdown. The null request path stays, and design section 8 states the recovery rule.",
+      "code_delta": 0,
+      "comment_delta": -3
+    },
+    {
+      "id": "r1-29",
+      "status": "applied",
+      "reason": "Declared the private helper run_reconciliation_stop that r1-34 uses.",
+      "check": "Read both callers, stop_for_shutdown and recover_from_stream_failure. Both run only on the worker, so the helper needs no lock.",
+      "code_delta": 1,
+      "comment_delta": 0
+    },
+    {
+      "id": "r1-30",
+      "status": "applied",
+      "reason": "Deleted the declarations of call_check and StreamSession::publish_state_and_leases and one comment.",
+      "check": "Searched the package for both names. Each private wrapper had one call site, and r1-37 changes both sites.",
+      "code_delta": -2,
+      "comment_delta": -1
+    },
+    {
+      "id": "r1-31",
+      "status": "applied",
+      "reason": "Wrapped the readback_failure declaration across three lines.",
+      "check": "Compared the declaration with the definition in stream_session.cpp. The parameter types are unchanged, and no line is over 100 columns.",
+      "code_delta": 1,
+      "comment_delta": 0
+    },
+    {
+      "id": "r1-32",
+      "status": "applied",
+      "reason": "Cut 18 comment lines in stream_session.hpp to 3.",
+      "check": "Found the uses of error_recorded and admission_opened_at_. The kept comments match fail_start and the silence rule in design section 8.",
+      "code_delta": 0,
+      "comment_delta": -15
+    },
+    {
+      "id": "r1-33",
+      "status": "applied",
+      "reason": "Wrapped the return statement of StreamSession::failed across two lines.",
+      "check": "Searched the changed files for lines over 100 columns. None remain, and the initializer is unchanged.",
+      "code_delta": 1,
+      "comment_delta": 0
+    },
+    {
+      "id": "r1-34",
+      "status": "applied",
+      "reason": "Moved the three copies of the reconciliation stop into run_reconciliation_stop and replaced five comment lines with one. The finding estimated -5 code lines.",
+      "check": "Followed each branch against design section 8. kWedged shutdown makes one stop and keeps last_error, -3 skips the reconciliation stop, and recovery still tests leases_.empty().",
+      "code_delta": -6,
+      "comment_delta": -4
+    },
+    {
+      "id": "r1-35",
+      "status": "applied",
+      "reason": "Moved the any_of call in refuse into the if statement and removed the busy variable.",
+      "check": "Compared the predicates. Both compare only link->kind() with request.kind and do not read released().",
+      "code_delta": -1,
+      "comment_delta": 0
+    },
+    {
+      "id": "r1-36",
+      "status": "applied",
+      "reason": "Removed const from significant_bits and moved its error into the return value.",
+      "check": "Followed run_start_sequence. The error path returns at once, so nothing reads significant_bits after the move.",
+      "code_delta": 0,
+      "comment_delta": 0
+    },
+    {
+      "id": "r1-37",
+      "status": "applied",
+      "reason": "Inlined call_check in sync_profile and publish_state_and_leases in handle_request, and deleted both wrappers.",
+      "check": "Followed both call sites. The lambda outlives no reference, and the state and lease count still publish in one ControlBlock lock.",
+      "code_delta": -8,
+      "comment_delta": 0
+    },
+    {
+      "id": "r1-38",
+      "status": "applied",
+      "reason": "Used the count that std::erase_if returns in place of the saved size.",
+      "check": "Read std::erase_if for vector in libstdc++ 13. It returns the old size minus the new size.",
+      "code_delta": -2,
+      "comment_delta": 0
+    },
+    {
+      "id": "r1-39",
+      "status": "applied",
+      "reason": "Changed wedged_error to read ControlBlock::status() in place of reported().",
+      "check": "Compared both functions. wedged_error reads only last_error and last_reconciliation, and status() copies both unchanged.",
+      "code_delta": 0,
+      "comment_delta": 0
+    },
+    {
+      "id": "r1-40",
+      "status": "applied",
+      "reason": "Cut 58 comment lines in stream_session.cpp to 15. Also removed three blank lines that only separated the deleted step labels.",
+      "check": "Read the diff of stream_session.cpp in full. The comment edits change no statement, and the shutdown order matches design section 8, steps 1 to 5.",
+      "code_delta": 0,
+      "comment_delta": -43
+    },
+    {
+      "id": "r1-41",
+      "status": "applied",
+      "reason": "Deleted the feature_name declaration.",
+      "check": "Searched the package and its tests for feature_name. The only caller was describe_difference, which r1-46 changes.",
+      "code_delta": -1,
+      "comment_delta": 0
+    },
+    {
+      "id": "r1-42",
+      "status": "applied",
+      "reason": "Changed is_allowed to take std::string_view and format_list to take std::span<const std::string>.",
+      "check": "Read the two callers of each function. They pass std::string and std::vector<std::string>, which convert implicitly.",
+      "code_delta": 0,
+      "comment_delta": 0
+    },
+    {
+      "id": "r1-43",
+      "status": "applied",
+      "reason": "Cut 26 comment lines in profile_readback.hpp to 4 and kept the tolerance and empty-error comments.",
+      "check": "Compared the kept write rules with design section 8, \"Configuration order and readback\". The enable order and the TriggerSelector rule match.",
+      "code_delta": 0,
+      "comment_delta": -22
+    },
+    {
+      "id": "r1-44",
+      "status": "applied",
+      "reason": "Replaced checked_call, read_into, and select_frame_start with run_readback_call. The finding estimated -25 code lines, but the selector call in read_profile adds 2.",
+      "check": "Compared the eight calls with the readback table in design section 8. The order, the check before each call, and the stop at the first failure are unchanged.",
+      "code_delta": -23,
+      "comment_delta": -7
+    },
+    {
+      "id": "r1-45",
+      "status": "applied",
+      "reason": "Wrapped the mismatch signature across three lines.",
+      "check": "Searched the changed files for lines over 100 columns. None remain, and the parameter types are unchanged.",
+      "code_delta": 2,
+      "comment_delta": 0
+    },
+    {
+      "id": "r1-46",
+      "status": "applied",
+      "reason": "Passed each feature name directly to mismatch and deleted the second switch in feature_name.",
+      "check": "Matched the seven names in describe_difference with the seven cases of the deleted switch. The fallback text is still \"unknown differs\".",
+      "code_delta": -21,
+      "comment_delta": -1
+    },
+    {
+      "id": "r1-47",
+      "status": "applied",
+      "reason": "Changed the definitions of is_allowed and format_list to match r1-42.",
+      "check": "Read both bodies. The find compares std::string with std::string_view, and the loop uses only size() and operator[], which std::span has.",
+      "code_delta": 0,
+      "comment_delta": 0
+    },
+    {
+      "id": "r1-48",
+      "status": "applied",
+      "reason": "Cut the module, static storage, and TriggerSelector comments to one line each and deleted the tolerance repeat.",
+      "check": "Read the TriggerMode case of write_corrections. A kDriver error still skips the mode write, and a kGateway error still continues.",
+      "code_delta": 0,
+      "comment_delta": -4
+    },
+    {
+      "id": "r1-49",
+      "status": "applied",
+      "reason": "Cut 7 comment lines in controller_test_access.hpp to 2.",
+      "check": "Read design section 8, \"Controller test hooks\". It states the hook order rule and the queue count rule.",
+      "code_delta": 0,
+      "comment_delta": -5
+    },
+    {
+      "id": "r1-50",
+      "status": "applied",
+      "reason": "Cut 4 comment lines in stream_formats.hpp to 1. The line says \"Only these camera formats\" in place of \"Only Mono8 and Mono12\", because the gate also admits formats that this camera does not offer.",
+      "check": "Read design section 3, \"Image publishing\", item 5. The driver gate also admits Mono16, Bayer, Rgb8, Bgr8, and YUV422 formats.",
+      "code_delta": 0,
+      "comment_delta": -3
+    },
+    {
+      "id": "r1-51",
+      "status": "applied",
+      "reason": "Cut 7 comment lines in the step 5 CMake block to 2.",
+      "check": "Read the CMakeLists.txt diff. It changes only comment lines inside base lines 109 to 171.",
+      "code_delta": 0,
+      "comment_delta": -5
+    }
+  ]
+}
