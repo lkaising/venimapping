@@ -1,0 +1,23 @@
+# Size, comments, and complexity
+
+The runner writes this file after each stage that measures the code. A comment line is a line that holds a comment. The file banner, the CMake block labels, and the namespace closer comments do not count. Complexity is the total cognitive complexity that clang-tidy 20 gives.
+
+The reference code has 19 comment lines in 958 code lines, 0.020 comment lines per code line.
+
+### production
+
+| Stage | Code lines | Comment lines | Comment words | Code tokens | Complexity |
+|---|---|---|---|---|---|
+| baseline | 1710 | 322 | 3351 | 10852 | 186 |
+
+### cmake
+
+| Stage | Code lines | Comment lines | Comment words | Code tokens |
+|---|---|---|---|---|
+| baseline | 130 | 8 | 81 | 298 |
+
+### Lines of each file
+
+| Stage | `CMakeLists.txt` | `acquisition_controller.hpp` | `acquisition_controller.cpp` | `control_block.cpp` | `control_block.hpp` | `controller_test_access.hpp` | `lease_link.cpp` | `lease_link.hpp` | `profile_readback.cpp` | `profile_readback.hpp` | `stream_formats.hpp` | `stream_session.cpp` | `stream_session.hpp` |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| baseline | 187 | 190 | 285 | 308 | 128 | 31 | 175 | 123 | 338 | 103 | 43 | 592 | 117 |
