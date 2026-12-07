@@ -556,11 +556,9 @@ TEST(ControllerStress, TriggerSelectorTimeoutContinues)
 {
   Rig rig;
   rig.gateway.set_trigger_mode("FrameStart", "On");
-  ScriptedResult applied;
-  applied.apply = true;
   rig.gateway.script(GatewayMethod::kFeatureEnumSet,
                      "TriggerSelector",
-                     {applied, ScriptedResult::fail_applied(fake_gateway_timeout())});
+                     {ScriptedResult::ok(), ScriptedResult::fail_applied(fake_gateway_timeout())});
   ASSERT_TRUE(rig.start());
 
   const auto feed = rig.open();

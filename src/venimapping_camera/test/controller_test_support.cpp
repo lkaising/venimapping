@@ -184,6 +184,16 @@ LimitedThread::LimitedThread(std::function<void()> body)
 {
 }
 
+LimitedThread::~LimitedThread()
+{
+  // Longer than any controller call in these tests: the 5 s default feed_open deadline and
+  // the 2 s wait limit.
+  constexpr std::chrono::milliseconds kAbandonedJoinLimit{10000};
+  if (thread_.joinable()) {
+    join_within(kAbandonedJoinLimit, "a thread that the test did not join");
+  }
+}
+
 void LimitedThread::join_within(std::chrono::milliseconds limit, std::string_view what)
 {
   if (!done_.wait_for(limit)) {

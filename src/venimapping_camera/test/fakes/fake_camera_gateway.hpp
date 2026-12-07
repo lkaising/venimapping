@@ -11,6 +11,7 @@
 
 #include <condition_variable>
 #include <deque>
+#include <format>
 #include <functional>
 #include <map>
 #include <variant>
@@ -101,6 +102,14 @@ struct ScriptedResult {
     result.apply = true;
     return result;
   }
+  // The call succeeds and the camera applies it, as with no script. A test uses it to let
+  // one call through before a scripted failure of the same method.
+  [[nodiscard]] static ScriptedResult ok()
+  {
+    ScriptedResult result;
+    result.apply = true;
+    return result;
+  }
   // The call succeeds and changes nothing. A void method that the fake does not model
   // succeeds too.
   [[nodiscard]] static ScriptedResult ignore() { return ScriptedResult{}; }
@@ -113,6 +122,52 @@ struct ScriptedResult {
     return result;
   }
 };
+
+template <typename Value>
+inline constexpr bool kScriptable =
+    std::is_same_v<Value, bool> || std::is_same_v<Value, std::int64_t> ||
+    std::is_same_v<Value, double> || std::is_same_v<Value, std::string>;
+
+// Fails the test, because the script for method returns a value of another type.
+void report_scripted_type(std::string_view method);
+
+// The scripted return value, or nothing when the script gives none.
+template <typename Value>
+[[nodiscard]] std::optional<Value> scripted_value(const std::optional<ScriptedResult>& scripted,
+                                                  std::string_view method)
+{
+  static_assert(kScriptable<Value>);
+  if (!scripted || !scripted->value) {
+    return std::nullopt;
+  }
+  if (const auto* value = std::get_if<Value>(&*scripted->value)) {
+    return *value;
+  }
+  report_scripted_type(method);
+  return std::nullopt;
+}
+
+// The result of a method that the fake does not model. Without a script it is an error, so
+// an unexpected call shows in the result. A script supplies the result.
+template <typename Value>
+[[nodiscard]] Expected<Value> not_modeled(const std::optional<ScriptedResult>& scripted,
+                                          std::string_view method)
+{
+  if (scripted && scripted->error) {
+    return std::unexpected(*scripted->error);
+  }
+  if constexpr (std::is_void_v<Value>) {
+    if (scripted) {
+      return {};
+    }
+  } else if constexpr (kScriptable<Value>) {
+    if (auto value = scripted_value<Value>(scripted, method)) {
+      return *value;
+    }
+  }
+  return std::unexpected(Error::from_driver(
+      kVmbErrorInternalFault, std::format("the fake gateway does not model {}", method)));
+}
 
 // Starts with the phase 1 profile values, the stream stopped, and TriggerSelector on
 // AcquisitionStart, so a TriggerMode read without a selector write reads the wrong entry.
@@ -139,6 +194,9 @@ class FakeCameraGateway final : public CameraGateway {
   // Runs inside each stream_start after the delay and before the result, so a test can
   // inject frames before the reply, as the camera does.
   void on_stream_start(std::function<void()> callback);
+  // Runs inside each stream_stop after the delay and before the result, so a test can hold
+  // a stop at a known point.
+  void on_stream_stop(std::function<void()> callback);
 
   // --- Thread ---
   // Binds the calling thread, as the VimbaX gateway does. After the bind, a CameraGateway
@@ -150,7 +208,6 @@ class FakeCameraGateway final : public CameraGateway {
   [[nodiscard]] FakeStreamState stream_state() const;
   void set_enum(const std::string& name, std::string value);
   void set_trigger_mode(const std::string& selector, std::string mode);
-  void set_int(const std::string& name, std::int64_t value);
   void set_float(const std::string& name, double value);
   void set_bool(const std::string& name, bool value);
   [[nodiscard]] std::optional<double> float_value(const std::string& name) const;
@@ -168,45 +225,26 @@ class FakeCameraGateway final : public CameraGateway {
   void note(std::string entry);
   // True when calls() holds entry, false at the limit.
   [[nodiscard]] bool wait_for_call(const std::string& entry, std::chrono::milliseconds limit) const;
+  // True when calls() holds entry count times or more, false at the limit.
+  [[nodiscard]] bool wait_for_call_count(const std::string& entry,
+                                         std::size_t count,
+                                         std::chrono::milliseconds limit) const;
 
-  // --- CameraGateway ---
+  // --- CameraGateway, modeled ---
   [[nodiscard]] Expected<bool> connection_status() override;
   [[nodiscard]] Expected<CameraStatus> camera_status() override;
   [[nodiscard]] Expected<void> stream_start() override;
   [[nodiscard]] Expected<void> stream_stop() override;
-  [[nodiscard]] Expected<void> settings_save(const std::string& filename) override;
-  [[nodiscard]] Expected<void> settings_load(const std::string& filename) override;
-  [[nodiscard]] Expected<FeatureList> feature_list_get(FeatureModule feature_module) override;
-  [[nodiscard]] Expected<FeatureInfoList> feature_info_list_get(
-      const FeatureList& feature_list,
-      FeatureModule feature_module) override;
-  [[nodiscard]] Expected<FeatureAccessMode> feature_access_mode_get(
-      const std::string& feature_name,
-      FeatureModule feature_module) override;
   [[nodiscard]] Expected<std::int64_t> feature_int_get(const std::string& feature_name,
                                                        FeatureModule feature_module) override;
   [[nodiscard]] Expected<void> feature_int_set(const std::string& feature_name,
                                                std::int64_t value,
                                                FeatureModule feature_module) override;
-  [[nodiscard]] Expected<FeatureIntInfo> feature_int_info_get(
-      const std::string& feature_name,
-      FeatureModule feature_module) override;
   [[nodiscard]] Expected<double> feature_float_get(const std::string& feature_name,
                                                    FeatureModule feature_module) override;
   [[nodiscard]] Expected<void> feature_float_set(const std::string& feature_name,
                                                  double value,
                                                  FeatureModule feature_module) override;
-  [[nodiscard]] Expected<FeatureFloatInfo> feature_float_info_get(
-      const std::string& feature_name,
-      FeatureModule feature_module) override;
-  [[nodiscard]] Expected<std::string> feature_string_get(const std::string& feature_name,
-                                                         FeatureModule feature_module) override;
-  [[nodiscard]] Expected<void> feature_string_set(const std::string& feature_name,
-                                                  const std::string& value,
-                                                  FeatureModule feature_module) override;
-  [[nodiscard]] Expected<std::int64_t> feature_string_info_get(
-      const std::string& feature_name,
-      FeatureModule feature_module) override;
   [[nodiscard]] Expected<bool> feature_bool_get(const std::string& feature_name,
                                                 FeatureModule feature_module) override;
   [[nodiscard]] Expected<void> feature_bool_set(const std::string& feature_name,
@@ -217,29 +255,114 @@ class FakeCameraGateway final : public CameraGateway {
   [[nodiscard]] Expected<void> feature_enum_set(const std::string& feature_name,
                                                 const std::string& value,
                                                 FeatureModule feature_module) override;
-  [[nodiscard]] Expected<FeatureEnumInfo> feature_enum_info_get(
-      const std::string& feature_name,
-      FeatureModule feature_module) override;
-  [[nodiscard]] Expected<std::int64_t> feature_enum_as_int_get(
-      const std::string& feature_name,
-      const std::string& option,
-      FeatureModule feature_module) override;
-  [[nodiscard]] Expected<std::string> feature_enum_as_string_get(
-      const std::string& feature_name,
-      std::int64_t value,
-      FeatureModule feature_module) override;
+
+  // --- CameraGateway, not modeled. The controller makes none of these calls ---
+  [[nodiscard]] Expected<void> settings_save(const std::string& filename) override
+  {
+    return unmodeled<void>(GatewayMethod::kSettingsSave, "settings_save", {}, std::nullopt, filename);
+  }
+  [[nodiscard]] Expected<void> settings_load(const std::string& filename) override
+  {
+    return unmodeled<void>(GatewayMethod::kSettingsLoad, "settings_load", {}, std::nullopt, filename);
+  }
+  [[nodiscard]] Expected<FeatureList> feature_list_get(FeatureModule feature_module) override
+  {
+    return unmodeled<FeatureList>(GatewayMethod::kFeatureListGet, "feature_list_get", {}, feature_module);
+  }
+  [[nodiscard]] Expected<FeatureInfoList> feature_info_list_get(const FeatureList& feature_list,
+                                                                FeatureModule feature_module) override
+  {
+    return unmodeled<FeatureInfoList>(GatewayMethod::kFeatureInfoListGet, "feature_info_list_get", {},
+                                      feature_module, std::to_string(feature_list.names.size()));
+  }
+  [[nodiscard]] Expected<FeatureAccessMode> feature_access_mode_get(const std::string& feature_name,
+                                                                    FeatureModule feature_module) override
+  {
+    return unmodeled<FeatureAccessMode>(GatewayMethod::kFeatureAccessModeGet, "access_mode_get",
+                                        feature_name, feature_module);
+  }
+  [[nodiscard]] Expected<FeatureIntInfo> feature_int_info_get(const std::string& feature_name,
+                                                              FeatureModule feature_module) override
+  {
+    return unmodeled<FeatureIntInfo>(GatewayMethod::kFeatureIntInfoGet, "int_info_get", feature_name,
+                                     feature_module);
+  }
+  [[nodiscard]] Expected<FeatureFloatInfo> feature_float_info_get(const std::string& feature_name,
+                                                                  FeatureModule feature_module) override
+  {
+    return unmodeled<FeatureFloatInfo>(GatewayMethod::kFeatureFloatInfoGet, "float_info_get",
+                                       feature_name, feature_module);
+  }
+  [[nodiscard]] Expected<std::string> feature_string_get(const std::string& feature_name,
+                                                         FeatureModule feature_module) override
+  {
+    return unmodeled<std::string>(GatewayMethod::kFeatureStringGet, "string_get", feature_name,
+                                  feature_module);
+  }
+  [[nodiscard]] Expected<void> feature_string_set(const std::string& feature_name,
+                                                  const std::string& value,
+                                                  FeatureModule feature_module) override
+  {
+    return unmodeled<void>(GatewayMethod::kFeatureStringSet, "string_set", feature_name, feature_module,
+                           value);
+  }
+  [[nodiscard]] Expected<std::int64_t> feature_string_info_get(const std::string& feature_name,
+                                                               FeatureModule feature_module) override
+  {
+    return unmodeled<std::int64_t>(GatewayMethod::kFeatureStringInfoGet, "string_info_get",
+                                   feature_name, feature_module);
+  }
+  [[nodiscard]] Expected<FeatureEnumInfo> feature_enum_info_get(const std::string& feature_name,
+                                                                FeatureModule feature_module) override
+  {
+    return unmodeled<FeatureEnumInfo>(GatewayMethod::kFeatureEnumInfoGet, "enum_info_get",
+                                      feature_name, feature_module);
+  }
+  [[nodiscard]] Expected<std::int64_t> feature_enum_as_int_get(const std::string& feature_name,
+                                                               const std::string& option,
+                                                               FeatureModule feature_module) override
+  {
+    return unmodeled<std::int64_t>(GatewayMethod::kFeatureEnumAsIntGet, "enum_as_int_get",
+                                   feature_name, feature_module, option);
+  }
+  [[nodiscard]] Expected<std::string> feature_enum_as_string_get(const std::string& feature_name,
+                                                                 std::int64_t value,
+                                                                 FeatureModule feature_module) override
+  {
+    return unmodeled<std::string>(GatewayMethod::kFeatureEnumAsStringGet, "enum_as_string_get",
+                                  feature_name, feature_module, std::to_string(value));
+  }
   [[nodiscard]] Expected<void> feature_command_run(const std::string& feature_name,
-                                                   FeatureModule feature_module) override;
+                                                   FeatureModule feature_module) override
+  {
+    return unmodeled<void>(GatewayMethod::kFeatureCommandRun, "command_run", feature_name,
+                           feature_module);
+  }
   [[nodiscard]] Expected<bool> feature_command_is_done(const std::string& feature_name,
-                                                       FeatureModule feature_module) override;
+                                                       FeatureModule feature_module) override
+  {
+    return unmodeled<bool>(GatewayMethod::kFeatureCommandIsDone, "command_is_done", feature_name,
+                           feature_module);
+  }
   [[nodiscard]] Expected<FeatureRawValue> feature_raw_get(const std::string& feature_name,
-                                                          FeatureModule feature_module) override;
+                                                          FeatureModule feature_module) override
+  {
+    return unmodeled<FeatureRawValue>(GatewayMethod::kFeatureRawGet, "raw_get", feature_name,
+                                      feature_module);
+  }
   [[nodiscard]] Expected<void> feature_raw_set(const std::string& feature_name,
                                                const FeatureRawValue& value,
-                                               FeatureModule feature_module) override;
-  [[nodiscard]] Expected<std::int64_t> feature_raw_info_get(
-      const std::string& feature_name,
-      FeatureModule feature_module) override;
+                                               FeatureModule feature_module) override
+  {
+    return unmodeled<void>(GatewayMethod::kFeatureRawSet, "raw_set", feature_name, feature_module,
+                           std::to_string(value.bytes.size()));
+  }
+  [[nodiscard]] Expected<std::int64_t> feature_raw_info_get(const std::string& feature_name,
+                                                            FeatureModule feature_module) override
+  {
+    return unmodeled<std::int64_t>(GatewayMethod::kFeatureRawInfoGet, "raw_info_get", feature_name,
+                                   feature_module);
+  }
 
  private:
   using CallKey = std::pair<GatewayMethod, std::string>;
@@ -260,6 +383,35 @@ class FakeCameraGateway final : public CameraGateway {
   [[nodiscard]] Expected<void> stream_call(GatewayMethod method,
                                            std::string_view entry,
                                            FakeStreamState target);
+  // The getters and setters of the four feature types. lookup and store run in mutex_.
+  template <typename Value, typename Lookup>
+  [[nodiscard]] Expected<Value> get_feature(GatewayMethod method,
+                                            std::string_view verb,
+                                            const std::string& feature_name,
+                                            FeatureModule module,
+                                            const Lookup& lookup);
+  template <typename Value, typename Store>
+  [[nodiscard]] Expected<void> set_feature(GatewayMethod method,
+                                           std::string_view verb,
+                                           const std::string& feature_name,
+                                           const Value& value,
+                                           FeatureModule module,
+                                           const Store& store);
+  // Logs a call that the fake does not model, as "verb feature detail".
+  [[nodiscard]] std::optional<ScriptedResult> begin_unmodeled(GatewayMethod method,
+                                                              std::string_view verb,
+                                                              const std::string& feature,
+                                                              std::optional<FeatureModule> module,
+                                                              std::string_view detail);
+  template <typename Value>
+  [[nodiscard]] Expected<Value> unmodeled(GatewayMethod method,
+                                          std::string_view verb,
+                                          const std::string& feature,
+                                          std::optional<FeatureModule> module,
+                                          std::string_view detail = {})
+  {
+    return not_modeled<Value>(begin_unmodeled(method, verb, feature, module, detail), verb);
+  }
 
   mutable std::mutex mutex_;
   mutable std::condition_variable logged_;
@@ -269,6 +421,7 @@ class FakeCameraGateway final : public CameraGateway {
   std::map<CallKey, std::deque<ScriptedResult>> scripts_;
   std::map<CallKey, std::chrono::milliseconds> delays_;
   std::function<void()> on_stream_start_;
+  std::function<void()> on_stream_stop_;
   // Empty until bind_to_current_thread().
   std::thread::id bound_thread_;
 

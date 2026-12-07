@@ -214,6 +214,12 @@ bool ControlBlock::stop_requested() const
   return stop_requested_;
 }
 
+std::size_t ControlBlock::queued_requests() const
+{
+  const std::lock_guard lock{queue_mutex_};
+  return requests_.size();
+}
+
 void ControlBlock::fail_pending(const Error& error)
 {
   const std::lock_guard lock{queue_mutex_};

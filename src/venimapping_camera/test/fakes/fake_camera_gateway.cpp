@@ -11,6 +11,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <format>
 
 namespace venimapping::camera::fakes {
@@ -39,68 +40,46 @@ constexpr std::string_view kFrameRate = "AcquisitionFrameRate";
 }
 
 template <typename Value>
-inline constexpr bool kScriptable =
-    std::is_same_v<Value, bool> || std::is_same_v<Value, std::int64_t> ||
-    std::is_same_v<Value, double> || std::is_same_v<Value, std::string>;
+using FeatureMap = std::map<std::string, Value, std::less<>>;
 
-// The scripted return value, or nothing when the script gives none.
+// The value of name in a feature map, without a test failure when it is missing.
 template <typename Value>
-[[nodiscard]] std::optional<Value> scripted_value(const std::optional<ScriptedResult>& scripted,
-                                                  std::string_view method)
+[[nodiscard]] std::optional<Value> lookup(const FeatureMap<Value>& values, const std::string& name)
 {
-  static_assert(kScriptable<Value>);
-  if (!scripted || !scripted->value) {
-    return std::nullopt;
-  }
-  if (const auto* value = std::get_if<Value>(&*scripted->value)) {
-    return *value;
-  }
-  ADD_FAILURE() << "the script for " << method << " returns a value of another type";
-  return std::nullopt;
+  const auto found = values.find(name);
+  return found == values.end() ? std::nullopt : std::optional<Value>{found->second};
 }
 
-// The controller has no use for these calls. Without a script the fake returns an error,
-// so an unexpected call shows in the result. A script supplies the result.
+// The value of name in a feature map, for a getter that the controller calls.
 template <typename Value>
-[[nodiscard]] Expected<Value> not_modeled(const std::optional<ScriptedResult>& scripted,
-                                          std::string_view method)
+[[nodiscard]] Expected<Value> find_value(const FeatureMap<Value>& values, const std::string& name)
 {
-  if (scripted && scripted->error) {
-    return std::unexpected(*scripted->error);
+  if (auto value = lookup(values, name)) {
+    return *std::move(value);
   }
-  if constexpr (std::is_void_v<Value>) {
-    if (scripted) {
-      return {};
-    }
-  } else if constexpr (kScriptable<Value>) {
-    if (auto value = scripted_value<Value>(scripted, method)) {
-      return *value;
-    }
-  }
-  return std::unexpected(Error::from_driver(
-      kVmbErrorInternalFault, std::format("the fake gateway does not model {}", method)));
+  return std::unexpected(unknown_feature(name));
 }
 
-[[nodiscard]] Expected<void> scripted_error_or_success(const std::optional<ScriptedResult>& scripted)
+// Writes value to name in a typed feature map.
+template <typename Value>
+[[nodiscard]] Expected<void> store_value(FeatureMap<Value>& values,
+                                         const std::string& name,
+                                         const Value& value)
 {
-  if (scripted && scripted->error) {
-    return std::unexpected(*scripted->error);
+  const auto found = values.find(name);
+  if (found == values.end()) {
+    return std::unexpected(unknown_feature(name));
   }
+  found->second = value;
   return {};
 }
 
-// A scripted error still returns, because a gateway timeout hides the camera answer. The
-// camera refusal leaves the value unchanged and replaces a scripted success.
-[[nodiscard]] Expected<void> refused_write(const std::optional<ScriptedResult>& scripted,
-                                           Error refusal)
-{
-  if (scripted && scripted->error) {
-    return std::unexpected(*scripted->error);
-  }
-  return std::unexpected(std::move(refusal));
-}
-
 }  // namespace
+
+void report_scripted_type(std::string_view method)
+{
+  ADD_FAILURE() << "the script for " << method << " returns a value of another type";
+}
 
 Error fake_driver_error(std::int32_t code)
 {
@@ -160,6 +139,12 @@ void FakeCameraGateway::on_stream_start(std::function<void()> callback)
   on_stream_start_ = std::move(callback);
 }
 
+void FakeCameraGateway::on_stream_stop(std::function<void()> callback)
+{
+  const std::lock_guard lock{mutex_};
+  on_stream_stop_ = std::move(callback);
+}
+
 // --- Thread --------------------------------------------------------------------
 
 void FakeCameraGateway::bind_to_current_thread()
@@ -194,12 +179,6 @@ void FakeCameraGateway::set_trigger_mode(const std::string& selector, std::strin
   trigger_modes_[selector] = std::move(mode);
 }
 
-void FakeCameraGateway::set_int(const std::string& name, std::int64_t value)
-{
-  const std::lock_guard lock{mutex_};
-  ints_[name] = value;
-}
-
 void FakeCameraGateway::set_float(const std::string& name, double value)
 {
   const std::lock_guard lock{mutex_};
@@ -215,21 +194,13 @@ void FakeCameraGateway::set_bool(const std::string& name, bool value)
 std::optional<double> FakeCameraGateway::float_value(const std::string& name) const
 {
   const std::lock_guard lock{mutex_};
-  const auto found = floats_.find(name);
-  if (found == floats_.end()) {
-    return std::nullopt;
-  }
-  return found->second;
+  return lookup(floats_, name);
 }
 
 std::optional<std::string> FakeCameraGateway::trigger_mode(const std::string& selector) const
 {
   const std::lock_guard lock{mutex_};
-  const auto found = trigger_modes_.find(selector);
-  if (found == trigger_modes_.end()) {
-    return std::nullopt;
-  }
-  return found->second;
+  return lookup(trigger_modes_, selector);
 }
 
 // --- Log -----------------------------------------------------------------------
@@ -265,9 +236,16 @@ void FakeCameraGateway::note(std::string entry)
 bool FakeCameraGateway::wait_for_call(const std::string& entry,
                                       std::chrono::milliseconds limit) const
 {
+  return wait_for_call_count(entry, 1, limit);
+}
+
+bool FakeCameraGateway::wait_for_call_count(const std::string& entry,
+                                            std::size_t count,
+                                            std::chrono::milliseconds limit) const
+{
   std::unique_lock lock{mutex_};
-  return logged_.wait_for(lock, limit, [this, &entry] {
-    return std::ranges::find(calls_, entry) != calls_.end();
+  return logged_.wait_for(lock, limit, [this, &entry, count] {
+    return static_cast<std::size_t>(std::ranges::count(calls_, entry)) >= count;
   });
 }
 
@@ -310,13 +288,11 @@ std::optional<ScriptedResult> FakeCameraGateway::pop_script(GatewayMethod method
                                                             const std::string& feature)
 {
   for (const CallKey& key : {CallKey{method, feature}, CallKey{method, std::string{}}}) {
-    const auto found = scripts_.find(key);
-    if (found == scripts_.end() || found->second.empty()) {
-      continue;
+    if (const auto found = scripts_.find(key); found != scripts_.end() && !found->second.empty()) {
+      ScriptedResult next = std::move(found->second.front());
+      found->second.pop_front();
+      return next;
     }
-    ScriptedResult next = std::move(found->second.front());
-    found->second.pop_front();
-    return next;
   }
   return std::nullopt;
 }
@@ -325,13 +301,11 @@ std::chrono::milliseconds FakeCameraGateway::pop_delay(GatewayMethod method,
                                                        const std::string& feature)
 {
   for (const CallKey& key : {CallKey{method, feature}, CallKey{method, std::string{}}}) {
-    const auto found = delays_.find(key);
-    if (found == delays_.end()) {
-      continue;
+    if (const auto found = delays_.find(key); found != delays_.end()) {
+      const std::chrono::milliseconds duration = found->second;
+      delays_.erase(found);
+      return duration;
     }
-    const std::chrono::milliseconds duration = found->second;
-    delays_.erase(found);
-    return duration;
   }
   return std::chrono::milliseconds::zero();
 }
@@ -362,15 +336,13 @@ Expected<void> FakeCameraGateway::stream_call(GatewayMethod method,
                                               FakeStreamState target)
 {
   const auto scripted = begin_call(method, std::string{}, std::string{entry}, std::nullopt);
-  if (method == GatewayMethod::kStreamStart) {
-    std::function<void()> callback;
-    {
-      const std::lock_guard lock{mutex_};
-      callback = on_stream_start_;
-    }
-    if (callback) {
-      callback();
-    }
+  std::function<void()> callback;
+  {
+    const std::lock_guard lock{mutex_};
+    callback = method == GatewayMethod::kStreamStart ? on_stream_start_ : on_stream_stop_;
+  }
+  if (callback) {
+    callback();
   }
 
   const std::lock_guard lock{mutex_};
@@ -393,6 +365,68 @@ Expected<void> FakeCameraGateway::stream_call(GatewayMethod method,
     stream_state_ = target;
   }
   return {};
+}
+
+template <typename Value, typename Lookup>
+Expected<Value> FakeCameraGateway::get_feature(GatewayMethod method,
+                                               std::string_view verb,
+                                               const std::string& feature_name,
+                                               FeatureModule module,
+                                               const Lookup& lookup)
+{
+  const auto scripted =
+      begin_call(method, feature_name, std::format("{} {}", verb, feature_name), module);
+  if (scripted && scripted->error) {
+    return std::unexpected(*scripted->error);
+  }
+  if (auto value = scripted_value<Value>(scripted, verb)) {
+    return *value;
+  }
+  const std::lock_guard lock{mutex_};
+  return lookup();
+}
+
+template <typename Value, typename Store>
+Expected<void> FakeCameraGateway::set_feature(GatewayMethod method,
+                                              std::string_view verb,
+                                              const std::string& feature_name,
+                                              const Value& value,
+                                              FeatureModule module,
+                                              const Store& store)
+{
+  const auto scripted = begin_call(
+      method, feature_name, std::format("{} {} {}", verb, feature_name, value), module);
+  const std::optional<Error> scripted_error = scripted ? scripted->error : std::nullopt;
+  const std::lock_guard lock{mutex_};
+  // A scripted error still returns, because a gateway timeout hides the camera answer. The
+  // camera refusal leaves the value unchanged and replaces a scripted success.
+  if (auto refusal = write_refusal(feature_name)) {
+    return std::unexpected(scripted_error.value_or(std::move(*refusal)));
+  }
+  if (!scripted || scripted->apply) {
+    if (auto stored = store(); !stored) {
+      return stored;
+    }
+  }
+  if (scripted_error) {
+    return std::unexpected(*scripted_error);
+  }
+  return {};
+}
+
+std::optional<ScriptedResult> FakeCameraGateway::begin_unmodeled(GatewayMethod method,
+                                                                 std::string_view verb,
+                                                                 const std::string& feature,
+                                                                 std::optional<FeatureModule> module,
+                                                                 std::string_view detail)
+{
+  std::string entry{verb};
+  for (const std::string_view part : {std::string_view{feature}, detail}) {
+    if (!part.empty()) {
+      entry += std::format(" {}", part);
+    }
+  }
+  return begin_call(method, feature, std::move(entry), module);
 }
 
 // --- CameraGateway --------------------------------------------------------------
@@ -428,378 +462,93 @@ Expected<void> FakeCameraGateway::stream_stop()
   return stream_call(GatewayMethod::kStreamStop, "stream_stop", FakeStreamState::kStopped);
 }
 
-Expected<void> FakeCameraGateway::settings_save(const std::string& filename)
-{
-  const auto scripted = begin_call(GatewayMethod::kSettingsSave,
-                                   std::string{},
-                                   std::format("settings_save {}", filename),
-                                   std::nullopt);
-  return not_modeled<void>(scripted, "settings_save");
-}
-
-Expected<void> FakeCameraGateway::settings_load(const std::string& filename)
-{
-  const auto scripted = begin_call(GatewayMethod::kSettingsLoad,
-                                   std::string{},
-                                   std::format("settings_load {}", filename),
-                                   std::nullopt);
-  return not_modeled<void>(scripted, "settings_load");
-}
-
-Expected<FeatureList> FakeCameraGateway::feature_list_get(FeatureModule feature_module)
-{
-  const auto scripted =
-      begin_call(GatewayMethod::kFeatureListGet, std::string{}, "feature_list_get", feature_module);
-  return not_modeled<FeatureList>(scripted, "feature_list_get");
-}
-
-Expected<FeatureInfoList> FakeCameraGateway::feature_info_list_get(
-    const FeatureList& feature_list,
-    FeatureModule feature_module)
-{
-  const auto scripted = begin_call(GatewayMethod::kFeatureInfoListGet,
-                                   std::string{},
-                                   std::format("feature_info_list_get {}", feature_list.names.size()),
-                                   feature_module);
-  return not_modeled<FeatureInfoList>(scripted, "feature_info_list_get");
-}
-
-Expected<FeatureAccessMode> FakeCameraGateway::feature_access_mode_get(
-    const std::string& feature_name,
-    FeatureModule feature_module)
-{
-  const auto scripted = begin_call(GatewayMethod::kFeatureAccessModeGet,
-                                   feature_name,
-                                   std::format("access_mode_get {}", feature_name),
-                                   feature_module);
-  return not_modeled<FeatureAccessMode>(scripted, "feature_access_mode_get");
-}
-
 Expected<std::int64_t> FakeCameraGateway::feature_int_get(const std::string& feature_name,
                                                           FeatureModule feature_module)
 {
-  const auto scripted = begin_call(GatewayMethod::kFeatureIntGet,
-                                   feature_name,
-                                   std::format("int_get {}", feature_name),
-                                   feature_module);
-  if (scripted && scripted->error) {
-    return std::unexpected(*scripted->error);
-  }
-  if (auto value = scripted_value<std::int64_t>(scripted, "feature_int_get")) {
-    return *value;
-  }
-  const std::lock_guard lock{mutex_};
-  const auto found = ints_.find(feature_name);
-  if (found == ints_.end()) {
-    return std::unexpected(unknown_feature(feature_name));
-  }
-  return found->second;
+  return get_feature<std::int64_t>(GatewayMethod::kFeatureIntGet, "int_get", feature_name,
+                                   feature_module, [this, &feature_name] {
+                                     return find_value(ints_, feature_name);
+                                   });
 }
 
 Expected<void> FakeCameraGateway::feature_int_set(const std::string& feature_name,
                                                   std::int64_t value,
                                                   FeatureModule feature_module)
 {
-  const auto scripted = begin_call(GatewayMethod::kFeatureIntSet,
-                                   feature_name,
-                                   std::format("int_set {} {}", feature_name, value),
-                                   feature_module);
-  const std::lock_guard lock{mutex_};
-  if (auto refusal = write_refusal(feature_name)) {
-    return refused_write(scripted, std::move(*refusal));
-  }
-  if (scripted && !scripted->apply) {
-    return scripted_error_or_success(scripted);
-  }
-  const auto found = ints_.find(feature_name);
-  if (found == ints_.end()) {
-    return std::unexpected(unknown_feature(feature_name));
-  }
-  found->second = value;
-  return scripted_error_or_success(scripted);
-}
-
-Expected<FeatureIntInfo> FakeCameraGateway::feature_int_info_get(const std::string& feature_name,
-                                                                 FeatureModule feature_module)
-{
-  const auto scripted = begin_call(GatewayMethod::kFeatureIntInfoGet,
-                                   feature_name,
-                                   std::format("int_info_get {}", feature_name),
-                                   feature_module);
-  return not_modeled<FeatureIntInfo>(scripted, "feature_int_info_get");
+  return set_feature(GatewayMethod::kFeatureIntSet, "int_set", feature_name, value,
+                     feature_module, [this, &feature_name, value] {
+                       return store_value(ints_, feature_name, value);
+                     });
 }
 
 Expected<double> FakeCameraGateway::feature_float_get(const std::string& feature_name,
                                                       FeatureModule feature_module)
 {
-  const auto scripted = begin_call(GatewayMethod::kFeatureFloatGet,
-                                   feature_name,
-                                   std::format("float_get {}", feature_name),
-                                   feature_module);
-  if (scripted && scripted->error) {
-    return std::unexpected(*scripted->error);
-  }
-  if (auto value = scripted_value<double>(scripted, "feature_float_get")) {
-    return *value;
-  }
-  const std::lock_guard lock{mutex_};
-  const auto found = floats_.find(feature_name);
-  if (found == floats_.end()) {
-    return std::unexpected(unknown_feature(feature_name));
-  }
-  return found->second;
+  return get_feature<double>(GatewayMethod::kFeatureFloatGet, "float_get", feature_name,
+                             feature_module, [this, &feature_name] {
+                               return find_value(floats_, feature_name);
+                             });
 }
 
 Expected<void> FakeCameraGateway::feature_float_set(const std::string& feature_name,
                                                     double value,
                                                     FeatureModule feature_module)
 {
-  const auto scripted = begin_call(GatewayMethod::kFeatureFloatSet,
-                                   feature_name,
-                                   std::format("float_set {} {}", feature_name, value),
-                                   feature_module);
-  const std::lock_guard lock{mutex_};
-  if (auto refusal = write_refusal(feature_name)) {
-    return refused_write(scripted, std::move(*refusal));
-  }
-  if (scripted && !scripted->apply) {
-    return scripted_error_or_success(scripted);
-  }
-  const auto found = floats_.find(feature_name);
-  if (found == floats_.end()) {
-    return std::unexpected(unknown_feature(feature_name));
-  }
-  found->second = value;
-  return scripted_error_or_success(scripted);
-}
-
-Expected<FeatureFloatInfo> FakeCameraGateway::feature_float_info_get(
-    const std::string& feature_name,
-    FeatureModule feature_module)
-{
-  const auto scripted = begin_call(GatewayMethod::kFeatureFloatInfoGet,
-                                   feature_name,
-                                   std::format("float_info_get {}", feature_name),
-                                   feature_module);
-  return not_modeled<FeatureFloatInfo>(scripted, "feature_float_info_get");
-}
-
-Expected<std::string> FakeCameraGateway::feature_string_get(const std::string& feature_name,
-                                                            FeatureModule feature_module)
-{
-  const auto scripted = begin_call(GatewayMethod::kFeatureStringGet,
-                                   feature_name,
-                                   std::format("string_get {}", feature_name),
-                                   feature_module);
-  return not_modeled<std::string>(scripted, "feature_string_get");
-}
-
-Expected<void> FakeCameraGateway::feature_string_set(const std::string& feature_name,
-                                                     const std::string& value,
-                                                     FeatureModule feature_module)
-{
-  const auto scripted = begin_call(GatewayMethod::kFeatureStringSet,
-                                   feature_name,
-                                   std::format("string_set {} {}", feature_name, value),
-                                   feature_module);
-  return not_modeled<void>(scripted, "feature_string_set");
-}
-
-Expected<std::int64_t> FakeCameraGateway::feature_string_info_get(
-    const std::string& feature_name,
-    FeatureModule feature_module)
-{
-  const auto scripted = begin_call(GatewayMethod::kFeatureStringInfoGet,
-                                   feature_name,
-                                   std::format("string_info_get {}", feature_name),
-                                   feature_module);
-  return not_modeled<std::int64_t>(scripted, "feature_string_info_get");
+  return set_feature(GatewayMethod::kFeatureFloatSet, "float_set", feature_name, value,
+                     feature_module, [this, &feature_name, value] {
+                       return store_value(floats_, feature_name, value);
+                     });
 }
 
 Expected<bool> FakeCameraGateway::feature_bool_get(const std::string& feature_name,
                                                    FeatureModule feature_module)
 {
-  const auto scripted = begin_call(GatewayMethod::kFeatureBoolGet,
-                                   feature_name,
-                                   std::format("bool_get {}", feature_name),
-                                   feature_module);
-  if (scripted && scripted->error) {
-    return std::unexpected(*scripted->error);
-  }
-  if (auto value = scripted_value<bool>(scripted, "feature_bool_get")) {
-    return *value;
-  }
-  const std::lock_guard lock{mutex_};
-  const auto found = bools_.find(feature_name);
-  if (found == bools_.end()) {
-    return std::unexpected(unknown_feature(feature_name));
-  }
-  return found->second;
+  return get_feature<bool>(GatewayMethod::kFeatureBoolGet, "bool_get", feature_name,
+                           feature_module, [this, &feature_name] {
+                             return find_value(bools_, feature_name);
+                           });
 }
 
 Expected<void> FakeCameraGateway::feature_bool_set(const std::string& feature_name,
                                                    bool value,
                                                    FeatureModule feature_module)
 {
-  const auto scripted = begin_call(GatewayMethod::kFeatureBoolSet,
-                                   feature_name,
-                                   std::format("bool_set {} {}", feature_name, value),
-                                   feature_module);
-  const std::lock_guard lock{mutex_};
-  if (auto refusal = write_refusal(feature_name)) {
-    return refused_write(scripted, std::move(*refusal));
-  }
-  if (scripted && !scripted->apply) {
-    return scripted_error_or_success(scripted);
-  }
-  const auto found = bools_.find(feature_name);
-  if (found == bools_.end()) {
-    return std::unexpected(unknown_feature(feature_name));
-  }
-  found->second = value;
-  return scripted_error_or_success(scripted);
+  return set_feature(GatewayMethod::kFeatureBoolSet, "bool_set", feature_name, value,
+                     feature_module, [this, &feature_name, value] {
+                       return store_value(bools_, feature_name, value);
+                     });
 }
 
 Expected<std::string> FakeCameraGateway::feature_enum_get(const std::string& feature_name,
                                                           FeatureModule feature_module)
 {
-  const auto scripted = begin_call(GatewayMethod::kFeatureEnumGet,
-                                   feature_name,
-                                   std::format("enum_get {}", feature_name),
-                                   feature_module);
-  if (scripted && scripted->error) {
-    return std::unexpected(*scripted->error);
-  }
-  if (auto value = scripted_value<std::string>(scripted, "feature_enum_get")) {
-    return *value;
-  }
-  const std::lock_guard lock{mutex_};
-  if (feature_name == kTriggerMode) {
-    // The mode of the current selector, which is the wrong entry without a selector write.
-    const auto selector = enums_.find(kTriggerSelector);
-    if (selector != enums_.end()) {
-      const auto mode = trigger_modes_.find(selector->second);
-      if (mode != trigger_modes_.end()) {
-        return mode->second;
-      }
-    }
-    return std::unexpected(unknown_feature(feature_name));
-  }
-  const auto found = enums_.find(feature_name);
-  if (found == enums_.end()) {
-    return std::unexpected(unknown_feature(feature_name));
-  }
-  return found->second;
+  return get_feature<std::string>(
+      GatewayMethod::kFeatureEnumGet, "enum_get", feature_name, feature_module,
+      [this, &feature_name]() -> Expected<std::string> {
+        if (feature_name != kTriggerMode) {
+          return find_value(enums_, feature_name);
+        }
+        // The mode of the current selector, which is the wrong entry without a selector write.
+        const auto selector = enums_.find(kTriggerSelector);
+        if (selector == enums_.end()) {
+          return std::unexpected(unknown_feature(feature_name));
+        }
+        return find_value(trigger_modes_, selector->second);
+      });
 }
 
 Expected<void> FakeCameraGateway::feature_enum_set(const std::string& feature_name,
                                                    const std::string& value,
                                                    FeatureModule feature_module)
 {
-  const auto scripted = begin_call(GatewayMethod::kFeatureEnumSet,
-                                   feature_name,
-                                   std::format("enum_set {} {}", feature_name, value),
-                                   feature_module);
-  const std::lock_guard lock{mutex_};
-  if (auto refusal = write_refusal(feature_name)) {
-    return refused_write(scripted, std::move(*refusal));
-  }
-  if (scripted && !scripted->apply) {
-    return scripted_error_or_success(scripted);
-  }
-  if (feature_name == kTriggerMode) {
-    trigger_modes_[enums_[std::string{kTriggerSelector}]] = value;
-  } else if (const auto found = enums_.find(feature_name); found != enums_.end()) {
-    found->second = value;
-  } else {
-    return std::unexpected(unknown_feature(feature_name));
-  }
-  return scripted_error_or_success(scripted);
-}
-
-Expected<FeatureEnumInfo> FakeCameraGateway::feature_enum_info_get(
-    const std::string& feature_name,
-    FeatureModule feature_module)
-{
-  const auto scripted = begin_call(GatewayMethod::kFeatureEnumInfoGet,
-                                   feature_name,
-                                   std::format("enum_info_get {}", feature_name),
-                                   feature_module);
-  return not_modeled<FeatureEnumInfo>(scripted, "feature_enum_info_get");
-}
-
-Expected<std::int64_t> FakeCameraGateway::feature_enum_as_int_get(const std::string& feature_name,
-                                                                  const std::string& option,
-                                                                  FeatureModule feature_module)
-{
-  const auto scripted = begin_call(GatewayMethod::kFeatureEnumAsIntGet,
-                                   feature_name,
-                                   std::format("enum_as_int_get {} {}", feature_name, option),
-                                   feature_module);
-  return not_modeled<std::int64_t>(scripted, "feature_enum_as_int_get");
-}
-
-Expected<std::string> FakeCameraGateway::feature_enum_as_string_get(
-    const std::string& feature_name,
-    std::int64_t value,
-    FeatureModule feature_module)
-{
-  const auto scripted = begin_call(GatewayMethod::kFeatureEnumAsStringGet,
-                                   feature_name,
-                                   std::format("enum_as_string_get {} {}", feature_name, value),
-                                   feature_module);
-  return not_modeled<std::string>(scripted, "feature_enum_as_string_get");
-}
-
-Expected<void> FakeCameraGateway::feature_command_run(const std::string& feature_name,
-                                                      FeatureModule feature_module)
-{
-  const auto scripted = begin_call(GatewayMethod::kFeatureCommandRun,
-                                   feature_name,
-                                   std::format("command_run {}", feature_name),
-                                   feature_module);
-  return not_modeled<void>(scripted, "feature_command_run");
-}
-
-Expected<bool> FakeCameraGateway::feature_command_is_done(const std::string& feature_name,
-                                                          FeatureModule feature_module)
-{
-  const auto scripted = begin_call(GatewayMethod::kFeatureCommandIsDone,
-                                   feature_name,
-                                   std::format("command_is_done {}", feature_name),
-                                   feature_module);
-  return not_modeled<bool>(scripted, "feature_command_is_done");
-}
-
-Expected<FeatureRawValue> FakeCameraGateway::feature_raw_get(const std::string& feature_name,
-                                                             FeatureModule feature_module)
-{
-  const auto scripted = begin_call(GatewayMethod::kFeatureRawGet,
-                                   feature_name,
-                                   std::format("raw_get {}", feature_name),
-                                   feature_module);
-  return not_modeled<FeatureRawValue>(scripted, "feature_raw_get");
-}
-
-Expected<void> FakeCameraGateway::feature_raw_set(const std::string& feature_name,
-                                                  const FeatureRawValue& value,
-                                                  FeatureModule feature_module)
-{
-  const auto scripted = begin_call(GatewayMethod::kFeatureRawSet,
-                                   feature_name,
-                                   std::format("raw_set {} {}", feature_name, value.bytes.size()),
-                                   feature_module);
-  return not_modeled<void>(scripted, "feature_raw_set");
-}
-
-Expected<std::int64_t> FakeCameraGateway::feature_raw_info_get(const std::string& feature_name,
-                                                               FeatureModule feature_module)
-{
-  const auto scripted = begin_call(GatewayMethod::kFeatureRawInfoGet,
-                                   feature_name,
-                                   std::format("raw_info_get {}", feature_name),
-                                   feature_module);
-  return not_modeled<std::int64_t>(scripted, "feature_raw_info_get");
+  return set_feature(GatewayMethod::kFeatureEnumSet, "enum_set", feature_name, value,
+                     feature_module, [this, &feature_name, &value]() -> Expected<void> {
+                       if (feature_name != kTriggerMode) {
+                         return store_value(enums_, feature_name, value);
+                       }
+                       trigger_modes_[enums_[std::string{kTriggerSelector}]] = value;
+                       return {};
+                     });
 }
 
 }  // namespace venimapping::camera::fakes

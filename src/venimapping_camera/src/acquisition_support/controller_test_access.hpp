@@ -1,7 +1,8 @@
 // -----------------------------------------------------------------------------
 //  Filename: controller_test_access.hpp
 //
-//  Purpose:  Declares the private test seam that holds start() at a known point.
+//  Purpose:  Declares the private test seam that holds start() at a known point and
+//            counts the queued requests.
 //
 //  Copyright (C) 2026 Logan Kaising.  All rights reserved.
 // -----------------------------------------------------------------------------
@@ -21,6 +22,10 @@ class ControllerTestAccess final {
   // before the read, so the hook needs no lock.
   static void set_before_init_wait(AcquisitionController& controller,
                                    std::function<void()> hook);
+
+  // The requests that wait in the worker queue, read in the queue lock. A test waits on
+  // this count to know that a request is queued, so it needs no fixed sleep.
+  [[nodiscard]] static std::size_t queued_requests(const AcquisitionController& controller);
 };
 
 }  // namespace venimapping::camera::detail

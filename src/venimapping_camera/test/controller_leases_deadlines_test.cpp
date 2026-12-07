@@ -31,10 +31,15 @@ TEST_F(Controller, Busy)
 
 TEST_F(Controller, FeedOpenDeadline)
 {
+  // The default deadline of design section 8. The runtime check uses a shorter deadline and
+  // a shorter blocked stream_start, so the suite stays fast.
+  static_assert(FeedOptions{}.deadline == std::chrono::milliseconds{5000});
+  constexpr std::chrono::milliseconds kDeadline{300};
+  constexpr std::chrono::milliseconds kStartBlock{500};
   // The fake logs stream_start when the call starts. This entry marks the end of the call,
   // because on_stream_start runs after the delay.
   constexpr std::string_view kStartEnded = "test stream_start delay ended";
-  rig_.gateway.delay(GatewayMethod::kStreamStart, 6000ms);
+  rig_.gateway.delay(GatewayMethod::kStreamStart, kStartBlock);
   rig_.gateway.on_stream_start([this, kStartEnded] { rig_.gateway.note(std::string{kStartEnded}); });
   std::thread::id worker_thread;
   const auto started = rig_.controller->start([&worker_thread] {
@@ -44,13 +49,13 @@ TEST_F(Controller, FeedOpenDeadline)
   ASSERT_TRUE(started.has_value()) << describe(started);
 
   const auto began = SteadyClock::now();
-  const auto feed = rig_.open();
+  const auto feed = rig_.open(FeedOptions{.deadline = kDeadline});
   const auto elapsed = SteadyClock::now() - began;
 
   EXPECT_TRUE(is_code(feed, AcquisitionCode::kDeadlinePassed)) << describe(feed);
-  expect_about(elapsed, 5000ms);
+  expect_about(elapsed, kDeadline);
 
-  // stream_start ends about 1 s later. Then the release rules close admission and stop.
+  // stream_start ends about 200 ms later. Then the release rules close admission and stop.
   const bool stopped = wait_for(
       [this, kStartEnded] {
         const auto log = rig_.gateway.calls();

@@ -267,6 +267,11 @@ void ControllerTestAccess::set_before_init_wait(AcquisitionController& controlle
   controller.before_init_wait_ = std::move(hook);
 }
 
+std::size_t ControllerTestAccess::queued_requests(const AcquisitionController& controller)
+{
+  return controller.impl_->control->queued_requests();
+}
+
 }  // namespace detail
 
 }  // namespace venimapping::camera

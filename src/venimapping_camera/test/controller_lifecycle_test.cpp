@@ -12,11 +12,24 @@
 namespace venimapping::camera::test_support {
 namespace {
 
+using detail::ControllerTestAccess;
 using namespace std::chrono_literals;
 
-// Section 11 repeats each lifecycle overlap case, so a rare order shows under
-// ThreadSanitizer.
-constexpr int kLifecycleRuns = 20;
+#if defined(__SANITIZE_THREAD__) || defined(__SANITIZE_ADDRESS__)
+constexpr bool kSanitizedBuild = true;
+#elif defined(__has_feature)
+#if __has_feature(thread_sanitizer) || __has_feature(address_sanitizer)
+constexpr bool kSanitizedBuild = true;
+#else
+constexpr bool kSanitizedBuild = false;
+#endif
+#else
+constexpr bool kSanitizedBuild = false;
+#endif
+
+// Section 11 repeats each lifecycle overlap case 20 times under the sanitizers, so a rare
+// order shows. A plain build runs fewer, to keep the suite fast.
+constexpr int kLifecycleRuns = kSanitizedBuild ? 20 : 3;
 constexpr int kDestroyRuns = 1000;
 
 TEST_F(Controller, QueuedBeforeStart)
@@ -28,7 +41,7 @@ TEST_F(Controller, QueuedBeforeStart)
     returned.store(true);
   }};
 
-  std::this_thread::sleep_for(200ms);
+  ASSERT_TRUE(wait_for([this] { return ControllerTestAccess::queued_requests(*rig_.controller) == 1U; }));
   EXPECT_FALSE(returned.load()) << "the request did not wait for start";
   ASSERT_TRUE(rig_.start());
   caller.join_within(kWaitLimit, "the queued feed_open");
@@ -45,9 +58,8 @@ TEST_F(Controller, InitFailure)
 {
   std::optional<Expected<Feed>> queued;
   LimitedThread caller{[&] { queued.emplace(rig_.open()); }};
-  // Lets the request reach the queue. A request that comes after the failure gets
-  // kFeedClosed too.
-  std::this_thread::sleep_for(50ms);
+  // The request waits in the queue before start, so the init failure must complete it.
+  ASSERT_TRUE(wait_for([this] { return ControllerTestAccess::queued_requests(*rig_.controller) == 1U; }));
 
   const auto started =
       rig_.controller->start([]() -> Expected<void> { return std::unexpected(fake_gateway_timeout()); });
@@ -85,7 +97,6 @@ TEST_F(Controller, ShutdownFromInit)
 TEST_F(Controller, ShutdownBeforeStart)
 {
   struct Waiter {
-    std::atomic<bool> entered{false};
     std::atomic<bool> returned{false};
     std::optional<Expected<Feed>> result;
     SteadyClock::time_point returned_at;
@@ -93,7 +104,6 @@ TEST_F(Controller, ShutdownBeforeStart)
   Waiter first;
   Waiter second;
   const auto wait_in = [this](Waiter& waiter) {
-    waiter.entered.store(true);
     auto result = rig_.open(FeedOptions{.deadline = 2000ms});
     waiter.returned_at = SteadyClock::now();
     waiter.result.emplace(std::move(result));
@@ -101,11 +111,7 @@ TEST_F(Controller, ShutdownBeforeStart)
   };
   LimitedThread first_caller{[&] { wait_in(first); }};
   LimitedThread second_caller{[&] { wait_in(second); }};
-  // Each caller posts its request right after it sets entered. The controller has no hook
-  // that shows a queued request, so the sleep lets both posts finish.
-  ASSERT_TRUE(wait_for([&first, &second] { return first.entered.load() && second.entered.load(); },
-                       1000ms));
-  std::this_thread::sleep_for(50ms);
+  ASSERT_TRUE(wait_for([this] { return ControllerTestAccess::queued_requests(*rig_.controller) == 2U; }));
   EXPECT_FALSE(first.returned.load()) << "the first caller returned before shutdown";
   EXPECT_FALSE(second.returned.load()) << "the second caller returned before shutdown";
 
@@ -133,28 +139,32 @@ TEST_F(Controller, ShutdownBeforeStart)
 
 void run_start_shutdown_overlap()
 {
+  // Declared before the rig, so it outlives a worker that exits in the rig destructor.
+  std::atomic<bool> exited{false};
   Rig rig;
   ASSERT_NE(rig.controller, nullptr);
   AcquisitionController& controller = *rig.controller;
-  std::atomic<bool> exited{false};
   std::atomic<bool> exited_at_start{false};
   std::atomic<bool> exited_at_b{false};
   std::atomic<bool> exited_at_c{false};
   Gate init_entered;
+  Gate init_release;
   std::optional<Expected<void>> started;
 
   LimitedThread thread_a{[&] {
     started.emplace(controller.start([&] {
       WorkerExitMark::arm(&exited, 20ms);
       init_entered.open();
-      std::this_thread::sleep_for(50ms);
+      if (!init_release.wait_for(kWaitLimit)) {
+        ADD_FAILURE() << "the init gate did not open";
+      }
       return Expected<void>{};
     }));
     exited_at_start.store(exited.load());
   }};
-  // B and C must find kStarting, so they wait until the worker runs init.
-  EXPECT_TRUE(init_entered.wait_for(1000ms));
-  std::this_thread::sleep_for(10ms);
+  // B and C must find kStarting or later, so they wait until the worker runs init. init
+  // then waits until a shutdown() has set kStopping, so both calls overlap with init.
+  EXPECT_TRUE(init_entered.wait_for(kWaitLimit));
   LimitedThread thread_b{[&] {
     controller.shutdown();
     exited_at_b.store(exited.load());
@@ -163,6 +173,8 @@ void run_start_shutdown_overlap()
     controller.shutdown();
     exited_at_c.store(exited.load());
   }};
+  EXPECT_TRUE(wait_for([&controller] { return controller.status().state == StreamState::kShutDown; }));
+  init_release.open();
 
   thread_a.join_within(kWaitLimit, "start");
   thread_b.join_within(kWaitLimit, "shutdown on B");
@@ -183,10 +195,11 @@ TEST_F(Controller, StartShutdownOverlap)
 
 void run_init_failure_with_shutdown()
 {
+  // Declared before the rig, so it outlives a worker that exits in the rig destructor.
+  std::atomic<bool> exited{false};
   Rig rig;
   ASSERT_NE(rig.controller, nullptr);
   AcquisitionController& controller = *rig.controller;
-  std::atomic<bool> exited{false};
   std::atomic<bool> exited_at_a{false};
   std::atomic<bool> exited_at_b{false};
   std::atomic<bool> exited_at_c{false};
@@ -248,10 +261,11 @@ TEST_F(Controller, InitFailureWithShutdown)
 
 void run_shutdown_from_init_with_waiter()
 {
+  // Declared before the rig, so it outlives a worker that exits in the rig destructor.
+  std::atomic<bool> exited{false};
   Rig rig;
   ASSERT_NE(rig.controller, nullptr);
   AcquisitionController& controller = *rig.controller;
-  std::atomic<bool> exited{false};
   std::atomic<bool> exited_at_a{false};
   std::atomic<bool> exited_at_b{false};
   std::optional<Expected<void>> started;
@@ -294,17 +308,18 @@ TEST_F(Controller, ShutdownFromInitWithWaiter)
 
 void run_shutdown_joined_before_start_reads()
 {
+  // Declared before the rig, so it outlives a worker that exits in the rig destructor.
+  std::atomic<bool> exited{false};
   Rig rig;
   ASSERT_NE(rig.controller, nullptr);
   AcquisitionController& controller = *rig.controller;
-  std::atomic<bool> exited{false};
   std::atomic<bool> hook_ran{false};
   std::atomic<bool> start_returned{false};
   Gate gate;
   std::optional<Expected<void>> started;
   SteadyClock::time_point start_returned_at;
 
-  detail::ControllerTestAccess::set_before_init_wait(controller, [&] {
+  ControllerTestAccess::set_before_init_wait(controller, [&] {
     hook_ran.store(true);
     if (!gate.wait_for(2000ms)) {
       ADD_FAILURE() << "the start hook gate did not open";
@@ -368,24 +383,23 @@ TEST_F(Controller, Shutdown)
   ASSERT_TRUE(feed.has_value()) << describe(feed);
 
   std::optional<FrameResult> taken;
-  SteadyClock::time_point taken_at;
-  LimitedThread consumer{[&] {
-    taken.emplace(feed->take(10s));
-    taken_at = SteadyClock::now();
-  }};
+  LimitedThread consumer{[&] { taken.emplace(feed->take(10s)); }};
   ASSERT_TRUE(rig_.source.wait_for_take_calls(0, 1, 1000ms));
 
-  // The stop of shutdown step 4 blocks. A consumer that stays blocked until after the stop
-  // returns at least this long after the shutdown call.
-  constexpr std::chrono::milliseconds kStopDelay{500};
-  rig_.gateway.delay(GatewayMethod::kStreamStop, kStopDelay);
-  const auto shutdown_at = SteadyClock::now();
+  // The stop of shutdown step 4 waits for this gate, which opens only after the consumer
+  // returned. A consumer that stays blocked until the stop ends makes the join fail.
+  const auto stop_gate = std::make_shared<Gate>();
+  rig_.gateway.on_stream_stop([stop_gate] {
+    if (!stop_gate->wait_for(kWaitLimit)) {
+      ADD_FAILURE() << "the stream_stop gate did not open";
+    }
+  });
   LimitedThread stopper{[this] { rig_.controller->shutdown(); }};
-  consumer.join_within(1000ms, "Feed::take");
-  stopper.join_within(kStopDelay + kWaitLimit, "shutdown");
+  consumer.join_within(kWaitLimit, "Feed::take");
+  stop_gate->open();
+  stopper.join_within(kWaitLimit, "shutdown");
 
   EXPECT_TRUE(is_code(taken, AcquisitionCode::kFeedClosed));
-  EXPECT_LT(taken_at - shutdown_at, kStopDelay / 2) << "take returned only after the stop";
   const auto log = rig_.gateway.calls();
   ASSERT_GE(log.size(), 2U);
   EXPECT_EQ(log[log.size() - 2], "source close_admission");
@@ -399,7 +413,14 @@ TEST_F(Controller, Shutdown)
 
 TEST_F(Controller, DestroyWithPendingRequest)
 {
-  rig_.gateway.delay(GatewayMethod::kStreamStart, 1000ms);
+  // stream_start waits for this gate, so the request stays pending while the controller
+  // goes away.
+  const auto start_gate = std::make_shared<Gate>();
+  rig_.gateway.on_stream_start([start_gate] {
+    if (!start_gate->wait_for(kWaitLimit)) {
+      ADD_FAILURE() << "the stream_start gate did not open";
+    }
+  });
   ASSERT_TRUE(rig_.start());
   // The caller keeps its own pointer, because the test resets the owner.
   AcquisitionController* const controller = rig_.controller.get();
@@ -408,13 +429,19 @@ TEST_F(Controller, DestroyWithPendingRequest)
   LimitedThread caller{[&] { result.emplace(controller->feed_open(FeedOptions{})); }};
   // Only the worker calls stream_start, and only for this request, so the entry shows that
   // the caller waits inside feed_open.
-  if (!rig_.gateway.wait_for_call("stream_start", 1000ms)) {
+  if (!rig_.gateway.wait_for_call("stream_start", kWaitLimit)) {
     // The caller holds a raw pointer, so the controller must outlive it.
+    start_gate->open();
     caller.join_within(FeedOptions{}.deadline + kWaitLimit, "feed_open");
     FAIL() << "the request did not reach stream_start";
   }
 
-  rig_.controller.reset();
+  LimitedThread destroyer{[this] { rig_.controller.reset(); }};
+  // The destructor runs shutdown() and then joins the worker, which waits for the gate. So
+  // the controller still exists while this thread reads its status.
+  EXPECT_TRUE(wait_for([controller] { return controller->status().state == StreamState::kShutDown; }));
+  start_gate->open();
+  destroyer.join_within(kWaitLimit, "the controller destructor");
   caller.join_within(kWaitLimit, "feed_open");
 
   EXPECT_TRUE(is_code(result, AcquisitionCode::kFeedClosed));
@@ -477,9 +504,9 @@ TEST_F(Controller, FeedMoveAssignIntoLive)
   auto feed_a = rig_.open();
   ASSERT_TRUE(feed_a.has_value()) << describe(feed_a);
   feed_a->close();
-  ASSERT_TRUE(wait_for([this] {
-    return rig_.status().leases == 0U && count_entry(rig_.gateway_calls(), "stream_stop") == 1U;
-  }));
+  // The worker publishes the lease count before the release stop.
+  ASSERT_TRUE(rig_.gateway.wait_for_call_count("stream_stop", 1, kWaitLimit));
+  EXPECT_EQ(rig_.status().leases, 0U);
 
   auto feed_b = rig_.open();
   ASSERT_TRUE(feed_b.has_value()) << describe(feed_b);
@@ -487,9 +514,10 @@ TEST_F(Controller, FeedMoveAssignIntoLive)
 
   *feed_b = std::move(*feed_a);
 
-  EXPECT_TRUE(wait_for([this] {
-    return rig_.status().leases == 0U && count_entry(rig_.gateway_calls(), "stream_stop") == 2U;
-  })) << "the move assignment did not release the live lease once";
+  EXPECT_TRUE(rig_.gateway.wait_for_call_count("stream_stop", 2, kWaitLimit))
+      << "the move assignment did not release the live lease";
+  EXPECT_EQ(rig_.status().leases, 0U);
+  EXPECT_EQ(count_entry(rig_.gateway_calls(), "stream_stop"), 2U);
   LimitedThread stopper{[this] { rig_.controller->shutdown(); }};
   stopper.join_within(kWaitLimit, "shutdown");
   EXPECT_TRUE(is_code(feed_b->try_take(), AcquisitionCode::kFeedClosed));

@@ -13,24 +13,35 @@ namespace {
 
 using namespace std::chrono_literals;
 
-// The reconciliation stop of a failed start runs before feed_open returns. The stop blocks,
-// so a controller that leaves the stop to the last release returns before this delay.
-constexpr std::chrono::milliseconds kReconciliationDelay{300};
-
-// A start that fails with a driver code, then a reconciliation stop that succeeds.
+// A start that fails with a driver code, then a reconciliation stop that succeeds. The
+// stop runs before feed_open returns.
 void expect_start_fail_reconciled(Rig& rig, std::int32_t code)
 {
+  // The reconciliation stop waits for this gate. A controller that answers before the stop
+  // ends returns while the gate is still closed.
+  const auto stop_gate = std::make_shared<Gate>();
+  rig.gateway.on_stream_stop([stop_gate] {
+    if (!stop_gate->wait_for(kWaitLimit)) {
+      ADD_FAILURE() << "the stream_stop gate did not open";
+    }
+  });
   rig.gateway.script(GatewayMethod::kStreamStart, {ScriptedResult::fail(fake_driver_error(code))});
-  rig.gateway.delay(GatewayMethod::kStreamStop, kReconciliationDelay);
   ASSERT_TRUE(rig.start());
 
-  const auto began = SteadyClock::now();
-  const auto feed = rig.open();
-  const auto elapsed = SteadyClock::now() - began;
-
-  EXPECT_TRUE(is_driver(feed, code)) << describe(feed);
-  EXPECT_GE(elapsed, kReconciliationDelay - kTolerance)
+  std::optional<Expected<Feed>> feed;
+  Gate returned;
+  LimitedThread caller{[&] {
+    feed.emplace(rig.open());
+    returned.open();
+  }};
+  EXPECT_TRUE(rig.gateway.wait_for_call("stream_stop", kWaitLimit));
+  EXPECT_FALSE(returned.wait_for(kTolerance))
       << "feed_open returned before the reconciliation stop ended";
+  stop_gate->open();
+  caller.join_within(kWaitLimit, "feed_open");
+
+  ASSERT_TRUE(feed.has_value());
+  EXPECT_TRUE(is_driver(*feed, code)) << describe(*feed);
   EXPECT_EQ(count_entry(rig.gateway_calls(), "stream_stop"), 1U);
   const ControllerStatus status = rig.status();
   EXPECT_FALSE(status.last_reconciliation.has_value());

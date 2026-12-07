@@ -70,6 +70,8 @@ class ControlBlock final {
   // closed queue does nothing, so a Feed that outlives the controller releases safely.
   void post_release() noexcept;
   [[nodiscard]] bool stop_requested() const;
+  // The requests that wait in the queue and that no worker took yet.
+  [[nodiscard]] std::size_t queued_requests() const;
   // Completes each request that no worker took, in the queue lock. The queue stays open
   // until shutdown step 5.
   void fail_pending(const Error& error);

@@ -144,7 +144,9 @@ class LimitedThread final {
   LimitedThread(LimitedThread&&) = delete;
   LimitedThread& operator=(const LimitedThread&) = delete;
   LimitedThread& operator=(LimitedThread&&) = delete;
-  ~LimitedThread() = default;
+  // A test that returns early, for example at a failed ASSERT, can leave the body running.
+  // The join then has a limit too, so the suite fails and does not hang.
+  ~LimitedThread();
 
   void join_within(std::chrono::milliseconds limit, std::string_view what);
 

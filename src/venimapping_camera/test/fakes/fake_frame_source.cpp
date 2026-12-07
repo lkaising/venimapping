@@ -271,7 +271,13 @@ EpochStart FakeFrameSource::open_admission(std::uint8_t significant_bits)
 void FakeFrameSource::close_admission() noexcept
 {
   fanout_.close_admission();
-  emit("source close_admission");
+  // emit() can throw, for example std::bad_alloc in the event log. The port declares
+  // close_admission() noexcept, so a throw here would end the process.
+  try {
+    emit("source close_admission");
+  } catch (...) {
+    static_cast<void>(std::fputs("FakeFrameSource lost the close_admission event\n", stderr));
+  }
 }
 
 FrameSourceStats FakeFrameSource::stats() const
