@@ -14,7 +14,6 @@
 #include <format>
 #include <functional>
 #include <map>
-#include <variant>
 
 #include "venimapping_camera/camera_gateway.hpp"
 

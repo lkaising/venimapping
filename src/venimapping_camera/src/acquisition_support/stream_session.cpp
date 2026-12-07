@@ -22,7 +22,6 @@ namespace {
 
 using acquisition_support::CallCheck;
 using acquisition_support::ProfileReading;
-using acquisition_support::ProfileValue;
 using acquisition_support::ReadbackStop;
 using SteadyClock = std::chrono::steady_clock;
 

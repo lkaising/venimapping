@@ -15,8 +15,6 @@
 
 #include "acquisition_support/control_block.hpp"
 #include "acquisition_support/controller_test_access.hpp"
-#include "acquisition_support/lease_link.hpp"
-#include "acquisition_support/profile_readback.hpp"
 #include "acquisition_support/stream_formats.hpp"
 #include "acquisition_support/stream_session.hpp"
 

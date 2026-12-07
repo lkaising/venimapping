@@ -426,7 +426,7 @@ TEST(ControllerStress, CreatedConcurrentShutdown)
     Rig rig;
     ASSERT_NE(rig.controller, nullptr);
     AcquisitionController* const controller = rig.controller.get();
-    std::jthread other{[controller] { controller->shutdown(); }};
+    const std::jthread other{[controller] { controller->shutdown(); }};
     while (controller->status().state != StreamState::kShutDown) {
       std::atomic_signal_fence(std::memory_order_seq_cst);
     }
@@ -785,7 +785,7 @@ void run_cold_start_failure(const ColdFailure& failure)
 
 TEST(ControllerStress, ColdStartFailureMatrix)
 {
-  const auto slow_failing_read = [](Error error) {
+  const auto slow_failing_read = [](const Error& error) {
     return [error](Rig& rig) {
       rig.gateway.delay(GatewayMethod::kFeatureEnumGet, "PixelFormat", kSlowRead);
       rig.gateway.script(GatewayMethod::kFeatureEnumGet, "PixelFormat", {ScriptedResult::fail(error)});
@@ -872,9 +872,15 @@ void churn_feeds(ChaosRound& round, std::uint32_t seed)
       case 0:
       case 1: {
         // Mostly a valid capacity. 0 and 5 make the data plane refuse the subscribe.
-        const int capacity = pick(random, 0, 15);
+        const int roll = pick(random, 0, 15);
+        std::size_t capacity = 0;
+        if (roll == 15) {
+          capacity = 5U;
+        } else if (roll != 0) {
+          capacity = static_cast<std::size_t>(1 + (roll % 4));
+        }
         const FeedOptions options{
-            .capacity = capacity == 15 ? 5U : static_cast<std::size_t>(capacity == 0 ? 0 : 1 + (capacity % 4)),
+            .capacity = capacity,
             .deadline = std::chrono::milliseconds{pick(random, -1, 200)}};
         auto opened = round.rig.controller->feed_open(options);
         if (closed_before && !is_code(opened, AcquisitionCode::kFeedClosed)) {
@@ -896,7 +902,10 @@ void churn_feeds(ChaosRound& round, std::uint32_t seed)
         break;
       case 3:
         if (slot) {
-          static_cast<void>(slot->try_take());
+          const auto taken = slot->try_take();
+          if (closed_before && !is_code(taken, AcquisitionCode::kFeedClosed)) {
+            ++round.take_after_shutdown;
+          }
         }
         break;
       case 4:

@@ -207,7 +207,7 @@ void LimitedThread::join_within(std::chrono::milliseconds limit, std::string_vie
 
 void WorkerExitMark::arm(std::atomic<bool>* exited, std::chrono::milliseconds delay)
 {
-  thread_local ExitGuard guard;
+  static thread_local ExitGuard guard;
   guard.exited = exited;
   guard.delay = delay;
 }

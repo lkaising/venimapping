@@ -11,7 +11,6 @@
 
 #include <condition_variable>
 #include <deque>
-#include <thread>
 
 #include "venimapping_camera/acquisition_controller.hpp"
 

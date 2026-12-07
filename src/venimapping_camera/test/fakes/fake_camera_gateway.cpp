@@ -12,7 +12,6 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
-#include <format>
 
 namespace venimapping::camera::fakes {
 
@@ -245,7 +244,7 @@ bool FakeCameraGateway::wait_for_call_count(const std::string& entry,
 {
   std::unique_lock lock{mutex_};
   return logged_.wait_for(lock, limit, [this, &entry, count] {
-    return static_cast<std::size_t>(std::ranges::count(calls_, entry)) >= count;
+    return std::cmp_greater_equal(std::ranges::count(calls_, entry), count);
   });
 }
 
