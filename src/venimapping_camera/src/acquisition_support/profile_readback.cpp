@@ -15,10 +15,8 @@ namespace venimapping::camera::acquisition_support {
 
 namespace {
 
-// Camera features live under kRemoteDevice.
 constexpr FeatureModule kModule = FeatureModule::kRemoteDevice;
 
-// Static storage: WriteReport::first_error_feature holds string_view into these.
 const std::string kPixelFormatName = "PixelFormat";
 const std::string kWidthName = "Width";
 const std::string kHeightName = "Height";
@@ -30,18 +28,17 @@ const std::string kFrameRateName = "AcquisitionFrameRate";
 const std::string kExposureTimeName = "ExposureTime";
 
 template <typename Target, typename Call>
-[[nodiscard]] bool run_readback_call(std::optional<ReadbackStop>& stop,
+[[nodiscard]] bool run_readback_call(ReadbackStop& stop,
                                      const CallCheck& check,
                                      Target target,
                                      const Call& call)
 {
   if (!check()) {
-    stop = ReadbackStop{};
     return false;
   }
   auto result = call();
   if (!result) {
-    stop = ReadbackStop{std::move(result.error())};
+    stop.error = std::move(result.error());
     return false;
   }
   if constexpr (!std::is_null_pointer_v<Target>) {
@@ -92,64 +89,48 @@ std::expected<ProfileReading, ReadbackStop> read_profile(CameraGateway& gateway,
                                                          const CallCheck& check)
 {
   ProfileReading reading;
-  std::optional<ReadbackStop> stop;
+  ReadbackStop stop;
+  const auto read = [&](auto& target, auto getter, const std::string& feature) {
+    return run_readback_call(stop, check, &target, [&] {
+      return (gateway.*getter)(feature, kModule);
+    });
+  };
   const bool complete =
-      run_readback_call(stop, check, &reading.pixel_format, [&gateway] {
-        return gateway.feature_enum_get(kPixelFormatName, kModule);
-      }) &&
-      run_readback_call(stop, check, &reading.width, [&gateway] {
-        return gateway.feature_int_get(kWidthName, kModule);
-      }) &&
-      run_readback_call(stop, check, &reading.height, [&gateway] {
-        return gateway.feature_int_get(kHeightName, kModule);
-      }) &&
+      read(reading.pixel_format, &CameraGateway::feature_enum_get, kPixelFormatName) &&
+      read(reading.width, &CameraGateway::feature_int_get, kWidthName) &&
+      read(reading.height, &CameraGateway::feature_int_get, kHeightName) &&
       // Select FrameStart before reading TriggerMode; allowed while streaming.
       run_readback_call(stop, check, nullptr, [&gateway] {
         return gateway.feature_enum_set(kTriggerSelectorName, kFrameStart, kModule);
       }) &&
-      run_readback_call(stop, check, &reading.trigger_mode, [&gateway] {
-        return gateway.feature_enum_get(kTriggerModeName, kModule);
-      }) &&
-      run_readback_call(stop, check, &reading.frame_rate_enable, [&gateway] {
-        return gateway.feature_bool_get(kFrameRateEnableName, kModule);
-      }) &&
-      run_readback_call(stop, check, &reading.frame_rate_hz, [&gateway] {
-        return gateway.feature_float_get(kFrameRateName, kModule);
-      }) &&
-      run_readback_call(stop, check, &reading.exposure_time_us, [&gateway] {
-        return gateway.feature_float_get(kExposureTimeName, kModule);
-      });
+      read(reading.trigger_mode, &CameraGateway::feature_enum_get, kTriggerModeName) &&
+      read(reading.frame_rate_enable, &CameraGateway::feature_bool_get, kFrameRateEnableName) &&
+      read(reading.frame_rate_hz, &CameraGateway::feature_float_get, kFrameRateName) &&
+      read(reading.exposure_time_us, &CameraGateway::feature_float_get, kExposureTimeName);
   if (complete) {
     return reading;
   }
-  return std::unexpected(std::move(stop).value_or(ReadbackStop{}));
+  return std::unexpected(std::move(stop));
 }
 
 std::vector<ProfileValue> profile_differences(const AcquisitionProfile& profile,
                                               const ProfileReading& reading)
 {
   std::vector<ProfileValue> differences;
-  if (reading.pixel_format != profile.pixel_format) {
-    differences.push_back(ProfileValue::kPixelFormat);
-  }
-  if (reading.width != profile.width) {
-    differences.push_back(ProfileValue::kWidth);
-  }
-  if (reading.height != profile.height) {
-    differences.push_back(ProfileValue::kHeight);
-  }
-  if (reading.trigger_mode != profile.trigger_mode) {
-    differences.push_back(ProfileValue::kTriggerMode);
-  }
-  if (reading.frame_rate_enable != profile.frame_rate_enable) {
-    differences.push_back(ProfileValue::kFrameRateEnable);
-  }
-  if (!floats_match(reading.frame_rate_hz, profile.frame_rate_hz)) {
-    differences.push_back(ProfileValue::kFrameRate);
-  }
-  if (!floats_match(reading.exposure_time_us, profile.exposure_time_us)) {
-    differences.push_back(ProfileValue::kExposureTime);
-  }
+  const auto add_if = [&differences](ProfileValue value, bool differs) {
+    if (differs) {
+      differences.push_back(value);
+    }
+  };
+  add_if(ProfileValue::kPixelFormat, reading.pixel_format != profile.pixel_format);
+  add_if(ProfileValue::kWidth, reading.width != profile.width);
+  add_if(ProfileValue::kHeight, reading.height != profile.height);
+  add_if(ProfileValue::kTriggerMode, reading.trigger_mode != profile.trigger_mode);
+  // The camera permits a rate write only after frame rate is enabled.
+  add_if(ProfileValue::kFrameRateEnable, reading.frame_rate_enable != profile.frame_rate_enable);
+  add_if(ProfileValue::kFrameRate, !floats_match(reading.frame_rate_hz, profile.frame_rate_hz));
+  add_if(ProfileValue::kExposureTime,
+         !floats_match(reading.exposure_time_us, profile.exposure_time_us));
   return differences;
 }
 
@@ -215,19 +196,14 @@ WriteReport write_corrections(CameraGateway& gateway,
   return report;
 }
 
-bool is_allowed(const AcquisitionProfile& profile, std::string_view pixel_format)
-{
-  return std::ranges::find(profile.allowed_formats, pixel_format) != profile.allowed_formats.end();
-}
-
 std::string format_list(std::span<const std::string> values)
 {
   std::string text = "[";
-  for (std::size_t i = 0; i < values.size(); ++i) {
-    if (i > 0) {
-      text += ", ";
-    }
-    text += values[i];
+  std::string_view separator;
+  for (const auto& value : values) {
+    text += separator;
+    text += value;
+    separator = ", ";
   }
   text += "]";
   return text;

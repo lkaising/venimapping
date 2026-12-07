@@ -9,6 +9,7 @@
 
 #include "venimapping_camera/acquisition_controller.hpp"
 
+#include <algorithm>
 #include <cmath>
 
 #include "venimapping_camera/types/acquisition_error.hpp"
@@ -59,7 +60,7 @@ using SteadyClock = std::chrono::steady_clock;
           std::format("allowed format {} is not on the driver start gate", format));
     }
   }
-  if (!acquisition_support::is_allowed(profile, profile.pixel_format)) {
+  if (!std::ranges::contains(profile.allowed_formats, profile.pixel_format)) {
     return invalid_option(std::format("profile.pixel_format {} is not in the allowed formats {}",
                                       profile.pixel_format,
                                       acquisition_support::format_list(profile.allowed_formats)));
@@ -114,7 +115,6 @@ struct AcquisitionController::Impl {
   }
 
   const std::shared_ptr<detail::ControlBlock> control;
-  // Only the worker thread uses it.
   detail::StreamSession session;
 };
 
@@ -226,10 +226,7 @@ void Feed::close() noexcept
 
 FrameSubscriptionStats Feed::stats() const
 {
-  if (!subscription_) {
-    return FrameSubscriptionStats{};
-  }
-  return subscription_->stats();
+  return subscription_ ? subscription_->stats() : FrameSubscriptionStats{};
 }
 
 namespace detail {

@@ -14,16 +14,6 @@
 
 namespace venimapping::camera::detail {
 
-namespace {
-
-[[nodiscard]] Error deadline_error()
-{
-  return acquisition_error(AcquisitionCode::kDeadlinePassed,
-                           "the request deadline passed before the request had its result");
-}
-
-}  // namespace
-
 Error busy_error(LeaseKind kind)
 {
   const char* const text =
@@ -54,22 +44,19 @@ Expected<Feed> RequestState::wait()
     outcome = RequestOutcome::kAbandoned;
   }
   if (outcome == RequestOutcome::kAbandoned || !result.has_value()) {
-    return std::unexpected(deadline_error());
+    return std::unexpected(acquisition_error(
+        AcquisitionCode::kDeadlinePassed,
+        "the request deadline passed before the request had its result"));
   }
   return std::move(*result);
 }
 
-void RequestState::deliver(Feed feed)
-{
-  finish(std::move(feed));
-}
-
 void RequestState::complete(Error error)
 {
-  finish(std::unexpected(std::move(error)));
+  deliver(std::unexpected(std::move(error)));
 }
 
-void RequestState::finish(Expected<Feed> value)
+void RequestState::deliver(Expected<Feed> value)
 {
   {
     const std::lock_guard lock{mutex};
@@ -132,7 +119,7 @@ void LeaseLink::release() noexcept
 
 void LeaseLink::close_subscription() noexcept
 {
-  if (const std::shared_ptr<FrameSubscription> subscription = subscription_.lock()) {
+  if (const auto subscription = subscription_.lock()) {
     subscription->close();
   }
 }

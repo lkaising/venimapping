@@ -44,15 +44,8 @@ struct RequestState {
                std::size_t queue_capacity,
                std::chrono::steady_clock::time_point request_deadline) noexcept;
 
-  RequestState(const RequestState&) = delete;
-  RequestState(RequestState&&) = delete;
-  RequestState& operator=(const RequestState&) = delete;
-  RequestState& operator=(RequestState&&) = delete;
-  ~RequestState() = default;
-
   [[nodiscard]] Expected<Feed> wait();
-  // Checks deadline under mutex; destroys an undelivered Feed after unlock.
-  void deliver(Feed feed);
+  void deliver(Expected<Feed> value);
   void complete(Error error);
   [[nodiscard]] CheckPoint check_deadline();
 
@@ -65,30 +58,19 @@ struct RequestState {
   // Guarded by mutex.
   RequestOutcome outcome = RequestOutcome::kPending;
   std::optional<Expected<Feed>> result;
-
- private:
-  void finish(Expected<Feed> value);
 };
 
 [[nodiscard]] CheckPoint check_point(RequestState* request, bool stop_requested);
 
-// Lock-free lease identity shared by Feed and worker via weak_ptr and atomic released_.
+// Feed and worker own the link. The link holds a weak reference to the subscription.
 class LeaseLink final {
  public:
   LeaseLink(LeaseKind kind,
             std::shared_ptr<ControlBlock> control,
             std::weak_ptr<FrameSubscription> subscription) noexcept;
 
-  LeaseLink(const LeaseLink&) = delete;
-  LeaseLink(LeaseLink&&) = delete;
-  LeaseLink& operator=(const LeaseLink&) = delete;
-  LeaseLink& operator=(LeaseLink&&) = delete;
-  ~LeaseLink() = default;
-
   // Closes subscription before atomic released_ exchange; posts release at most once.
   void release() noexcept;
-
-  // Shutdown step 2: closes subscription without setting released_.
   void close_subscription() noexcept;
 
   [[nodiscard]] bool released() const noexcept;

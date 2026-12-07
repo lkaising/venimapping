@@ -30,15 +30,11 @@ namespace {
 std::optional<Error> ControlBlock::launch_worker(WorkerInit init, WorkerBody body)
 {
   const std::lock_guard lock{mutex_};
-  switch (lifecycle_) {
-    case Lifecycle::kCreated:
-      break;
-    case Lifecycle::kStarting:
-    case Lifecycle::kRunning:
-      return acquisition_error(AcquisitionCode::kInvalidArgument, "start was already called");
-    case Lifecycle::kStopping:
-    case Lifecycle::kStopped:
-      return feed_closed_error();
+  if (is_stopping_or_stopped_locked()) {
+    return feed_closed_error();
+  }
+  if (lifecycle_ != Lifecycle::kCreated) {
+    return acquisition_error(AcquisitionCode::kInvalidArgument, "start was already called");
   }
   if (!init) {
     return acquisition_error(AcquisitionCode::kInvalidArgument, "start needs a WorkerInit");
@@ -119,8 +115,7 @@ void ControlBlock::shutdown() noexcept
       lifecycle_ = Lifecycle::kStopping;
       lifecycle_changed_.notify_all();
       worker_wake_.notify_one();
-      stop_wait_locked(lock);
-      return;
+      [[fallthrough]];
     case Lifecycle::kStopping:
       stop_wait_locked(lock);
       return;

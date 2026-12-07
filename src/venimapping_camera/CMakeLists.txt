@@ -138,7 +138,7 @@ install(TARGETS venimapping_camera_acquisition
   RUNTIME DESTINATION bin)
 
 if(BUILD_TESTING)
-  # Sanitizer builds need more than 60 s for repeated lifecycle cases.
+  # Sanitizers slow both suites. Keep stress cases separate from the 33 design cases.
   ament_add_gtest(test_acquisition_controller
     test/controller_start_sequence_test.cpp
     test/controller_leases_deadlines_test.cpp
@@ -152,7 +152,6 @@ if(BUILD_TESTING)
   target_include_directories(test_acquisition_controller PRIVATE src)
   target_link_libraries(test_acquisition_controller venimapping_camera_acquisition)
 
-  # Separate target keeps test_acquisition_controller exact; sanitizer race loops need 900 s.
   ament_add_gtest(test_acquisition_controller_stress
     test/acquisition_controller_stress_test.cpp
     test/controller_test_support.cpp

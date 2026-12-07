@@ -8,31 +8,21 @@
 
 #pragma once
 
-#include <array>
 #include <cstdint>
 #include <optional>
 #include <string_view>
 
 namespace venimapping::camera::acquisition_support {
 
-struct StreamFormat {
-  std::string_view pixel_format;
-  std::uint8_t significant_bits = 0;
-};
-
 // Only these camera formats pass the driver start gate; Mono12 publishes as mono16.
-inline constexpr std::array<StreamFormat, 2> kStreamFormats{{
-    {.pixel_format = "Mono8", .significant_bits = 8},
-    {.pixel_format = "Mono12", .significant_bits = 12},
-}};
-
 [[nodiscard]] constexpr std::optional<std::uint8_t> significant_bits(
     std::string_view pixel_format) noexcept
 {
-  for (const StreamFormat& format : kStreamFormats) {
-    if (format.pixel_format == pixel_format) {
-      return format.significant_bits;
-    }
+  if (pixel_format == "Mono8") {
+    return std::uint8_t{8};
+  }
+  if (pixel_format == "Mono12") {
+    return std::uint8_t{12};
   }
   return std::nullopt;
 }

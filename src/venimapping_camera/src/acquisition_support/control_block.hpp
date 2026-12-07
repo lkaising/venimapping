@@ -31,13 +31,6 @@ class ControlBlock final {
     std::shared_ptr<RequestState> request;
   };
 
-  ControlBlock() = default;
-  ControlBlock(const ControlBlock&) = delete;
-  ControlBlock(ControlBlock&&) = delete;
-  ControlBlock& operator=(const ControlBlock&) = delete;
-  ControlBlock& operator=(ControlBlock&&) = delete;
-  ~ControlBlock() = default;
-
   [[nodiscard]] std::optional<Error> launch_worker(WorkerInit init, WorkerBody body);
   [[nodiscard]] bool record_init_result(const Expected<void>& result);
   [[nodiscard]] Expected<void> await_init();

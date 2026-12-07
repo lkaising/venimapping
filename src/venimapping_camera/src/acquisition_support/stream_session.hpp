@@ -43,14 +43,12 @@ class StreamSession final {
   struct StartAttempt {
     RequestState* request = nullptr;
     CheckPoint stopped_by = CheckPoint::kContinue;
-    // Keeps an earlier corrective-write error from being overwritten by final mismatch.
-    bool error_recorded = false;
+    acquisition_support::WriteReport writes{};
   };
 
   struct SyncedProfile {
     acquisition_support::ProfileReading reading;
     std::vector<acquisition_support::ProfileValue> differences;
-    acquisition_support::WriteReport writes;
   };
 
   [[nodiscard]] static std::unexpected<StartFailure> stopped(CheckPoint by);
@@ -60,8 +58,8 @@ class StreamSession final {
   void run_shutdown_steps();
   void stop_for_shutdown();
   std::optional<Error> run_reconciliation_stop();
-  void handle_request(const std::shared_ptr<RequestState>& request);
-  void answer(RequestState& request, Error error);
+  void handle_request(RequestState& request);
+  void answer(RequestState& request, Expected<Feed> value) const;
   [[nodiscard]] std::optional<Error> refuse(const RequestState& request) const;
   [[nodiscard]] StartResult prepare_stream(RequestState* request);
   [[nodiscard]] StartResult run_start_sequence(RequestState* request);
@@ -77,7 +75,6 @@ class StreamSession final {
       acquisition_support::ReadbackStop stop);
   [[nodiscard]] Error recover_from_stream_failure(Error first);
   [[nodiscard]] CheckPoint check_point(RequestState* request) const;
-  void deliver(RequestState& request, Feed feed) const;
   void fail_request(RequestState& request, StartFailure failure);
   void process_releases();
   void run_last_release();

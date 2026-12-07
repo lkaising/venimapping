@@ -24,30 +24,27 @@ class ControllerTestAccess;
 class StreamSession;
 }  // namespace detail
 
-// Expected camera profile read back and corrected before start (design section 8).
+// See design section 8 for the FrameStart selector and the driver format gate.
 struct AcquisitionProfile {
   std::string pixel_format;
   std::int64_t width = 0;
   std::int64_t height = 0;
-  // Under TriggerSelector FrameStart.
   std::string trigger_mode;
   bool frame_rate_enable = false;
   double frame_rate_hz = 0.0;
   double exposure_time_us = 0.0;
-  // Must be on the driver start gate (design section 8).
   std::vector<std::string> allowed_formats;
 };
 
 struct ControllerOptions {
   AcquisitionProfile profile;
-  // Idle time after last release; create() requires 0 in step 5.
+  // Step 5 accepts only zero linger (design sections 8 and 13).
   std::chrono::milliseconds linger{0};
 };
 
 struct FeedOptions {
-  // 1 to 4.
+  // Capacity 1 to 4. The deadline starts at call entry (design section 8).
   std::size_t capacity = 1;
-  // Caller deadline from call time (design section 8).
   std::chrono::milliseconds deadline{5000};
 };
 
@@ -62,7 +59,7 @@ enum class StreamState : std::uint8_t {
   kShutDown,
 };
 
-// Snapshot of stream state, leases, epoch, and last errors (design sections 8, 9).
+// Status and error rules follow design sections 8 and 9.
 struct ControllerStatus {
   StreamState state = StreamState::kIdle;
   std::uint32_t leases = 0;
@@ -71,7 +68,7 @@ struct ControllerStatus {
   std::optional<Error> last_reconciliation;
 };
 
-// Move-only sole owner of one FrameSubscription; may outlive controller (design section 8).
+// Sole persistent subscription owner. A Feed may outlive its controller (design section 8).
 class Feed final {
  public:
   Feed(Feed&& other) noexcept;
@@ -97,8 +94,7 @@ class Feed final {
   std::shared_ptr<detail::LeaseLink> link_;
 };
 
-// Serializes gateway and FrameSource calls on one worker thread (design section 8).
-// Caller keeps gateway and frames alive until destruction.
+// The worker calls both ports. Keep both alive until controller destruction (design section 8).
 class AcquisitionController final {
  public:
   // Runs first on worker thread; must return in bounded time (design section 8).
@@ -118,13 +114,13 @@ class AcquisitionController final {
   // Runs shutdown(); do not destroy on worker thread or during start().
   ~AcquisitionController();
 
-  // Starts worker; awaits worker exit on error or concurrent shutdown (design section 8).
+  // Worker initialization and overlapping shutdown follow design section 8.
   [[nodiscard]] Expected<void> start(WorkerInit init);
 
   // Any thread, idempotent; awaits worker exit except on worker thread (design section 8).
   void shutdown() noexcept;
 
-  // Any thread; waits for delivery or deadline; one open feed in phase 1 (design section 8).
+  // Any thread. See design sections 8 and 9 for deadlines and refusals.
   [[nodiscard]] Expected<Feed> feed_open(const FeedOptions& options);
 
   // Any thread (design section 8).

@@ -25,7 +25,6 @@ struct ProfileReading {
   double exposure_time_us = 0.0;
 };
 
-// Enumerator order is corrective write order: kFrameRateEnable must precede kFrameRate.
 enum class ProfileValue : std::uint8_t {
   kPixelFormat,
   kWidth,
@@ -57,13 +56,10 @@ struct WriteReport {
 [[nodiscard]] std::vector<ProfileValue> profile_differences(const AcquisitionProfile& profile,
                                                             const ProfileReading& reading);
 
-// Writes differences in order; only a kDriver TriggerSelector error skips TriggerMode.
 [[nodiscard]] WriteReport write_corrections(CameraGateway& gateway,
                                             const AcquisitionProfile& profile,
                                             std::span<const ProfileValue> differences,
                                             const CallCheck& check);
-
-[[nodiscard]] bool is_allowed(const AcquisitionProfile& profile, std::string_view pixel_format);
 
 [[nodiscard]] std::string format_list(std::span<const std::string> values);
 

@@ -1,0 +1,381 @@
+{
+  "round": 2,
+  "fixes": [
+    {
+      "id": "r2-1",
+      "status": "applied",
+      "reason": "Replaced the AcquisitionProfile comment with the terse design section 8 citation and deleted the trigger_mode and allowed_formats comments.",
+      "check": "Checked AcquisitionProfile declarations against the frozen header and verified design section 8 covers both the FrameStart selector and the driver format gate.",
+      "code_delta": 0,
+      "comment_delta": -2
+    },
+    {
+      "id": "r2-2",
+      "status": "applied",
+      "reason": "Replaced the ControllerOptions::linger comment with the step 5 zero-linger citation for design sections 8 and 13.",
+      "check": "Read validate in acquisition_controller.cpp and confirmed it rejects every nonzero linger duration while leaving the frozen declaration intact.",
+      "code_delta": 0,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-3",
+      "status": "applied",
+      "reason": "Merged the capacity and deadline comments in FeedOptions into one line above capacity and deleted the second comment.",
+      "check": "Checked both FeedOptions fields and default initializers against the frozen header and design section 8.",
+      "code_delta": 0,
+      "comment_delta": -1
+    },
+    {
+      "id": "r2-4",
+      "status": "applied",
+      "reason": "Shortened the ControllerStatus comment to cite design sections 8 and 9 without repeating the field names.",
+      "check": "Checked all five ControllerStatus members and ControlBlock::status against design sections 8 and 9.",
+      "code_delta": 0,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-5",
+      "status": "applied",
+      "reason": "Replaced the AcquisitionController::start comment with the concise design section 8 citation.",
+      "check": "Read ControlBlock::launch_worker and confirmed a duplicate start during kStarting or kRunning returns kInvalidArgument immediately without waiting for worker exit.",
+      "code_delta": 0,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-6",
+      "status": "applied",
+      "reason": "Shortened the AcquisitionController::feed_open comment to state thread safety and cite design sections 8 and 9.",
+      "check": "Checked AcquisitionController::feed_open and Impl::open against design sections 8 and 9 for thread safety, deadlines, and refusals.",
+      "code_delta": 0,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-7",
+      "status": "applied",
+      "reason": "Deleted the duplicate worker-only comment above AcquisitionController::Impl::session.",
+      "check": "Read stream_session.hpp and confirmed StreamSession already states the worker-thread-only rule on the class declaration.",
+      "code_delta": 0,
+      "comment_delta": -1
+    },
+    {
+      "id": "r2-8",
+      "status": "applied",
+      "reason": "Replaced the four-line null check in Feed::stats with one conditional return expression.",
+      "check": "Read Feed::stats and confirmed both branches return FrameSubscriptionStats without mutating subscription_ or link_.",
+      "code_delta": -3,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-9",
+      "status": "applied",
+      "reason": "Deleted the six redundant special-member declarations from ControlBlock.",
+      "check": "Searched all callers of ControlBlock and confirmed std::mutex implicitly deletes copying and moving while keeping default construction and destruction.",
+      "code_delta": -6,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-11",
+      "status": "applied",
+      "reason": "Replaced the duplicate stop_wait_locked call and return in ControlBlock::shutdown with [[fallthrough]] into kStopping.",
+      "check": "Followed all five Lifecycle cases in ControlBlock::shutdown under mutex_ and confirmed kStarting and kRunning still set kStopping and notify before stop_wait_locked.",
+      "code_delta": -1,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-12",
+      "status": "applied",
+      "reason": "Moved WriteReport writes into StreamSession::StartAttempt, removed it from SyncedProfile, deleted error_recorded and its comment, and checked attempt.writes.first_error in fail_start.",
+      "check": "Followed every path through run_start_sequence, sync_profile, check_final_reading, wait_for_match, and fail_start to confirm attempt.writes.first_error matches error_recorded on all paths.",
+      "code_delta": -2,
+      "comment_delta": -1
+    },
+    {
+      "id": "r2-13",
+      "status": "applied",
+      "reason": "Renamed is_driver_code to camera_not_found, hardcoded the kDriverCameraNotFound comparison inside it, and updated both call sites.",
+      "check": "Searched stream_session.cpp for is_driver_code and confirmed only stop_for_shutdown and recover_from_stream_failure call it, both with kDriverCameraNotFound.",
+      "code_delta": 0,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-14",
+      "status": "applied",
+      "reason": "Deleted the empty-feature fallback in write_note and passed writes.first_error_feature directly to std::format.",
+      "check": "Read every note() call in write_corrections and confirmed first_error and a nonempty static feature name are always assigned together.",
+      "code_delta": -2,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-15",
+      "status": "applied",
+      "reason": "Removed the redundant .stopped_by = CheckPoint::kContinue initializer from StreamSession::failed.",
+      "check": "Checked StartFailure default member initializers in stream_session.hpp and verified GCC 13 designated initializers omit fields with default initializers cleanly.",
+      "code_delta": -1,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-16",
+      "status": "applied",
+      "reason": "Replaced the temporary init result and early return in StreamSession::run with if (control_->record_init_result(init())) { serve(); }.",
+      "check": "Read ControlBlock::record_init_result and confirmed it accepts const Expected<void>& while init() still runs before taking mutex_.",
+      "code_delta": -2,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-17",
+      "status": "applied",
+      "reason": "Deleted the narrating shutdown-order comment above fail_pending in StreamSession::run_shutdown_steps.",
+      "check": "Read run_shutdown_steps and confirmed the call order still closes all leases and admission before calling stop_for_shutdown.",
+      "code_delta": 0,
+      "comment_delta": -1
+    },
+    {
+      "id": "r2-18",
+      "status": "applied",
+      "reason": "Changed StreamSession::handle_request to take RequestState&, passed *wake.request from serve, and updated member and pointer expressions inside handle_request.",
+      "check": "Checked StreamSession::serve and confirmed the local Wake keeps wake.request alive and checks it non-null before calling handle_request.",
+      "code_delta": 0,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-19",
+      "status": "applied",
+      "reason": "Deleted the ordering comment above prepare_stream in StreamSession::handle_request.",
+      "check": "Checked handle_request and recover_from_stream_failure and confirmed prepare_stream still precedes leases_.push_back and recovery keeps its explanatory comment.",
+      "code_delta": 0,
+      "comment_delta": -1
+    },
+    {
+      "id": "r2-20",
+      "status": "applied",
+      "reason": "Replaced the std::ranges::any_of lambda in StreamSession::refuse with std::ranges::contains(leases_, request.kind, &LeaseLink::kind).",
+      "check": "Checked std::ranges::contains in libstdc++ 13 <algorithm>, confirmed stream_session.cpp includes <algorithm>, and verified no link reads released_.",
+      "code_delta": -2,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-21",
+      "status": "applied",
+      "reason": "Replaced the switch in StreamSession::prepare_stream with one if testing kIdle or kFaulted.",
+      "check": "Checked handle_request, the sole caller of prepare_stream, and confirmed the exhaustive switch in refuse already rejects kWedged and kShutDown before subscribe.",
+      "code_delta": -11,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-22",
+      "status": "applied",
+      "reason": "Merged the late-poll check into if (polled_at <= give_up && frames_.matched_publishers() > 0) and deleted the duplicate timeout return and comment.",
+      "check": "Followed polled_at < give_up, polled_at == give_up, and polled_at > give_up to verify late wakes still skip matched_publishers() and preserve review fix x8.",
+      "code_delta": -3,
+      "comment_delta": -1
+    },
+    {
+      "id": "r2-23",
+      "status": "applied",
+      "reason": "Replaced the switch in StreamSession::fail_request with an if on failure.error and an else if on CheckPoint::kShutdown.",
+      "check": "Checked both StartFailure factories (stopped and failed) and verified all three outcomes (error, kExpired, kShutdown) match the original switch.",
+      "code_delta": -7,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-24",
+      "status": "applied",
+      "reason": "Deleted the five redundant special-member declarations from RequestState while keeping its three-argument noexcept constructor.",
+      "check": "Read acquisition_controller_stress_test.cpp uses of RequestState and confirmed std::mutex and std::condition_variable delete copying and moving.",
+      "code_delta": -5,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-25",
+      "status": "applied",
+      "reason": "Changed RequestState::deliver to take Expected<Feed>, deleted the private finish helper and Feed wrapper, and forwarded complete to deliver.",
+      "check": "Searched all callers of deliver, complete, and finish and verified undelivered Feed values still destroy after RequestState::mutex unlocks.",
+      "code_delta": -6,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-26",
+      "status": "applied",
+      "reason": "Changed StreamSession::answer to a const method taking Expected<Feed>, deleted StreamSession::deliver, and updated all four call sites.",
+      "check": "Checked all callers of answer and deliver and confirmed shutdown still supersedes both errors and feeds with kFeedClosed while destroying rejected feeds outside the request lock.",
+      "code_delta": -9,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-27",
+      "status": "applied",
+      "reason": "Replaced the LeaseLink class comment so it accurately describes shared ownership of the link and the weak reference to the subscription.",
+      "check": "Checked Feed::link_, StreamSession::leases_, and LeaseLink::subscription_ and followed the lifetime comment style in VimbaXCameraGateway::create.",
+      "code_delta": 0,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-28",
+      "status": "applied",
+      "reason": "Deleted the five redundant special-member declarations from LeaseLink while keeping its constructor.",
+      "check": "Verified std::atomic<bool> released_ implicitly deletes copy and move operations and member destruction preserves reverse declaration order.",
+      "code_delta": -5,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-29",
+      "status": "applied",
+      "reason": "Deleted the redundant comment above LeaseLink::close_subscription.",
+      "check": "Read LeaseLink::release and LeaseLink::close_subscription and confirmed the close-before-exchange invariant comment stays on release.",
+      "code_delta": 0,
+      "comment_delta": -1
+    },
+    {
+      "id": "r2-30",
+      "status": "applied",
+      "reason": "Deleted the anonymous namespace and deadline_error helper in lease_link.cpp and inlined the acquisition_error return in RequestState::wait. Wrapping the call across three lines keeps the text under 100 columns, giving -5 code lines instead of the estimated -6.",
+      "check": "Searched lease_link.cpp for deadline_error and confirmed RequestState::wait was the sole call site with identical error code and diagnostic text.",
+      "code_delta": -5,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-31",
+      "status": "applied",
+      "reason": "Replaced const std::shared_ptr<FrameSubscription> with const auto in LeaseLink::close_subscription.",
+      "check": "Checked subscription_.lock() return type and verified the local still holds a strong FrameSubscription reference across subscription->close().",
+      "code_delta": 0,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-32",
+      "status": "applied",
+      "reason": "Deleted the write-order comment from ProfileValue in profile_readback.hpp and added the hardware constraint comment before the frame-rate-enable check in profile_differences.",
+      "check": "Read profile_differences and write_corrections and confirmed vector insertion order, not enum order, controls the camera write sequence.",
+      "code_delta": 0,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-33",
+      "status": "applied",
+      "reason": "Deleted the duplicate TriggerSelector comment above write_corrections in profile_readback.hpp.",
+      "check": "Read write_corrections in profile_readback.cpp and confirmed the branch comment still documents the kDriver skip and kGateway continue rule.",
+      "code_delta": 0,
+      "comment_delta": -1
+    },
+    {
+      "id": "r2-34",
+      "status": "applied",
+      "reason": "Deleted the restating comment above kModule in profile_readback.cpp.",
+      "check": "Checked every use of kModule in profile_readback.cpp and confirmed the initializer FeatureModule::kRemoteDevice already states the module.",
+      "code_delta": 0,
+      "comment_delta": -1
+    },
+    {
+      "id": "r2-35",
+      "status": "applied",
+      "reason": "Changed run_readback_call and read_profile to use ReadbackStop directly instead of std::optional<ReadbackStop>.",
+      "check": "Followed all three paths in run_readback_call and read_profile and compared with VimbaXCameraGateway::call_checking_driver_error.",
+      "code_delta": -1,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-36",
+      "status": "applied",
+      "reason": "Replaced the seven guarded push_back blocks in profile_differences with a local add_if lambda and seven calls, keeping the hardware note from r2-32 above kFrameRateEnable. Wrapping only the kExposureTime call to stay under 100 columns gives -8 code lines instead of the estimated -7.",
+      "check": "Verified each enumerator, comparison operator, float tolerance call, and insertion order matches the original profile_differences body.",
+      "code_delta": -8,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-37",
+      "status": "applied",
+      "reason": "Deleted is_allowed from profile_readback.hpp and profile_readback.cpp, added <algorithm> to acquisition_controller.cpp, and used std::ranges::contains at both callers.",
+      "check": "Searched the package for is_allowed, confirmed only validate and check_final_reading called it, and checked std::ranges::contains in libstdc++ 13 <algorithm>.",
+      "code_delta": -4,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-38",
+      "status": "applied",
+      "reason": "Replaced the indexed loop and i > 0 check in format_list with a range-based for loop and std::string_view separator.",
+      "check": "Followed empty spans, single-element spans, empty first strings, and multi-element spans through format_list to confirm identical bracketed output.",
+      "code_delta": 0,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-39",
+      "status": "applied",
+      "reason": "Deleted the redundant comment above ControllerTestAccess::queued_requests.",
+      "check": "Checked controller_test_access.hpp against the frozen test seam and confirmed ControlBlock::queued_requests still guards requests_.size() with mutex_.",
+      "code_delta": 0,
+      "comment_delta": -1
+    },
+    {
+      "id": "r2-40",
+      "status": "applied",
+      "reason": "Deleted <array>, StreamFormat, and kStreamFormats from stream_formats.hpp and replaced the lookup loop in significant_bits with two braced if statements.",
+      "check": "Searched the package for StreamFormat and kStreamFormats, confirmed only significant_bits used them, and verified Mono8, Mono12, and fallback outputs.",
+      "code_delta": -8,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-41",
+      "status": "applied",
+      "reason": "Replaced the test_acquisition_controller comment with one combined sanitizer and target-separation note and deleted the comment above test_acquisition_controller_stress.",
+      "check": "Checked scope.md and the CMakeLists.txt diff to confirm only lines inside the step 5 BUILD_TESTING hunk changed and both timeouts stay 300 and 900.",
+      "code_delta": 0,
+      "comment_delta": -1
+    },
+    {
+      "id": "r2-42",
+      "status": "applied",
+      "reason": "Replaced the Lifecycle switch in ControlBlock::launch_worker with two braced guards using is_stopping_or_stopped_locked() and lifecycle_ != Lifecycle::kCreated.",
+      "check": "Checked all five Lifecycle enumerators under mutex_ and followed the guard pattern of VimbaXCameraGateway::check_callable_from_this_thread.",
+      "code_delta": -4,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-43",
+      "status": "applied",
+      "reason": "Deleted the duplicate lock-scope comment above RequestState::deliver in lease_link.hpp while keeping the comment at the end of RequestState::deliver in lease_link.cpp.",
+      "check": "Read RequestState::deliver in lease_link.cpp and verified the destruction-outside-lock rule stays documented right after unlock and notify_all.",
+      "code_delta": 0,
+      "comment_delta": -1
+    },
+    {
+      "id": "r2-44",
+      "status": "applied",
+      "reason": "Added the local read lambda in read_profile and replaced all seven three-line getter lambdas with read(...) calls while keeping TriggerSelector at position four. Breaking the inner lambda across lines to follow .clang-format and stay under 100 columns gives -9 code lines instead of the estimated -10.",
+      "check": "Checked all seven CameraGateway getter signatures in camera_gateway.hpp and followed the request-helper pattern of make_feature_request in vimbax_service_calls.hpp.",
+      "code_delta": -9,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-45",
+      "status": "applied",
+      "reason": "Updated the Feed class comment to state persistent subscription ownership without repeating the deleted copy operations.",
+      "check": "Checked Feed members and LeaseLink::close_subscription temporary locking during shutdown against design section 8.",
+      "code_delta": 0,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-46",
+      "status": "applied",
+      "reason": "Merged the two class comments above AcquisitionController into one line stating worker-thread serialization and port lifetime.",
+      "check": "Checked AcquisitionController::create and destructor join behavior against design section 8 without touching any declaration.",
+      "code_delta": 0,
+      "comment_delta": -1
+    },
+    {
+      "id": "r2-47",
+      "status": "applied",
+      "reason": "Deleted the restating shutdown-override comment above StreamSession::answer.",
+      "check": "Read StreamSession::answer and confirmed its first branch still tests stop_requested() and completes with feed_closed_error().",
+      "code_delta": 0,
+      "comment_delta": -1
+    },
+    {
+      "id": "r2-48",
+      "status": "applied",
+      "reason": "Deleted the duplicate static-storage comment above the feature name constants in profile_readback.cpp.",
+      "check": "Checked WriteReport::first_error_feature in profile_readback.hpp and confirmed it retains the static-storage ownership comment.",
+      "code_delta": 0,
+      "comment_delta": -1
+    }
+  ]
+}

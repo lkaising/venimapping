@@ -19,7 +19,6 @@ class ControllerTestAccess final {
   static void set_before_init_wait(AcquisitionController& controller,
                                    std::function<void()> hook);
 
-  // Returns pending request count under ControlBlock::mutex_ (design section 8).
   [[nodiscard]] static std::size_t queued_requests(const AcquisitionController& controller);
 };
 
