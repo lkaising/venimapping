@@ -111,7 +111,10 @@ endif()
 
 add_library(venimapping_camera_acquisition
   src/acquisition_controller.cpp
-  src/acquisition_support/profile_readback.cpp)
+  src/acquisition_support/control_block.cpp
+  src/acquisition_support/lease_link.cpp
+  src/acquisition_support/profile_readback.cpp
+  src/acquisition_support/stream_session.cpp)
 target_compile_features(venimapping_camera_acquisition PUBLIC cxx_std_23)
 target_include_directories(venimapping_camera_acquisition PRIVATE src)
 target_link_libraries(venimapping_camera_acquisition PUBLIC
@@ -140,7 +143,11 @@ if(BUILD_TESTING)
   # The lifecycle cases repeat, and the sanitizer builds run them several times slower
   # than the 60 s default allows.
   ament_add_gtest(test_acquisition_controller
-    test/acquisition_controller_test.cpp
+    test/controller_start_sequence_test.cpp
+    test/controller_leases_deadlines_test.cpp
+    test/controller_recovery_test.cpp
+    test/controller_lifecycle_test.cpp
+    test/controller_test_support.cpp
     test/fakes/fake_camera_gateway.cpp
     test/fakes/fake_frame_source.cpp
     test/fakes/test_clock.cpp
@@ -153,6 +160,7 @@ if(BUILD_TESTING)
   # the sanitizers.
   ament_add_gtest(test_acquisition_controller_stress
     test/acquisition_controller_stress_test.cpp
+    test/controller_test_support.cpp
     test/fakes/fake_camera_gateway.cpp
     test/fakes/fake_frame_source.cpp
     test/fakes/test_clock.cpp

@@ -278,6 +278,24 @@ std::string_view feature_name(ProfileValue value) noexcept
   return "unknown";
 }
 
+bool is_allowed(const AcquisitionProfile& profile, const std::string& pixel_format)
+{
+  return std::ranges::find(profile.allowed_formats, pixel_format) != profile.allowed_formats.end();
+}
+
+std::string format_list(const std::vector<std::string>& values)
+{
+  std::string text = "[";
+  for (std::size_t i = 0; i < values.size(); ++i) {
+    if (i > 0) {
+      text += ", ";
+    }
+    text += values[i];
+  }
+  text += "]";
+  return text;
+}
+
 std::string describe_differences(std::span<const ProfileValue> differences,
                                  const AcquisitionProfile& profile,
                                  const ProfileReading& reading)

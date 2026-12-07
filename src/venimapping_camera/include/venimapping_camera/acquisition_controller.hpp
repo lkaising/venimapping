@@ -23,6 +23,8 @@ namespace detail {
 class LeaseLink;
 // Private, src/acquisition_support/controller_test_access.hpp.
 class ControllerTestAccess;
+// Private, src/acquisition_support/stream_session.hpp.
+class StreamSession;
 }  // namespace detail
 
 // The values that the start sequence reads back and corrects. The bring-up file
@@ -108,7 +110,8 @@ class Feed final {
   [[nodiscard]] FrameSubscriptionStats stats() const;
 
  private:
-  friend class AcquisitionController;
+  // Only the worker builds a Feed, because the Feed and the worker share its link.
+  friend class detail::StreamSession;
 
   Feed(std::shared_ptr<FrameSubscription> subscription,
        std::shared_ptr<detail::LeaseLink> link) noexcept;
@@ -178,10 +181,6 @@ class AcquisitionController final {
   struct Impl;
 
   explicit AcquisitionController(std::unique_ptr<Impl> impl) noexcept;
-
-  // Only the controller builds a Feed, because the Feed and the worker share its link.
-  [[nodiscard]] static Feed make_feed(std::shared_ptr<FrameSubscription> subscription,
-                                      std::shared_ptr<detail::LeaseLink> link) noexcept;
 
   std::unique_ptr<Impl> impl_;
   // Runs on the start thread with no controller lock held. Empty in production.

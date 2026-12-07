@@ -80,6 +80,11 @@ struct WriteReport {
 
 [[nodiscard]] std::string_view feature_name(ProfileValue value) noexcept;
 
+[[nodiscard]] bool is_allowed(const AcquisitionProfile& profile, const std::string& pixel_format);
+
+// For example "[Mono8, Mono12]".
+[[nodiscard]] std::string format_list(const std::vector<std::string>& values);
+
 // For example "ExposureTime reads 5000 and the profile expects 4999.455".
 [[nodiscard]] std::string describe_differences(std::span<const ProfileValue> differences,
                                                const AcquisitionProfile& profile,

@@ -7,136 +7,21 @@
 //  Copyright (C) 2026 Logan Kaising.  All rights reserved.
 // -----------------------------------------------------------------------------
 
-#include <gtest/gtest.h>
-
 #include <random>
-#include <thread>
 
 #include "acquisition_support/lease_link.hpp"
 #include "acquisition_support/profile_readback.hpp"
-#include "fakes/fake_camera_gateway.hpp"
-#include "fakes/fake_frame_source.hpp"
-#include "venimapping_camera/acquisition_controller.hpp"
-#include "venimapping_camera/types/acquisition_error.hpp"
+#include "controller_test_support.hpp"
 
-namespace venimapping::camera {
+namespace venimapping::camera::test_support {
 namespace {
 
-using fakes::fake_driver_error;
-using fakes::fake_gateway_timeout;
-using fakes::FakeCameraGateway;
-using fakes::FakeFrameSource;
-using fakes::FakeStreamState;
-using fakes::GatewayMethod;
-using fakes::ScriptedResult;
-using fakes::TestClock;
 using namespace std::chrono_literals;
-using FrameResult = Expected<std::optional<ImageFrame>>;
 
-// The default limit of each wait, so a broken case fails and does not hang.
-constexpr std::chrono::milliseconds kWaitLimit{2000};
 // Long enough that the test sees the call in flight and calls shutdown() during it.
 constexpr std::chrono::milliseconds kBlockedCall{200};
-constexpr std::uint32_t kFrameWidth = 8;
-constexpr std::uint32_t kFrameHeight = 4;
 
 // --- Helpers -------------------------------------------------------------------
-
-ControllerOptions phase1_options()
-{
-  ControllerOptions options;
-  options.profile.pixel_format = "Mono8";
-  options.profile.width = 1296;
-  options.profile.height = 1032;
-  options.profile.trigger_mode = "Off";
-  options.profile.frame_rate_enable = true;
-  options.profile.frame_rate_hz = 30.0;
-  options.profile.exposure_time_us = 4999.455;
-  options.profile.allowed_formats = {"Mono8"};
-  return options;
-}
-
-// The fake gateway then fails each gateway call that does not come from the worker thread.
-AcquisitionController::WorkerInit bound_init(FakeCameraGateway& gateway)
-{
-  return [&gateway] {
-    gateway.bind_to_current_thread();
-    return Expected<void>{};
-  };
-}
-
-template <typename Value>
-[[nodiscard]] std::string describe(const Expected<Value>& result)
-{
-  if (result.has_value()) {
-    return "success";
-  }
-  const Error& error = result.error();
-  return std::format("domain {} code {}: {}",
-                     static_cast<int>(error.domain()),
-                     error.code(),
-                     error.text());
-}
-
-template <typename Value>
-[[nodiscard]] bool is_code(const Expected<Value>& result, AcquisitionCode code)
-{
-  return !result.has_value() && is_acquisition(result.error(), code);
-}
-
-template <typename Value>
-[[nodiscard]] bool is_code(const std::optional<Expected<Value>>& result, AcquisitionCode code)
-{
-  return result.has_value() && is_code(*result, code);
-}
-
-template <typename Value>
-[[nodiscard]] bool is_driver(const Expected<Value>& result, std::int32_t code)
-{
-  return !result.has_value() && result.error().domain() == ErrorDomain::kDriver &&
-         result.error().code() == code;
-}
-
-[[nodiscard]] bool is_error(const std::optional<Error>& error, ErrorDomain domain, std::int32_t code)
-{
-  return error.has_value() && error->domain() == domain && error->code() == code;
-}
-
-[[nodiscard]] std::vector<std::string> gateway_only(const std::vector<std::string>& log)
-{
-  std::vector<std::string> calls;
-  for (const std::string& entry : log) {
-    if (!entry.starts_with("source ")) {
-      calls.push_back(entry);
-    }
-  }
-  return calls;
-}
-
-[[nodiscard]] std::size_t count_entry(const std::vector<std::string>& log, std::string_view entry)
-{
-  std::size_t count = 0;
-  for (const std::string& item : log) {
-    if (item == entry) {
-      ++count;
-    }
-  }
-  return count;
-}
-
-// Sleeps 1 ms between unsuccessful checks.
-template <typename Ready>
-[[nodiscard]] bool wait_for(Ready ready, std::chrono::milliseconds limit = kWaitLimit)
-{
-  const auto give_up = std::chrono::steady_clock::now() + limit;
-  while (!ready()) {
-    if (std::chrono::steady_clock::now() >= give_up) {
-      return false;
-    }
-    std::this_thread::sleep_for(1ms);
-  }
-  return true;
-}
 
 // Busy work of a varying length, so two threads meet at a different point of a race in
 // each run.
@@ -147,124 +32,6 @@ void spin(int iterations)
     std::atomic_signal_fence(std::memory_order_seq_cst);
   }
 }
-
-class Gate final {
- public:
-  void open()
-  {
-    {
-      const std::lock_guard lock{mutex_};
-      open_ = true;
-    }
-    changed_.notify_all();
-  }
-
-  [[nodiscard]] bool wait_for(std::chrono::milliseconds limit)
-  {
-    std::unique_lock lock{mutex_};
-    return changed_.wait_for(lock, limit, [this] { return open_; });
-  }
-
-  // For a thread that must not start its work before the others.
-  void pass()
-  {
-    if (!wait_for(kWaitLimit)) {
-      ADD_FAILURE() << "the start gate did not open";
-    }
-  }
-
- private:
-  std::mutex mutex_;
-  std::condition_variable changed_;
-  bool open_ = false;
-};
-
-// Runs one controller call on its own thread. A stuck call cannot be joined, so
-// join_within reports it and stops the process instead of hanging the suite.
-class LimitedThread final {
- public:
-  explicit LimitedThread(std::function<void()> body)
-      : thread_{[this, work = std::move(body)] {
-          work();
-          done_.open();
-        }}
-  {
-  }
-
-  LimitedThread(const LimitedThread&) = delete;
-  LimitedThread(LimitedThread&&) = delete;
-  LimitedThread& operator=(const LimitedThread&) = delete;
-  LimitedThread& operator=(LimitedThread&&) = delete;
-  ~LimitedThread() = default;
-
-  void join_within(std::chrono::milliseconds limit, std::string_view what)
-  {
-    if (!done_.wait_for(limit)) {
-      ADD_FAILURE() << what << " did not return within " << limit.count() << " ms";
-      static_cast<void>(std::fflush(stdout));
-      static_cast<void>(std::fflush(stderr));
-      std::abort();
-    }
-    thread_.join();
-  }
-
- private:
-  // Declared before the thread, so it exists when the body ends.
-  Gate done_;
-  std::jthread thread_;
-};
-
-// The fakes, wired so that one log orders source and gateway calls, and one controller
-// over them. The controller is declared last, so it shuts down before the fakes go away.
-struct Rig {
-  explicit Rig(ControllerOptions options = phase1_options())
-  {
-    source.set_event_sink([this](std::string event) { gateway.note(std::move(event)); });
-    source.set_matched_publishers(1);
-    auto created = AcquisitionController::create(gateway, source, std::move(options));
-    if (created) {
-      controller = std::move(*created);
-    } else {
-      ADD_FAILURE() << "create failed: " << created.error().text();
-    }
-  }
-
-  Rig(const Rig&) = delete;
-  Rig(Rig&&) = delete;
-  Rig& operator=(const Rig&) = delete;
-  Rig& operator=(Rig&&) = delete;
-  ~Rig() = default;
-
-  [[nodiscard]] bool start()
-  {
-    if (!controller) {
-      return false;
-    }
-    const Expected<void> started = controller->start(bound_init(gateway));
-    if (!started) {
-      ADD_FAILURE() << "start failed: " << describe(started);
-      return false;
-    }
-    return true;
-  }
-
-  [[nodiscard]] Expected<Feed> open(const FeedOptions& options = FeedOptions{}) const
-  {
-    return controller->feed_open(options);
-  }
-
-  [[nodiscard]] ControllerStatus status() const { return controller->status(); }
-
-  [[nodiscard]] std::vector<std::string> gateway_calls() const
-  {
-    return gateway_only(gateway.calls());
-  }
-
-  TestClock clock;
-  FakeCameraGateway gateway;
-  FakeFrameSource source{clock};
-  std::unique_ptr<AcquisitionController> controller;
-};
 
 // Through references, so the compiler sees no self-move when both name one Feed.
 void move_assign(Feed& target, Feed& source)
@@ -1282,4 +1049,4 @@ TEST(ControllerStress, RandomizedChaos)
 }
 
 }  // namespace
-}  // namespace venimapping::camera
+}  // namespace venimapping::camera::test_support
