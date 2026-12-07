@@ -46,9 +46,10 @@ bool ControlBlock::record_init_result(const Expected<void>& result)
 {
   {
     const std::lock_guard lock{mutex_};
-    init_result_.emplace(result);
+    init_recorded_ = true;
     if (!result) {
-      // Close queue under mutex_ with init_result_ so post_request() never races.
+      init_error_ = result.error();
+      // Close queue under mutex_ with init_error_ so post_request() never races.
       close_and_fail_locked(feed_closed_error());
     }
   }
@@ -59,12 +60,12 @@ bool ControlBlock::record_init_result(const Expected<void>& result)
 Expected<void> ControlBlock::await_init()
 {
   Lock lock{mutex_};
-  lifecycle_changed_.wait(lock, [this] { return init_result_.has_value(); });
+  lifecycle_changed_.wait(lock, [this] { return init_recorded_; });
   assert(lifecycle_ == Lifecycle::kStarting || lifecycle_ == Lifecycle::kStopping ||
          lifecycle_ == Lifecycle::kStopped);
 
-  if (!init_result_->has_value()) {
-    Error error = init_result_->error();
+  if (init_error_) {
+    Error error = *init_error_;
     if (lifecycle_ == Lifecycle::kStarting) {
       lifecycle_ = Lifecycle::kStopping;
       lifecycle_changed_.notify_all();

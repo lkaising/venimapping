@@ -121,16 +121,16 @@ void StreamSession::run_shutdown_steps()
   control_->close_and_fail(feed_closed_error());
 }
 
-Expected<void> StreamSession::run_reconciliation_stop()
+std::optional<Error> StreamSession::run_reconciliation_stop()
 {
   auto stopped = gateway_.stream_stop();
   if (stopped) {
     stop_confirmed_ = true;
     control_->record_reconciliation(std::nullopt);
-    return {};
+    return std::nullopt;
   }
   control_->record_reconciliation(stopped.error());
-  return stopped;
+  return std::move(stopped).error();
 }
 
 void StreamSession::stop_for_shutdown()
@@ -140,7 +140,7 @@ void StreamSession::stop_for_shutdown()
   }
   if (state_ == StreamState::kWedged) {
     // kWedged runs one confirmation stop and preserves last_error.
-    static_cast<void>(run_reconciliation_stop());
+    run_reconciliation_stop();
     return;
   }
   const auto stopped_stream = gateway_.stream_stop();
@@ -150,7 +150,7 @@ void StreamSession::stop_for_shutdown()
   }
   control_->record_last_error(stopped_stream.error());
   if (!is_driver_code(stopped_stream.error(), kDriverCameraNotFound)) {
-    static_cast<void>(run_reconciliation_stop());
+    run_reconciliation_stop();
   }
 }
 
@@ -418,9 +418,9 @@ Error StreamSession::recover_from_stream_failure(Error first)
     return first;
   }
 
-  if (const auto reconciled = run_reconciliation_stop(); !reconciled) {
+  if (const auto stop_error = run_reconciliation_stop()) {
     set_state(StreamState::kWedged);
-    return acquisition_support::stream_wedged_error(first, reconciled.error());
+    return acquisition_support::stream_wedged_error(first, stop_error);
   }
   set_state(!leases_.empty() ? StreamState::kFaulted : StreamState::kIdle);
   return first;

@@ -85,7 +85,8 @@ class ControlBlock final {
   Lifecycle lifecycle_ = Lifecycle::kCreated;
   std::thread worker_;
   std::thread::id worker_id_;
-  std::optional<Expected<void>> init_result_;
+  bool init_recorded_ = false;
+  std::optional<Error> init_error_;
   std::deque<std::shared_ptr<RequestState>> requests_;
   bool release_pending_ = false;
   bool closed_ = false;

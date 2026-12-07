@@ -59,7 +59,7 @@ class StreamSession final {
   void serve();
   void run_shutdown_steps();
   void stop_for_shutdown();
-  [[nodiscard]] Expected<void> run_reconciliation_stop();
+  std::optional<Error> run_reconciliation_stop();
   void handle_request(const std::shared_ptr<RequestState>& request);
   void answer(RequestState& request, Error error);
   [[nodiscard]] std::optional<Error> refuse(const RequestState& request) const;
