@@ -772,7 +772,7 @@ Rules for the table:
 `shutdown()`:
 
 1. If the calling thread is the worker, which is only possible inside `WorkerInit`: in `kStarting`, set the shutdown flag and `kStopping`, and post the stop request. Return in each case. No join and no wait.
-2. In `kCreated`: no worker exists. Set `kStopped` under the lifecycle mutex. Then close the request queue and complete each queued request with `kFeedClosed`, on the calling thread. No queued request holds a `Feed` or a lease, because only the worker calls `subscribe`. No gateway call runs.
+2. In `kCreated`: no worker exists. In one locked section of the lifecycle mutex, set `kStopped`, close the request queue, and complete each queued request with `kFeedClosed` on the calling thread. No queued request holds a `Feed` or a lease, because only the worker calls `subscribe`. No gateway call runs.
 3. In `kStarting` or `kRunning`: set the shutdown flag and `kStopping`. Post the stop request. Run the stop wait. The value change and the move of the object are in one locked section.
 4. In `kStopping`: run the stop wait. The object can still be in the controller, for example after a `shutdown()` from `WorkerInit`.
 5. In `kStopped`: return.
@@ -1052,7 +1052,7 @@ Phase 1 has no software trigger. The `TriggerSoftware` path and `kTriggerNoFrame
 The worker keeps two results apart: the first error, from the call that failed, and the reconciliation result.
 
 1. If a `stream_start` or a `stream_stop` fails or times out, the worker calls `close_admission()` and records the first error in `status().last_error`. This covers the start sequence, the last release, the no-user stop, the stall cycle, and the reconnect paths. It does not cover the confirmation stop in `kWedged`, which has its own rule below.
-2. If the first error is -3, the camera is not reachable. The worker skips the reconciliation stop and goes to the outage rules.
+2. If the first error is -3, the camera is not reachable, so the worker skips the reconciliation stop. With a lease in the set, the state becomes `kOutage` and the outage rules apply. With no lease in the set, the state becomes `kIdle`, no stream call runs, and the stop stays unconfirmed.
 3. Else, the worker calls `stream_stop()` one time to reconcile.
 4. If the reconciliation stop succeeds, the stop is confirmed. `status().last_reconciliation` is empty. The request that caused the recovery gets the first error unchanged. The state becomes `kIdle` with no lease, or `kFaulted` with a lease.
 5. If the reconciliation stop returns -15, fails another way, or times out, the worker records that error in `status().last_reconciliation`. The state becomes `kWedged`. The request gets `kStreamWedged`. Its text names the first error and the reconciliation error.
@@ -1116,7 +1116,7 @@ In `kStalled`:
 
 A stream with no user:
 
-1. After each confirmed stop, the worker reads `frames_received` as the baseline.
+1. Before the first confirmed stop, the baseline is the `frames_received` value when the worker starts. After each confirmed stop, the worker reads `frames_received` as the new baseline.
 2. On each tick with no lease and no linger, the worker compares `frames_received` with the baseline. If it rose, the stop is no longer confirmed.
 3. A rise means that a stream runs with no user, for example after a reconnect. The worker calls `stream_stop()`.
 4. If that stop fails or times out, the failure recovery runs. It can end in `kWedged`.
