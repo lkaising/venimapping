@@ -94,7 +94,6 @@ class StreamSession final {
   void fail_request(RequestState& request, StartFailure failure);
   void process_releases();
   void run_last_release();
-  [[nodiscard]] bool has_live_lease() const;
   [[nodiscard]] Error wedged_error() const;
 
   // Each one also publishes to the control block.

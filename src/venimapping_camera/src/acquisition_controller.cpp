@@ -119,7 +119,14 @@ struct AcquisitionController::Impl {
                                     std::chrono::milliseconds timeout) const
   {
     auto request = std::make_shared<RequestState>(kind, capacity, deadline_after(timeout));
-    if (!control->post_request(request)) {
+    bool posted = false;
+    {
+      // Pin ControlBlock across post_request so a concurrent controller destructor cannot
+      // free it before post_request returns, then drop the reference before wait().
+      const std::shared_ptr<detail::ControlBlock> pinned = control;
+      posted = pinned->post_request(request);
+    }
+    if (!posted) {
       return std::unexpected(detail::feed_closed_error());
     }
     return request->wait();
@@ -176,7 +183,10 @@ Expected<void> AcquisitionController::start(WorkerInit init)
 
 void AcquisitionController::shutdown() noexcept
 {
-  impl_->control->shutdown();
+  // Pin ControlBlock across shutdown() so a concurrent destructor that observes kShutDown
+  // cannot free it while this call unlocks and returns.
+  const std::shared_ptr<detail::ControlBlock> control = impl_->control;
+  control->shutdown();
 }
 
 Expected<Feed> AcquisitionController::feed_open(const FeedOptions& options)

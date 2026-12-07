@@ -1553,7 +1553,7 @@ Tests come in four tiers. Each tier needs more of the system than the one before
 
 | Tier | Needs | Runs in | Target or tool |
 |---|---|---|---|
-| 1. Unit, no ROS | A compiler and GoogleTest | `colcon test`, each build | `test_acquisition_error`, `test_image_frame`, `test_frame_fanout`, `test_acquisition_controller` |
+| 1. Unit, no ROS | A compiler and GoogleTest | `colcon test`, each build | `test_acquisition_error`, `test_image_frame`, `test_frame_fanout`, `test_acquisition_controller`, `test_acquisition_controller_stress` |
 | 2. ROS, no driver | rclcpp and Cyclone DDS | `colcon test`, each build | `test_vimbax_frame_source`, `test_camera_config.py` |
 | 3. Driver and camera | The rig, with the driver launched | Manual, before a merge that changes acquisition | `camera_feed_probe` modes |
 | 4. Short hardware checks | The rig and an operator | Manual, once per release of the acquisition code | Unplug, settings load, outside reader, stamp, and wedge checks |
@@ -1570,7 +1570,12 @@ All test files are in `src/venimapping_camera/test/`, except the bring-up test.
 | `acquisition_error_test.cpp` | Tier 1, error domain |
 | `image_frame_test.cpp` | Tier 1, `ImageFrame` |
 | `frame_fanout_test.cpp` | Tier 1, queues, admission, counters |
-| `acquisition_controller_test.cpp` | Tier 1, controller with both fakes. Also holds `WorkerExitMark` for the lifecycle tests. One lifecycle test includes the private `controller_test_access.hpp` for the start test hook |
+| `controller_test_support.hpp`, `.cpp` | Shared tier 1 controller test support: `Rig`, `Gate`, `LimitedThread`, `WorkerExitMark`, and log and timing helpers |
+| `controller_start_sequence_test.cpp` | Tier 1, start sequence and profile cases with both fakes |
+| `controller_leases_deadlines_test.cpp` | Tier 1, lease, `get_image`, and deadline cases |
+| `controller_recovery_test.cpp` | Tier 1, failure recovery, silence, outage, reconnect, stall, and wedge cases |
+| `controller_lifecycle_test.cpp` | Tier 1, lifecycle, shutdown, and `Feed` ownership cases. Includes the private `controller_test_access.hpp` for the start and queue test hooks |
+| `acquisition_controller_stress_test.cpp` | Tier 1, separate stress target (`test_acquisition_controller_stress`) for concurrency, regression, uncovered-path, and chaos cases. Includes the private `controller_test_access.hpp` |
 | `vimbax_frame_source_test.cpp` | Tier 2, adapter over a test publisher |
 | `installed_consumer/CMakeLists.txt`, `main.cpp` | Implementation step 5 exit check. A project outside the package that links the installed targets |
 | `src/venimapping_bringup/test/test_camera_config.py` | Tier 2, bring-up files (see "Bring-up") |
@@ -1812,7 +1817,7 @@ Lifecycle and ownership:
 
 | Test | Step | Checks | Guards against |
 |---|---|---|---|
-| `Controller.QueuedBeforeStart` | 5 | A `feed_open` posted before `start` waits. `start` runs 200 ms later. The request returns a `Feed`, and the feed gets a frame. | A request before `start` that fails or is lost. |
+| `Controller.QueuedBeforeStart` | 5 | A `feed_open` posted before `start` waits. The test calls `start` after `queued_requests` is 1. The request returns a `Feed`, and the feed gets a frame. | A request before `start` that fails or is lost. |
 | `Controller.InitFailure` | 5 | `WorkerInit` returns a gateway error. A queued `feed_open` returns `kFeedClosed`. `start` returns the init error. The fake log is empty. A later `feed_open` returns `kFeedClosed`. State `kShutDown`. | A queued caller with no result after an init failure. |
 | `Controller.ShutdownFromInit` | 5 | `WorkerInit` calls `shutdown()`. `start` returns `kFeedClosed` within 100 ms with no deadlock. State `kShutDown`. | A `shutdown()` on the worker thread that joins its own thread. |
 | `Controller.ShutdownBeforeStart` | 5 | Two threads post a `feed_open` with a 2000 ms deadline before `start`. The test calls `shutdown()`. Both return `kFeedClosed` within 50 ms. The fake log is empty, and `subscriptions_opened()` is 0. A later `start` returns `kFeedClosed`, and its `init` never runs. | Callers that wait for their deadline because no worker exists to complete them. |
@@ -1822,7 +1827,7 @@ Lifecycle and ownership:
 | `Controller.ShutdownJoinedBeforeStartReads` | 5 | See the steps below the table | A `start` with no rule for a successful `init` when the value is `kStopped`. It must return `kFeedClosed`. |
 | `Controller.Shutdown` | 5 | A thread waits in `Feed::take`. `shutdown()` makes it return `kFeedClosed` before `stream_stop` ends (for example by gating `on_stream_stop` until `take` returns). The log ends with `close_admission` and `stream_stop`, all on the worker thread. A later `feed_open` returns `kFeedClosed`. | A shutdown that leaves a consumer blocked, or that calls the gateway from a thread other than the worker. |
 | `Controller.ShutdownWakesGetImage` | 6 | A feed is open, and a warm `get_image` waits for a frame. `shutdown()` makes the `get_image` return `kFeedClosed`. | A get image that waits for its full deadline after shutdown. |
-| `Controller.DestroyWithPendingRequest` | 5 | `stream_start` blocks 1 s. A `feed_open` waits. The test destroys the controller. The `feed_open` returns `kFeedClosed`. No error under AddressSanitizer. | A destructor that frees request state that a waiting caller still uses. |
+| `Controller.DestroyWithPendingRequest` | 5 | `stream_start` waits at a gate. A `feed_open` waits. The test destroys the controller and opens the gate after `status().state` is `kShutDown`. The `feed_open` returns `kFeedClosed`. No error under AddressSanitizer. | A destructor that frees request state that a waiting caller still uses. |
 | `Controller.FeedOutlivesController` | 5 | Destroy the controller, then close the `Feed`. No error under AddressSanitizer. | A lease release that posts to a freed worker queue. |
 | `Controller.FeedDestroyDuringShutdown` | 5 | One thread destroys a `Feed` while another runs `shutdown()`, 1000 times. No error under ThreadSanitizer and AddressSanitizer. | A worker close path that uses a subscription after the `Feed` destroyed it. `Feed` holds `std::shared_ptr<FrameSubscription>` and `LeaseLink` holds `std::weak_ptr<FrameSubscription>`, so shutdown step 2 locks a temporary strong pointer or sees an expired pointer. |
 | `Controller.FeedMoveAssignIntoLive` | 5 | Open feed A and close it. Open feed B, which is live. Run `B = std::move(A)`. Lease count 0. The log shows a second `stream_stop`. Then run `shutdown()`. No error under AddressSanitizer. | A move assignment that replaces a live subscription with no close, so the old link keeps a freed pointer. |

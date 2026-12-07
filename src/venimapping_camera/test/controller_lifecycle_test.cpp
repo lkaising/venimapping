@@ -417,7 +417,9 @@ TEST_F(Controller, DestroyWithPendingRequest)
   // goes away.
   const auto start_gate = std::make_shared<Gate>();
   rig_.gateway.on_stream_start([start_gate] {
-    if (!start_gate->wait_for(kWaitLimit)) {
+    // Longer than wait_for(kWaitLimit) below so this fallback cannot expire while the
+    // main thread is still polling controller->status().
+    if (!start_gate->wait_for(kWaitLimit * 2)) {
       ADD_FAILURE() << "the stream_start gate did not open";
     }
   });

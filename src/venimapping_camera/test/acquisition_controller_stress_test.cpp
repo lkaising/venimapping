@@ -9,6 +9,7 @@
 
 #include <random>
 
+#include "acquisition_support/controller_test_access.hpp"
 #include "acquisition_support/lease_link.hpp"
 #include "acquisition_support/profile_readback.hpp"
 #include "controller_test_support.hpp"
@@ -430,6 +431,28 @@ TEST(ControllerStress, CreatedConcurrentShutdown)
       std::atomic_signal_fence(std::memory_order_seq_cst);
     }
     rig.controller.reset();
+  }
+}
+
+// Each run destroys the controller as soon as feed_open queues its request.
+// ControlBlock::post_request() must notify worker_wake_ inside mutex_ and Impl::open()
+// must pin ControlBlock across post_request(), or the destructor frees ControlBlock first.
+constexpr int kDestroyDuringPostRuns = 10000;
+
+TEST(ControllerStress, DestroyDuringPost)
+{
+  for (int run = 0; run < kDestroyDuringPostRuns; ++run) {
+    Rig rig;
+    ASSERT_NE(rig.controller, nullptr);
+    AcquisitionController* const controller = rig.controller.get();
+    std::optional<Expected<Feed>> result;
+    std::jthread caller{[&] { result.emplace(controller->feed_open(FeedOptions{})); }};
+    while (detail::ControllerTestAccess::queued_requests(*controller) != 1U) {
+      std::atomic_signal_fence(std::memory_order_seq_cst);
+    }
+    rig.controller.reset();
+    caller.join();
+    ASSERT_TRUE(is_code(result, AcquisitionCode::kFeedClosed)) << "run " << run;
   }
 }
 

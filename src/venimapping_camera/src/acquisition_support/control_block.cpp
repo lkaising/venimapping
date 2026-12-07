@@ -163,13 +163,13 @@ void ControlBlock::stop_wait_locked(Lock& lock)
 
 bool ControlBlock::post_request(std::shared_ptr<RequestState> request)
 {
-  {
-    const std::lock_guard lock{mutex_};
-    if (is_stopping_or_stopped_locked() || closed_) {
-      return false;
-    }
-    requests_.push_back(std::move(request));
+  const std::lock_guard lock{mutex_};
+  if (is_stopping_or_stopped_locked() || closed_) {
+    return false;
   }
+  requests_.push_back(std::move(request));
+  // Keep the notify inside mutex_ so a concurrent destructor cannot free worker_wake_
+  // between the unlock and the signal.
   worker_wake_.notify_one();
   return true;
 }

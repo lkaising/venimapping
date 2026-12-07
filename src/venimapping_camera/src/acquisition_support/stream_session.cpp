@@ -471,7 +471,7 @@ Error StreamSession::recover_from_stream_failure(Error first)
     // A stop cannot reach an unreachable camera. With a lease, the outage rules apply.
     // With no lease, the state becomes kIdle with no stream call, and the stop stays
     // unconfirmed.
-    set_state(has_live_lease() ? StreamState::kOutage : StreamState::kIdle);
+    set_state(!leases_.empty() ? StreamState::kOutage : StreamState::kIdle);
     return first;
   }
 
@@ -479,7 +479,7 @@ Error StreamSession::recover_from_stream_failure(Error first)
   if (reconciled) {
     stop_confirmed_ = true;
     control_->record_reconciliation(std::nullopt);
-    set_state(has_live_lease() ? StreamState::kFaulted : StreamState::kIdle);
+    set_state(!leases_.empty() ? StreamState::kFaulted : StreamState::kIdle);
     return first;
   }
 
@@ -564,12 +564,6 @@ void StreamSession::run_last_release()
     stop_confirmed_ = true;
   }
   set_state(StreamState::kIdle);
-}
-
-bool StreamSession::has_live_lease() const
-{
-  return std::ranges::any_of(leases_,
-                             [](const std::shared_ptr<LeaseLink>& link) { return !link->released(); });
 }
 
 Error StreamSession::wedged_error() const
