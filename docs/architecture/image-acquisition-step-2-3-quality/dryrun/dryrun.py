@@ -41,6 +41,10 @@ BRANCH = "feat/dryrun-step2-3-quality"
 TRAILER = "Step2-3-Quality"
 PREFIX = ["setarch", "x86_64", "-R"]
 STEP23_BASE = "9a17af636b7"
+# The package source of the dry run: the step 2-3 code right before the
+# step 2-3 quality run. Later steps' changes in the working tree do not reach
+# the dry run.
+SOURCE_COMMIT = "bcd8d2f"
 FAKE_TOOLS = DRYRUN_DIR / "fake_tools.py"
 
 sys.dont_write_bytecode = True
@@ -123,7 +127,7 @@ def setup(root: Path, scenario: dict, faults: dict | None = None) -> dict:
         branch=BRANCH,
         trailer=TRAILER,
         sources=[
-            (PKG, ("__pycache__",)),
+            (PKG, ("__pycache__",), SOURCE_COMMIT),
             (STEP23, ("__pycache__", "output", "dryrun")),
         ],
         stand_ins={
@@ -370,7 +374,7 @@ def bug_scenario(
 
 
 def units_scenario(root: Path, c: Checks) -> None:
-    units.run(root, c)
+    units.run(root, c, SOURCE_COMMIT)
 
 
 def success_scenario(root: Path, c: Checks) -> None:

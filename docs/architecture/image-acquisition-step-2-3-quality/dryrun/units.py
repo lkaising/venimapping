@@ -17,6 +17,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import subprocess
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -223,12 +224,22 @@ def edit(tree: Path, rel: str, old: str, new: str) -> None:
     path.write_text(text.replace(old, new))
 
 
-def interface_checks(c, root: Path) -> None:
+def interface_checks(c, root: Path, commit: str | None = None) -> None:
     """The interface rules with the real clang on a copy of the headers."""
     base = root / "base"
-    shutil.copytree(
-        SOURCE_ROOT / PKG, base / PKG, ignore=shutil.ignore_patterns("__pycache__")
-    )
+    if commit:
+        base.mkdir(parents=True, exist_ok=True)
+        archive = subprocess.run(
+            ["git", "archive", commit, PKG],
+            cwd=SOURCE_ROOT,
+            capture_output=True,
+            check=True,
+        )
+        subprocess.run(["tar", "-x", "-C", str(base)], input=archive.stdout, check=True)
+    else:
+        shutil.copytree(
+            SOURCE_ROOT / PKG, base / PKG, ignore=shutil.ignore_patterns("__pycache__")
+        )
     before = checks.interface_snapshot(interface_context(base, root / "log-base"))
     c.check(
         not before["errors"] and len(before["to_string"].splitlines()) == 15,
@@ -571,11 +582,11 @@ def records_checks(c, root: Path) -> None:
     )
 
 
-def run(root: Path, c) -> None:
+def run(root: Path, c, commit: str | None = None) -> None:
     root.mkdir(parents=True)
     os.environ.setdefault("PYTHONDONTWRITEBYTECODE", "1")
     parser_checks(c, root)
     environment_checks(c, root / "env")
     scope_checks(c)
     records_checks(c, root)
-    interface_checks(c, root / "interface")
+    interface_checks(c, root / "interface", commit)

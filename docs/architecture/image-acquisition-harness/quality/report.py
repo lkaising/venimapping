@@ -5,11 +5,12 @@
 #            git: for each round, the accounts, the findings by category, the
 #            applied and rejected counts with the reasons, the line deltas,
 #            the clang-tidy and include audit results, the checks, the
-#            repairs, ThreadSanitizer, and the files changed. Then the size,
-#            comment, and complexity measures after each stage, the comment
-#            target, the design citations, the deferred findings, and the
-#            removed private build items, when the step has them. It ends
-#            with the total diff stat and the final state of each check.
+#            repairs, ThreadSanitizer or combined sanitizers, and the files
+#            changed. Then the size, comment, and complexity measures after
+#            each stage, the comment target, the design citations, the
+#            deferred findings, and the removed private build items, when the
+#            step has them. It ends with the total diff stat and the final
+#            state of each check.
 #
 #  Usage:    from quality import report; report.render(run, cfg)
 #
@@ -60,7 +61,7 @@ def last_ran(stages: list[dict], kinds: tuple[str, ...]) -> dict | None:
 
 
 def account_of(stage: dict | None) -> str:
-    if not stage or not stage["attempts"]:
+    if not stage or not stage.get("attempts"):
         return "-"
     last = stage["attempts"][-1]
     return last.get("account") or stage["tool"]
@@ -89,17 +90,34 @@ def stage_line(stage: dict | None, label: str) -> str:
     return f"- {label}: {stage['id']} {verdict(result)}. {cell(detail)}"
 
 
-def tsan_times(stages: list[dict], prefix: str) -> list[str]:
-    """Gives the time of each ThreadSanitizer attempt, to decide later if it
-    runs after each round or once."""
+def attempt_times(stages: list[dict], kind: str) -> list[str]:
+    """Gives the duration of each attempt of stages matching kind."""
     times = [
         f"{s['id']} attempt {a['n']}: {a['ended'] - a['started']:.0f} s"
         for s in stages
-        if s["kind"] == f"{prefix}-tsan"
+        if s["kind"] == kind
         for a in s["attempts"]
         if a.get("ended") and a.get("started")
     ]
     return [f"- Time: {', '.join(times)}."] if times else []
+
+
+def tsan_times(stages: list[dict], prefix: str) -> list[str]:
+    """Gives the time of each ThreadSanitizer attempt, to decide later if it
+    runs after each round or once."""
+    return attempt_times(stages, f"{prefix}-tsan")
+
+
+def sanitize_lines(stage: dict | None, label: str) -> list[str]:
+    """Renders a sanitize stage line and each individual check summary."""
+    lines = [stage_line(stage, label)]
+    if stage is None or stage["status"] == "skipped":
+        return lines
+    for entry in (stage.get("result") or {}).get("checks", []):
+        detail = entry.get("detail", "")
+        detail = detail[:1].upper() + detail[1:]
+        lines.append(f"  - {entry['id']}: {verdict(entry)}. {cell(detail)}")
+    return lines
 
 
 def findings_lines(audit: dict) -> list[str]:
@@ -287,6 +305,17 @@ def round_section(run, stages: list[dict], number: int, cfg: QualityStep) -> lis
             ),
         ]
         lines += tsan_times(inside, prefix) + [""]
+    if "sanitize" in cfg.round_parts:
+        lines += [
+            "### Sanitizers",
+            "",
+            *sanitize_lines(
+                last_of(inside, (f"{prefix}-sanitize",)),
+                ", ".join(cfg.sanitize_targets) or "Sanitizers",
+            ),
+            *attempt_times(inside, f"{prefix}-sanitize"),
+            "",
+        ]
     start = (audit.get("attempts") or [{}])[-1].get("start_commit")
     done = [s for s in inside if s["status"] == "done" and s.get("commit")]
     lines += ["### Files changed", ""]
@@ -327,6 +356,10 @@ def final_lines(run, stages: list[dict], cfg: QualityStep) -> list[str]:
     if "tsan" in cfg.round_parts:
         tsan = last_of(stages, tuple(k for k in run.step.kinds if k.endswith("-tsan")))
         lines.append(stage_line(tsan, "ThreadSanitizer"))
+    if "sanitize" in cfg.round_parts:
+        san_kinds = tuple(k for k in run.step.kinds if k.endswith("-sanitize"))
+        san = last_ran(stages, san_kinds) or last_of(stages, san_kinds)
+        lines += sanitize_lines(san, "Sanitizers")
     return lines + [""]
 
 
