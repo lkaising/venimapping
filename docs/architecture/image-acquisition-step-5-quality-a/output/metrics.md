@@ -9,15 +9,18 @@ The reference code has 19 comment lines in 958 code lines, 0.020 comment lines p
 | Stage | Code lines | Comment lines | Comment words | Code tokens | Complexity |
 |---|---|---|---|---|---|
 | baseline | 1710 | 322 | 3351 | 10852 | 186 |
+| r1-check-1 | 1616 | 75 | 742 | 10298 | 174 |
 
 ### cmake
 
 | Stage | Code lines | Comment lines | Comment words | Code tokens |
 |---|---|---|---|---|
 | baseline | 130 | 8 | 81 | 298 |
+| r1-check-1 | 130 | 3 | 28 | 298 |
 
 ### Lines of each file
 
 | Stage | `CMakeLists.txt` | `acquisition_controller.hpp` | `acquisition_controller.cpp` | `control_block.cpp` | `control_block.hpp` | `controller_test_access.hpp` | `lease_link.cpp` | `lease_link.hpp` | `profile_readback.cpp` | `profile_readback.hpp` | `stream_formats.hpp` | `stream_session.cpp` | `stream_session.hpp` |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | baseline | 187 | 190 | 285 | 308 | 128 | 31 | 175 | 123 | 338 | 103 | 43 | 592 | 117 |
+| r1-check-1 | 182 | 144 | 250 | 275 | 95 | 26 | 150 | 104 | 281 | 79 | 40 | 518 | 101 |
