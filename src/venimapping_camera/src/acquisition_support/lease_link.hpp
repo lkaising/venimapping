@@ -250,15 +250,15 @@ class RequestQueue final {
   bool closed_ = false;
 };
 
-// The lease identity. The Feed and the worker each hold one shared pointer to it. The
-// mutex serializes the two close paths, so a path that sees a null pointer makes no
-// subscription call, and only the Feed destroys the subscription.
+// The lease identity. The Feed and the worker each hold one shared pointer to it. It has
+// no mutex and no raw pointer: a close path locks the weak pointer, so it makes no call on
+// a subscription that the Feed has destroyed, and the released flag is atomic.
 class LeaseLink final {
  public:
   LeaseLink(LeaseKind kind,
             std::shared_ptr<RequestQueue> queue,
-            FrameSubscription* subscription) noexcept
-      : subscription_{subscription}, queue_{std::move(queue)}, kind_{kind}
+            std::weak_ptr<FrameSubscription> subscription) noexcept
+      : subscription_{std::move(subscription)}, queue_{std::move(queue)}, kind_{kind}
   {
   }
 
@@ -268,49 +268,38 @@ class LeaseLink final {
   LeaseLink& operator=(LeaseLink&&) = delete;
   ~LeaseLink() = default;
 
-  // Feed::close(). Posts at most one release for this link, also for two concurrent calls.
+  // Feed::close(). The subscription closes first, so the worker never reads released as
+  // true while the subscription is still open. Only the call that sets released posts the
+  // release, so a link posts at most one, also for two concurrent calls.
   void release() noexcept
   {
-    {
-      const std::lock_guard lock{mutex_};
-      if (released_) {
-        return;
-      }
-      if (subscription_ != nullptr) {
-        subscription_->close();
-        subscription_ = nullptr;
-      }
-      released_ = true;
+    close_subscription();
+    if (!released_.exchange(true, std::memory_order_acq_rel)) {
+      queue_->post_release();
     }
-    queue_->post_release();
   }
 
   // Shutdown step 2. Leaves released false, so the later Feed::close() still posts its
   // release. The exiting worker does not read it, and a closed queue drops it.
   void close_subscription() noexcept
   {
-    const std::lock_guard lock{mutex_};
-    if (subscription_ != nullptr) {
-      subscription_->close();
-      subscription_ = nullptr;
+    if (const std::shared_ptr<FrameSubscription> subscription = subscription_.lock()) {
+      subscription->close();
     }
   }
 
-  [[nodiscard]] bool released() const
+  [[nodiscard]] bool released() const noexcept
   {
-    const std::lock_guard lock{mutex_};
-    return released_;
+    return released_.load(std::memory_order_acquire);
   }
 
   [[nodiscard]] LeaseKind kind() const noexcept { return kind_; }
 
  private:
-  mutable std::mutex mutex_;
-  // Non-owning. Guarded by mutex_.
-  FrameSubscription* subscription_;
-  bool released_ = false;
-  std::shared_ptr<RequestQueue> queue_;
-  LeaseKind kind_;
+  const std::weak_ptr<FrameSubscription> subscription_;
+  std::atomic<bool> released_{false};
+  const std::shared_ptr<RequestQueue> queue_;
+  const LeaseKind kind_;
 };
 
 }  // namespace venimapping::camera::detail

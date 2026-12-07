@@ -563,14 +563,14 @@ void AcquisitionController::Impl::handle_request(const std::shared_ptr<RequestSt
     return;
   }
 
-  auto subscription = frames.subscribe(SubscribeOptions{.capacity = request->capacity});
-  if (!subscription) {
-    answer(*request, std::move(subscription.error()));
+  auto subscribed = frames.subscribe(SubscribeOptions{.capacity = request->capacity});
+  if (!subscribed) {
+    answer(*request, std::move(subscribed.error()));
     return;
   }
-  FrameSubscription* const raw = subscription->get();
-  auto link = std::make_shared<LeaseLink>(request->kind, queue, raw);
-  std::optional<Feed> feed{AcquisitionController::make_feed(std::move(*subscription), link)};
+  std::shared_ptr<FrameSubscription> subscription{std::move(*subscribed)};
+  auto link = std::make_shared<LeaseLink>(request->kind, queue, subscription);
+  std::optional<Feed> feed{AcquisitionController::make_feed(std::move(subscription), link)};
 
   // The link joins the lease set only after the stream is ready. A failed or stopped start
   // therefore leaves no lease and no release stop.
@@ -1016,7 +1016,7 @@ ControllerStatus AcquisitionController::status() const
   return impl_->status();
 }
 
-Feed AcquisitionController::make_feed(std::unique_ptr<FrameSubscription> subscription,
+Feed AcquisitionController::make_feed(std::shared_ptr<FrameSubscription> subscription,
                                       std::shared_ptr<detail::LeaseLink> link) noexcept
 {
   return Feed{std::move(subscription), std::move(link)};
@@ -1026,7 +1026,7 @@ Feed AcquisitionController::make_feed(std::unique_ptr<FrameSubscription> subscri
 // Feed
 // -----------------------------------------------------------------------------
 
-Feed::Feed(std::unique_ptr<FrameSubscription> subscription,
+Feed::Feed(std::shared_ptr<FrameSubscription> subscription,
            std::shared_ptr<detail::LeaseLink> link) noexcept
     : subscription_{std::move(subscription)}, link_{std::move(link)}
 {
@@ -1042,7 +1042,7 @@ Feed& Feed::operator=(Feed&& other) noexcept
   if (this == &other) {
     return *this;
   }
-  // The old link holds a null pointer before its subscription goes away.
+  // close() runs first, so the old subscription is closed before its last owner goes away.
   close();
   subscription_.reset();
   subscription_ = std::move(other.subscription_);

@@ -82,12 +82,13 @@ struct ControllerStatus {
   std::optional<Error> last_reconciliation;
 };
 
-// Owns one frame subscription alone. Move-only. A Feed can outlive its controller:
-// it then acts as a closed subscription, and its lease release does nothing.
+// Holds the only persistent strong reference to one frame subscription. Move-only. A Feed
+// can outlive its controller: it then acts as a closed subscription, and its lease
+// release does nothing.
 class Feed final {
  public:
-  // The source becomes empty. The subscription object does not move, so the pointer
-  // that the worker holds in the lease link stays valid.
+  // The source becomes empty. The subscription object does not move, so the weak pointer
+  // in the lease link stays valid.
   Feed(Feed&& other) noexcept;
   // Closes this Feed first, then takes the source. The old lease is released once.
   Feed& operator=(Feed&& other) noexcept;
@@ -109,10 +110,12 @@ class Feed final {
  private:
   friend class AcquisitionController;
 
-  Feed(std::unique_ptr<FrameSubscription> subscription,
+  Feed(std::shared_ptr<FrameSubscription> subscription,
        std::shared_ptr<detail::LeaseLink> link) noexcept;
 
-  std::unique_ptr<FrameSubscription> subscription_;
+  // The lease link holds a weak pointer. Shutdown step 2 holds a strong pointer only while
+  // it closes the subscription.
+  std::shared_ptr<FrameSubscription> subscription_;
   // The lease release and the shutdown close path. See design section 8.
   std::shared_ptr<detail::LeaseLink> link_;
 };
@@ -177,7 +180,7 @@ class AcquisitionController final {
   explicit AcquisitionController(std::unique_ptr<Impl> impl) noexcept;
 
   // Only the controller builds a Feed, because the Feed and the worker share its link.
-  [[nodiscard]] static Feed make_feed(std::unique_ptr<FrameSubscription> subscription,
+  [[nodiscard]] static Feed make_feed(std::shared_ptr<FrameSubscription> subscription,
                                       std::shared_ptr<detail::LeaseLink> link) noexcept;
 
   std::unique_ptr<Impl> impl_;
