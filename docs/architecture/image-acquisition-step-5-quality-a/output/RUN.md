@@ -3,7 +3,7 @@
 The runner writes this file. Do not edit it by hand.
 
 - Status: running
-- Updated: 2026-12-07T16:28:01-05:00
+- Updated: 2026-12-07T16:28:03-05:00
 - Run base commit: b3fa85f2e83
 - Last completed checkpoint: r1-audit (9f7ca1f1658)
 - Push pending: False
@@ -31,7 +31,7 @@ If the workstation restarted, run this command from the worktree root. The runne
 | baseline-includes | harness | done | 1 | pass | b91b2a612e |
 | r1-audit | gemini | done | 1 | pass | 9f7ca1f165 |
 | r1-defect | claude (work) | skipped | 0 |  |  |
-| r1-defect-verify-1 | harness | pending | 0 |  |  |
+| r1-defect-verify-1 | harness | skipped | 0 |  |  |
 | r1-fix | claude (work) | pending | 0 |  |  |
 | r1-check-1 | harness | pending | 0 |  |  |
 | r1-tidy-1 | harness | pending | 0 |  |  |
