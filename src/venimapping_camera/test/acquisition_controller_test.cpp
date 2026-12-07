@@ -59,10 +59,14 @@ ControllerOptions phase1_options()
   return options;
 }
 
-// The production root binds the gateway thread here. The fake gateway needs no binding.
-AcquisitionController::WorkerInit bound_init()
+// The production root binds the gateway thread here. The fake gateway then fails each
+// gateway call that does not come from the worker thread.
+AcquisitionController::WorkerInit bound_init(FakeCameraGateway& gateway)
 {
-  return [] { return Expected<void>{}; };
+  return [&gateway] {
+    gateway.bind_to_current_thread();
+    return Expected<void>{};
+  };
 }
 
 template <typename Value>
@@ -315,12 +319,12 @@ struct Rig {
   Rig& operator=(Rig&&) = delete;
   ~Rig() = default;
 
-  [[nodiscard]] bool start() const
+  [[nodiscard]] bool start()
   {
     if (!controller) {
       return false;
     }
-    const Expected<void> started = controller->start(bound_init());
+    const Expected<void> started = controller->start(bound_init(gateway));
     if (!started) {
       ADD_FAILURE() << "start failed: " << describe(started);
       return false;

@@ -147,6 +147,18 @@ if(BUILD_TESTING)
     TIMEOUT 300)
   target_include_directories(test_acquisition_controller PRIVATE src)
   target_link_libraries(test_acquisition_controller venimapping_camera_acquisition)
+
+  # Concurrency, regression, and fixed-seed chaos cases. A separate target keeps the list
+  # of design cases in test_acquisition_controller exact. The race loops run long under
+  # the sanitizers.
+  ament_add_gtest(test_acquisition_controller_stress
+    test/acquisition_controller_stress_test.cpp
+    test/fakes/fake_camera_gateway.cpp
+    test/fakes/fake_frame_source.cpp
+    test/fakes/test_clock.cpp
+    TIMEOUT 900)
+  target_include_directories(test_acquisition_controller_stress PRIVATE src)
+  target_link_libraries(test_acquisition_controller_stress venimapping_camera_acquisition)
 endif()
 
 # --- Install ------------------------------------------------------------------

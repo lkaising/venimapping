@@ -160,6 +160,14 @@ void FakeCameraGateway::on_stream_start(std::function<void()> callback)
   on_stream_start_ = std::move(callback);
 }
 
+// --- Thread --------------------------------------------------------------------
+
+void FakeCameraGateway::bind_to_current_thread()
+{
+  const std::lock_guard lock{mutex_};
+  bound_thread_ = std::this_thread::get_id();
+}
+
 // --- State ---------------------------------------------------------------------
 
 void FakeCameraGateway::set_stream_state(FakeStreamState state)
@@ -266,6 +274,10 @@ std::optional<ScriptedResult> FakeCameraGateway::begin_call(GatewayMethod method
     const std::lock_guard lock{mutex_};
     calls_.push_back(std::move(entry));
     call_threads_.push_back(std::this_thread::get_id());
+    if (bound_thread_ != std::thread::id{} && bound_thread_ != std::this_thread::get_id()) {
+      ADD_FAILURE() << "gateway call \"" << calls_.back()
+                    << "\" came from a thread other than the bound worker thread";
+    }
     if (module) {
       feature_modules_.push_back(*module);
       if (*module != FeatureModule::kRemoteDevice) {

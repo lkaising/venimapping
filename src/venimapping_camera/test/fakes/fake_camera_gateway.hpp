@@ -21,6 +21,7 @@ namespace venimapping::camera::fakes {
 
 // Vimba X codes that the driver passes through unchanged.
 inline constexpr std::int32_t kVmbErrorInternalFault = -1;
+inline constexpr std::int32_t kVmbErrorNotFound = -3;
 inline constexpr std::int32_t kVmbErrorInvalidAccess = -6;
 inline constexpr std::int32_t kVmbErrorInvalidCall = -15;
 // GatewayDiagnostic::kResponseTimeout. The test does not link the gateway library.
@@ -138,6 +139,11 @@ class FakeCameraGateway final : public CameraGateway {
   // Runs inside each stream_start after the delay and before the result, so a test can
   // inject frames before the reply, as the camera does.
   void on_stream_start(std::function<void()> callback);
+
+  // --- Thread ---
+  // Binds the calling thread, as the VimbaX gateway does. After the bind, a CameraGateway
+  // call from another thread fails the test.
+  void bind_to_current_thread();
 
   // --- State ---
   void set_stream_state(FakeStreamState state);
@@ -261,6 +267,8 @@ class FakeCameraGateway final : public CameraGateway {
   std::map<CallKey, std::deque<ScriptedResult>> scripts_;
   std::map<CallKey, std::chrono::milliseconds> delays_;
   std::function<void()> on_stream_start_;
+  // Empty until bind_to_current_thread().
+  std::thread::id bound_thread_;
 
   FakeStreamState stream_state_ = FakeStreamState::kStopped;
   std::map<std::string, std::string, std::less<>> enums_;
