@@ -14,6 +14,7 @@
 #include <utility>
 
 #include "venimapping_camera/acquisition_controller.hpp"
+#include "venimapping_camera/types/acquisition_error.hpp"
 
 namespace venimapping::camera::detail {
 
@@ -27,6 +28,29 @@ enum class RequestOutcome : std::uint8_t {
   kDelivered,
   kAbandoned,
 };
+
+// The result of a check point. A stop has no error: the request already has
+// kDeadlinePassed, or it gets kFeedClosed.
+enum class CheckPoint : std::uint8_t {
+  kContinue,
+  kExpired,
+  kShutdown,
+};
+
+// The kRequestBusy error for a second request of one kind. Phase 1 allows one open feed
+// and one outstanding get image.
+[[nodiscard]] inline Error busy_error(LeaseKind kind)
+{
+  switch (kind) {
+    case LeaseKind::kFeed:
+      break;
+    case LeaseKind::kGetImage:
+      return acquisition_error(AcquisitionCode::kRequestBusy,
+                               "a get image is already outstanding; phase 1 allows one get image");
+  }
+  return acquisition_error(AcquisitionCode::kRequestBusy,
+                           "a feed is already open; phase 1 allows one feed");
+}
 
 // One request. The caller and the worker share it, so a caller that waits while the
 // controller is destroyed still reads valid memory. Only one transition leaves kPending,
@@ -72,6 +96,38 @@ inline void complete_request(RequestState& request, Error error)
     }
   }
   request.changed.notify_all();
+}
+
+// The check point of design section 8, "Requests and deadlines". A shutdown stops each
+// start sequence. Otherwise the request stops when it is abandoned or its deadline has
+// passed. A passed deadline abandons a pending request and wakes its caller.
+[[nodiscard]] inline CheckPoint check_point(RequestState* request, bool stop_requested)
+{
+  if (stop_requested) {
+    return CheckPoint::kShutdown;
+  }
+  // A recovery with no request has no deadline, but the shutdown check above still applies.
+  if (request == nullptr) {
+    return CheckPoint::kContinue;
+  }
+  bool abandoned_now = false;
+  {
+    const std::lock_guard lock{request->mutex};
+    if (request->outcome == RequestOutcome::kAbandoned) {
+      return CheckPoint::kExpired;
+    }
+    if (std::chrono::steady_clock::now() < request->deadline) {
+      return CheckPoint::kContinue;
+    }
+    if (request->outcome == RequestOutcome::kPending) {
+      request->outcome = RequestOutcome::kAbandoned;
+      abandoned_now = true;
+    }
+  }
+  if (abandoned_now) {
+    request->changed.notify_all();
+  }
+  return CheckPoint::kExpired;
 }
 
 // The worker queue. Each lease link holds it too, so a release can outlive the controller.

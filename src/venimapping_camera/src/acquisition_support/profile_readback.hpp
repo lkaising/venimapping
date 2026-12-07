@@ -70,8 +70,9 @@ struct WriteReport {
                                                             const ProfileReading& reading);
 
 // Writes each value in differences, in ProfileValue order. A write error does not stop the
-// writes, also inside the TriggerSelector and TriggerMode group. differences must come
-// from profile_differences.
+// writes. Only a driver error of the TriggerSelector write skips the TriggerMode write,
+// because the camera refused the selector change. differences must come from
+// profile_differences.
 [[nodiscard]] WriteReport write_corrections(CameraGateway& gateway,
                                             const AcquisitionProfile& profile,
                                             std::span<const ProfileValue> differences,
@@ -87,5 +88,11 @@ struct WriteReport {
 // For example "driver error -15 (text)". Error texts name the domain, because a caller
 // classifies an error by domain first.
 [[nodiscard]] std::string describe_error(const Error& error);
+
+// The kStreamWedged error of a failed stream call and the failed reconciliation stop after
+// it. The failed start and each later refusal in kWedged give the same text. An empty
+// error reads "an unknown error".
+[[nodiscard]] Error stream_wedged_error(const std::optional<Error>& first,
+                                        const std::optional<Error>& reconciliation);
 
 }  // namespace venimapping::camera::acquisition_support

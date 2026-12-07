@@ -154,6 +154,8 @@ class FakeCameraGateway final : public CameraGateway {
   void set_float(const std::string& name, double value);
   void set_bool(const std::string& name, bool value);
   [[nodiscard]] std::optional<double> float_value(const std::string& name) const;
+  // The TriggerMode entry of selector, also when selector is not the current selector.
+  [[nodiscard]] std::optional<std::string> trigger_mode(const std::string& selector) const;
 
   // --- Log ---
   // For example "enum_set TriggerSelector FrameStart".

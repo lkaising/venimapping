@@ -9,6 +9,8 @@
 
 #include "acquisition_support/profile_readback.hpp"
 
+#include "venimapping_camera/types/acquisition_error.hpp"
+
 namespace venimapping::camera::acquisition_support {
 
 namespace {
@@ -220,11 +222,16 @@ WriteReport write_corrections(CameraGateway& gateway,
       case ProfileValue::kHeight:
         note(kHeightName, gateway.feature_int_set(name(kHeightName), profile.height, kModule));
         break;
-      case ProfileValue::kTriggerMode:
-        note(kTriggerSelectorName,
-             gateway.feature_enum_set(name(kTriggerSelectorName), name(kFrameStart), kModule));
-        // A selector write that times out can still apply, so its error does not cancel the
-        // mode write. The second readback writes the selector again and decides the result.
+      case ProfileValue::kTriggerMode: {
+        const Expected<void> selected =
+            gateway.feature_enum_set(name(kTriggerSelectorName), name(kFrameStart), kModule);
+        note(kTriggerSelectorName, selected);
+        // A driver error means that the camera refused the selector change, so a mode write
+        // would change the mode of another selector. A gateway error, for example a timeout,
+        // can still apply, so the mode write runs. The second readback decides the result.
+        if (!selected && selected.error().domain() == ErrorDomain::kDriver) {
+          break;
+        }
         if (!check()) {
           report.stopped = true;
           return report;
@@ -232,6 +239,7 @@ WriteReport write_corrections(CameraGateway& gateway,
         note(kTriggerModeName,
              gateway.feature_enum_set(name(kTriggerModeName), profile.trigger_mode, kModule));
         break;
+      }
       case ProfileValue::kFrameRateEnable:
         note(kFrameRateEnableName,
              gateway.feature_bool_set(name(kFrameRateEnableName), profile.frame_rate_enable, kModule));
@@ -299,6 +307,20 @@ std::string describe_error(const Error& error)
       break;
   }
   return std::format("{} error {} ({})", domain, error.code(), error.text());
+}
+
+Error stream_wedged_error(const std::optional<Error>& first,
+                          const std::optional<Error>& reconciliation)
+{
+  const auto describe = [](const std::optional<Error>& error) {
+    return error ? describe_error(*error) : std::string{"an unknown error"};
+  };
+  return acquisition_error(
+      AcquisitionCode::kStreamWedged,
+      std::format("the driver stream is wedged: the stream call failed with {}, and the "
+                  "reconciliation stop failed with {}; restart the driver process",
+                  describe(first),
+                  describe(reconciliation)));
 }
 
 }  // namespace venimapping::camera::acquisition_support

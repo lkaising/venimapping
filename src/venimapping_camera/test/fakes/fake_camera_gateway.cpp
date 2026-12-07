@@ -222,6 +222,16 @@ std::optional<double> FakeCameraGateway::float_value(const std::string& name) co
   return found->second;
 }
 
+std::optional<std::string> FakeCameraGateway::trigger_mode(const std::string& selector) const
+{
+  const std::lock_guard lock{mutex_};
+  const auto found = trigger_modes_.find(selector);
+  if (found == trigger_modes_.end()) {
+    return std::nullopt;
+  }
+  return found->second;
+}
+
 // --- Log -----------------------------------------------------------------------
 
 std::vector<std::string> FakeCameraGateway::calls() const

@@ -27,6 +27,7 @@ using acquisition_support::CallCheck;
 using acquisition_support::ProfileReading;
 using acquisition_support::ProfileValue;
 using acquisition_support::ReadbackStop;
+using detail::CheckPoint;
 using detail::complete_request;
 using detail::LeaseKind;
 using detail::LeaseLink;
@@ -172,12 +173,6 @@ struct AcquisitionController::Impl {
     kStopped,
   };
 
-  enum class CheckPoint : std::uint8_t {
-    kContinue,
-    kExpired,
-    kShutdown,
-  };
-
   // A check point stop has no error: the request already has kDeadlinePassed, or it
   // gets kFeedClosed.
   struct StartFailure {
@@ -274,9 +269,6 @@ struct AcquisitionController::Impl {
   std::vector<std::shared_ptr<LeaseLink>> leases;
   // The silence rule starts at the later of this time and the last admitted frame.
   std::optional<SteadyClock::time_point> admission_opened_at;
-  // A failed reconciliation stop that ran after the stop request. Shutdown step 4 counts it
-  // as its own stop, so shutdown waits for at most three gateway calls.
-  std::optional<Error> shutdown_stop_error;
 };
 
 // --- Lifecycle ----------------------------------------------------------------
@@ -352,11 +344,12 @@ void AcquisitionController::Impl::shutdown() noexcept
   switch (lifecycle) {
     case Lifecycle::kCreated:
       // No worker exists, and only the worker calls subscribe, so no queued request holds
-      // a Feed or a lease.
+      // a Feed or a lease. The queue closes in the same locked section as kStopped. A
+      // second shutdown() that sees kStopped returns at once, and its thread can then
+      // destroy the controller, so this thread must not touch it after the unlock.
       lifecycle = Lifecycle::kStopped;
-      lifecycle_changed.notify_all();
-      lock.unlock();
       queue->close_and_fail(feed_closed_error());
+      lifecycle_changed.notify_all();
       return;
     case Lifecycle::kStarting:
     case Lifecycle::kRunning:
@@ -509,23 +502,33 @@ void AcquisitionController::Impl::run_shutdown_steps()
   queue->close_and_fail(feed_closed_error());
 }
 
-// No kWedged here, because no later request can need the wedge rule.
+// Shutdown step 4. Shutdown never enters kWedged, because no later request can need the
+// wedge rule. With the call in flight at the stop request, shutdown waits for at most
+// three gateway calls.
 void AcquisitionController::Impl::stop_for_shutdown()
 {
   if (stop_confirmed) {
     return;
   }
-  std::optional<Error> failed_stop = std::exchange(shutdown_stop_error, std::nullopt);
-  if (!failed_stop) {
-    auto stopped_stream = gateway.stream_stop();
-    if (stopped_stream) {
+  if (state == StreamState::kWedged) {
+    // One stop, as the confirmation stop of a wedge: it causes no reconciliation stop, and
+    // last_error keeps the error that caused the wedge.
+    auto confirmed = gateway.stream_stop();
+    if (confirmed) {
       stop_confirmed = true;
+      record_reconciliation(std::nullopt);
       return;
     }
-    record_last_error(stopped_stream.error());
-    failed_stop = std::move(stopped_stream.error());
+    record_reconciliation(confirmed.error());
+    return;
   }
-  if (is_driver_code(*failed_stop, kDriverCameraNotFound)) {
+  auto stopped_stream = gateway.stream_stop();
+  if (stopped_stream) {
+    stop_confirmed = true;
+    return;
+  }
+  record_last_error(stopped_stream.error());
+  if (is_driver_code(stopped_stream.error(), kDriverCameraNotFound)) {
     return;
   }
   auto reconciled = gateway.stream_stop();
@@ -607,13 +610,14 @@ std::optional<Error> AcquisitionController::Impl::refuse(const RequestState& req
     case StreamState::kFaulted:
       break;
   }
-  // A released link waits only for the next loop, so it does not block a new request.
+  // handle_request runs process_releases() first, so each link here is live, or its release
+  // came after that call. A released link still blocks: its stream stops at the next loop,
+  // so a new request must not attach to it.
   const bool busy = std::ranges::any_of(leases, [&request](const std::shared_ptr<LeaseLink>& link) {
-    return link->kind() == request.kind && !link->released();
+    return link->kind() == request.kind;
   });
   if (busy) {
-    return acquisition_error(AcquisitionCode::kRequestBusy,
-                             "a feed is already open; phase 1 allows one feed");
+    return detail::busy_error(request.kind);
   }
   return std::nullopt;
 }
@@ -792,8 +796,6 @@ Error AcquisitionController::Impl::recover_from_stream_failure(Error first, cons
     return first;
   }
 
-  // After the stop request, this stop is also the stop of shutdown step 4.
-  const bool for_shutdown = queue->stop_requested();
   auto reconciled = gateway.stream_stop();
   if (reconciled) {
     stop_confirmed = true;
@@ -803,50 +805,18 @@ Error AcquisitionController::Impl::recover_from_stream_failure(Error first, cons
   }
 
   record_reconciliation(reconciled.error());
-  if (for_shutdown) {
-    shutdown_stop_error = reconciled.error();
-  }
   set_state(StreamState::kWedged);
-  return acquisition_error(
-      AcquisitionCode::kStreamWedged,
-      std::format("the driver stream is wedged: the stream call failed with {}, and the "
-                  "reconciliation stop failed with {}; restart the driver process",
-                  acquisition_support::describe_error(first),
-                  acquisition_support::describe_error(reconciled.error())));
+  return acquisition_support::stream_wedged_error(first, reconciled.error());
 }
 
-auto AcquisitionController::Impl::check_point(RequestState* request) const -> CheckPoint
+CheckPoint AcquisitionController::Impl::check_point(RequestState* request) const
 {
-  // A recovery with no request has no deadline and no check point.
-  if (request == nullptr) {
-    return CheckPoint::kContinue;
-  }
-  if (queue->stop_requested()) {
-    return CheckPoint::kShutdown;
-  }
-  bool abandoned_now = false;
-  {
-    const std::lock_guard lock{request->mutex};
-    if (request->outcome == RequestOutcome::kAbandoned) {
-      return CheckPoint::kExpired;
-    }
-    if (SteadyClock::now() < request->deadline) {
-      return CheckPoint::kContinue;
-    }
-    if (request->outcome == RequestOutcome::kPending) {
-      request->outcome = RequestOutcome::kAbandoned;
-      abandoned_now = true;
-    }
-  }
-  if (abandoned_now) {
-    request->changed.notify_all();
-  }
-  return CheckPoint::kExpired;
+  return detail::check_point(request, queue->stop_requested());
 }
 
 void AcquisitionController::Impl::deliver(RequestState& request, Feed feed) const
 {
-  if (check_point(&request) == CheckPoint::kShutdown) {
+  if (queue->stop_requested()) {
     complete_request(request, feed_closed_error());
     return;
   }
@@ -944,23 +914,14 @@ bool AcquisitionController::Impl::has_live_lease() const
 
 Error AcquisitionController::Impl::wedged_error() const
 {
-  std::string first = "an unknown error";
-  std::string reconciliation = "an unknown error";
+  std::optional<Error> first;
+  std::optional<Error> reconciliation;
   {
     const std::lock_guard lock{status_mutex};
-    if (reported.last_error) {
-      first = acquisition_support::describe_error(*reported.last_error);
-    }
-    if (reported.last_reconciliation) {
-      reconciliation = acquisition_support::describe_error(*reported.last_reconciliation);
-    }
+    first = reported.last_error;
+    reconciliation = reported.last_reconciliation;
   }
-  return acquisition_error(
-      AcquisitionCode::kStreamWedged,
-      std::format("the driver stream is wedged after {} and a failed stop with {}; restart "
-                  "the driver process",
-                  first,
-                  reconciliation));
+  return acquisition_support::stream_wedged_error(first, reconciliation);
 }
 
 // --- Status -------------------------------------------------------------------

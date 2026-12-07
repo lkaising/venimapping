@@ -12,6 +12,8 @@
 #include <random>
 #include <thread>
 
+#include "acquisition_support/lease_link.hpp"
+#include "acquisition_support/profile_readback.hpp"
 #include "fakes/fake_camera_gateway.hpp"
 #include "fakes/fake_frame_source.hpp"
 #include "venimapping_camera/acquisition_controller.hpp"
@@ -641,6 +643,295 @@ TEST(ControllerStress, DriverNotFound)
   ASSERT_NO_FATAL_FAILURE(run_minus3_at_shutdown());
 }
 
+// --- Regressions: lifecycle and leases ----------------------------------------------------
+
+// Each run makes one race window. A sanitizer build needs many runs to hit it.
+constexpr int kCreatedShutdownRuns = 5000;
+
+// Thread A shuts down a controller that never started. This thread sees kShutDown, so its
+// own shutdown() in the destructor returns at once, and the controller goes away while A
+// may still be inside shutdown(). A must not touch the controller after it publishes
+// kShutDown.
+TEST(ControllerStress, CreatedConcurrentShutdown)
+{
+  for (int run = 0; run < kCreatedShutdownRuns; ++run) {
+    Rig rig;
+    ASSERT_NE(rig.controller, nullptr);
+    AcquisitionController* const controller = rig.controller.get();
+    std::jthread other{[controller] { controller->shutdown(); }};
+    while (controller->status().state != StreamState::kShutDown) {
+      std::atomic_signal_fence(std::memory_order_seq_cst);
+    }
+    rig.controller.reset();
+  }
+}
+
+constexpr int kCloseOpenRuns = 4000;
+
+// Feed::close() on one thread races a feed_open() on another. The new request must not
+// attach to a stream whose last lease is gone, so it is either busy or makes a new start,
+// and status() never shows two leases.
+TEST(ControllerStress, CloseVsOpenRace)
+{
+  int two_leases = 0;
+  int attached = 0;
+  int busy = 0;
+  for (int run = 0; run < kCloseOpenRuns; ++run) {
+    Rig rig;
+    ASSERT_TRUE(rig.start());
+    auto first = rig.open();
+    ASSERT_TRUE(first.has_value()) << describe(first);
+
+    std::atomic<bool> go{false};
+    std::atomic<bool> done{false};
+    std::atomic<std::uint32_t> most_leases{0};
+    std::jthread watcher{[&] {
+      while (!done.load()) {
+        const std::uint32_t leases = rig.status().leases;
+        if (leases > most_leases.load()) {
+          most_leases.store(leases);
+        }
+      }
+    }};
+    std::jthread closer{[&] {
+      while (!go.load()) {
+        std::atomic_signal_fence(std::memory_order_seq_cst);
+      }
+      spin((run % 200) * 20);
+      first->close();
+    }};
+    go.store(true);
+    const auto second = rig.open();
+    closer.join();
+    done.store(true);
+    watcher.join();
+
+    EXPECT_LE(most_leases.load(), 1U) << "run " << run;
+    two_leases += most_leases.load() > 1U ? 1 : 0;
+    if (!second.has_value()) {
+      EXPECT_TRUE(is_code(second, AcquisitionCode::kRequestBusy)) << describe(second);
+      ++busy;
+      continue;
+    }
+    // A new start sequence ends with a second stream_start.
+    attached += count_entry(rig.gateway_calls(), "stream_start") == 1U ? 1 : 0;
+  }
+  EXPECT_EQ(two_leases, 0) << "status() showed two leases in " << two_leases << " of "
+                           << kCloseOpenRuns << " runs";
+  EXPECT_EQ(attached, 0) << "a new feed attached to a stream whose last lease was gone in "
+                         << attached << " of " << kCloseOpenRuns << " runs";
+  RecordProperty("busy", busy);
+}
+
+// --- Regressions: check point, corrective writes, and error texts --------------------------
+
+[[nodiscard]] std::string_view check_name(detail::CheckPoint point)
+{
+  switch (point) {
+    case detail::CheckPoint::kContinue:
+      return "kContinue";
+    case detail::CheckPoint::kExpired:
+      return "kExpired";
+    case detail::CheckPoint::kShutdown:
+      return "kShutdown";
+  }
+  return "unknown";
+}
+
+TEST(ControllerStress, RecoveryChecksShutdown)
+{
+  // A recovery start sequence has no request and no deadline. A shutdown still stops it
+  // before its next gateway call, so shutdown stays bounded.
+  EXPECT_EQ(check_name(detail::check_point(nullptr, true)), "kShutdown");
+  EXPECT_EQ(check_name(detail::check_point(nullptr, false)), "kContinue");
+
+  const auto now = std::chrono::steady_clock::now();
+  detail::RequestState pending{detail::LeaseKind::kFeed, 1, now + std::chrono::hours{1}};
+  EXPECT_EQ(check_name(detail::check_point(&pending, true)), "kShutdown");
+  EXPECT_EQ(check_name(detail::check_point(&pending, false)), "kContinue");
+
+  // A passed deadline abandons a pending request, so its caller wakes with kDeadlinePassed.
+  detail::RequestState expired{detail::LeaseKind::kFeed, 1, now};
+  EXPECT_EQ(check_name(detail::check_point(&expired, false)), "kExpired");
+  {
+    const std::lock_guard lock{expired.mutex};
+    EXPECT_EQ(expired.outcome, detail::RequestOutcome::kAbandoned);
+  }
+  EXPECT_EQ(check_name(detail::check_point(&expired, false)), "kExpired");
+}
+
+// The readback selector write did not apply, so TriggerMode reads the AcquisitionStart entry.
+// The corrective selector write then fails with a driver error: the camera refused the
+// change, and a mode write would change the AcquisitionStart entry.
+TEST(ControllerStress, TriggerSelectorDriverRefusalSkipsMode)
+{
+  Rig rig;
+  rig.gateway.script(GatewayMethod::kFeatureEnumSet,
+                     "TriggerSelector",
+                     {ScriptedResult::ignore(),
+                      ScriptedResult::fail(fake_driver_error(fakes::kVmbErrorInvalidAccess))});
+  ASSERT_TRUE(rig.start());
+
+  const auto feed = rig.open();
+
+  // The second readback writes the selector again and reads the FrameStart entry.
+  ASSERT_TRUE(feed.has_value()) << describe(feed);
+  EXPECT_EQ(rig.gateway.trigger_mode("AcquisitionStart"), std::optional<std::string>{"On"});
+  EXPECT_EQ(count_entry(rig.gateway_calls(), "enum_set TriggerMode Off"), 0U);
+  const ControllerStatus status = rig.status();
+  EXPECT_TRUE(is_error(status.last_error, ErrorDomain::kDriver, fakes::kVmbErrorInvalidAccess));
+  EXPECT_EQ(status.state, StreamState::kStreaming);
+}
+
+// A selector write that times out can still apply, so the mode write runs, and the second
+// readback decides.
+TEST(ControllerStress, TriggerSelectorTimeoutContinues)
+{
+  Rig rig;
+  rig.gateway.set_trigger_mode("FrameStart", "On");
+  ScriptedResult applied;
+  applied.apply = true;
+  rig.gateway.script(GatewayMethod::kFeatureEnumSet,
+                     "TriggerSelector",
+                     {applied, ScriptedResult::fail_applied(fake_gateway_timeout())});
+  ASSERT_TRUE(rig.start());
+
+  const auto feed = rig.open();
+
+  ASSERT_TRUE(feed.has_value()) << describe(feed);
+  const auto calls = rig.gateway_calls();
+  const auto write = std::ranges::find(calls, "enum_set TriggerMode Off");
+  ASSERT_NE(write, calls.end());
+  ASSERT_NE(write, calls.begin());
+  EXPECT_EQ(*(write - 1), "enum_set TriggerSelector FrameStart");
+  EXPECT_EQ(rig.gateway.trigger_mode("FrameStart"), std::optional<std::string>{"Off"});
+  const ControllerStatus status = rig.status();
+  EXPECT_TRUE(is_error(status.last_error, ErrorDomain::kGateway, fakes::kGatewayResponseTimeout));
+  EXPECT_EQ(status.state, StreamState::kStreaming);
+}
+
+TEST(ControllerStress, GetImageBusyMessage)
+{
+  const Error feed = detail::busy_error(detail::LeaseKind::kFeed);
+  const Error get_image = detail::busy_error(detail::LeaseKind::kGetImage);
+  EXPECT_TRUE(is_acquisition(feed, AcquisitionCode::kRequestBusy));
+  EXPECT_TRUE(is_acquisition(get_image, AcquisitionCode::kRequestBusy));
+  EXPECT_NE(feed.text().find("feed"), std::string::npos) << feed.text();
+  EXPECT_NE(get_image.text().find("get image"), std::string::npos) << get_image.text();
+  EXPECT_EQ(get_image.text().find("feed"), std::string::npos) << get_image.text();
+
+  // The controller refuses a second feed with the same text.
+  Rig rig;
+  ASSERT_TRUE(rig.start());
+  const auto first = rig.open();
+  ASSERT_TRUE(first.has_value()) << describe(first);
+  const auto second = rig.open();
+  ASSERT_TRUE(is_code(second, AcquisitionCode::kRequestBusy)) << describe(second);
+  EXPECT_EQ(second.error().text(), feed.text());
+}
+
+// The failed start and each later refusal in kWedged give one text with both errors.
+TEST(ControllerStress, WedgeMessageNamesBothErrors)
+{
+  const Error first = fake_gateway_timeout();
+  const Error stop = fake_driver_error(fakes::kVmbErrorInvalidCall);
+  const Error wedged = acquisition_support::stream_wedged_error(first, stop);
+  EXPECT_TRUE(is_acquisition(wedged, AcquisitionCode::kStreamWedged));
+  for (const std::string& part : {acquisition_support::describe_error(first),
+                                  acquisition_support::describe_error(stop),
+                                  std::string{"restart the driver process"}}) {
+    EXPECT_NE(wedged.text().find(part), std::string::npos) << wedged.text();
+  }
+  const Error unknown = acquisition_support::stream_wedged_error(std::nullopt, std::nullopt);
+  EXPECT_NE(unknown.text().find("an unknown error"), std::string::npos) << unknown.text();
+
+  Rig rig;
+  rig.gateway.script(GatewayMethod::kStreamStart, {ScriptedResult::fail(first)});
+  rig.gateway.script(GatewayMethod::kStreamStop, {ScriptedResult::fail(stop)});
+  ASSERT_TRUE(rig.start());
+  const auto failed = rig.open();
+  ASSERT_TRUE(is_code(failed, AcquisitionCode::kStreamWedged)) << describe(failed);
+  EXPECT_EQ(failed.error().text(), wedged.text());
+  const auto refused = rig.open();
+  ASSERT_TRUE(is_code(refused, AcquisitionCode::kStreamWedged)) << describe(refused);
+  EXPECT_EQ(refused.error().text(), wedged.text());
+}
+
+// --- Regressions: shutdown step 4 in kWedged ------------------------------------------------
+
+// stream_start timed out but started the stream, and the reconciliation stop timed out, so
+// the controller is in kWedged while the stream runs. Shutdown still stops it, once.
+TEST(ControllerStress, ShutdownFalseWedgeStopsStream)
+{
+  Rig rig;
+  rig.gateway.script(GatewayMethod::kStreamStart, {ScriptedResult::fail_applied(fake_gateway_timeout())});
+  rig.gateway.script(GatewayMethod::kStreamStop, {ScriptedResult::fail(fake_gateway_timeout())});
+  ASSERT_TRUE(rig.start());
+  const auto feed = rig.open();
+  ASSERT_TRUE(is_code(feed, AcquisitionCode::kStreamWedged)) << describe(feed);
+  ASSERT_EQ(rig.status().state, StreamState::kWedged);
+  ASSERT_EQ(rig.gateway.stream_state(), FakeStreamState::kActive);
+
+  rig.controller->shutdown();
+
+  EXPECT_EQ(rig.gateway.stream_state(), FakeStreamState::kStopped);
+  // The reconciliation stop and one shutdown stop.
+  EXPECT_EQ(count_entry(rig.gateway_calls(), "stream_stop"), 2U);
+  const ControllerStatus status = rig.status();
+  EXPECT_TRUE(is_error(status.last_error, ErrorDomain::kGateway, fakes::kGatewayResponseTimeout));
+  EXPECT_FALSE(status.last_reconciliation.has_value());
+}
+
+// shutdown() comes while the reconciliation stop of a failed start is in flight. That stop
+// fails, so the controller enters kWedged, and shutdown step 4 makes one more stop at most.
+TEST(ControllerStress, ShutdownDuringReconciliation)
+{
+  Rig rig;
+  rig.gateway.script(GatewayMethod::kStreamStart,
+                     {ScriptedResult::fail(fake_driver_error(fakes::kVmbErrorInternalFault))});
+  rig.gateway.script(GatewayMethod::kStreamStop,
+                     {ScriptedResult::fail(fake_gateway_timeout()),
+                      ScriptedResult::fail(fake_gateway_timeout()),
+                      ScriptedResult::fail(fake_gateway_timeout())});
+  rig.gateway.delay(GatewayMethod::kStreamStop, kBlockedCall);
+  ASSERT_TRUE(rig.start());
+  std::optional<Expected<Feed>> result;
+  LimitedThread opener{[&] { result.emplace(rig.open()); }};
+  ASSERT_TRUE(rig.gateway.wait_for_call("stream_stop", kWaitLimit));
+
+  LimitedThread stopper{[&] { rig.controller->shutdown(); }};
+  stopper.join_within(kWaitLimit, "shutdown");
+  opener.join_within(kWaitLimit, "feed_open");
+
+  EXPECT_TRUE(is_code(result, AcquisitionCode::kFeedClosed));
+  EXPECT_LE(count_entry(rig.gateway_calls(), "stream_stop"), 2U);
+  const ControllerStatus status = rig.status();
+  EXPECT_TRUE(is_error(status.last_error, ErrorDomain::kDriver, fakes::kVmbErrorInternalFault));
+  EXPECT_TRUE(is_error(status.last_reconciliation, ErrorDomain::kGateway, fakes::kGatewayResponseTimeout));
+}
+
+// The driver stays in kStarting after a failed start, so each stop returns -15. Shutdown
+// makes one stop, records -15 as the reconciliation error, and keeps the start error.
+TEST(ControllerStress, ShutdownTrueWedgeKeepsLastError)
+{
+  Rig rig;
+  rig.gateway.on_stream_start([&rig] { rig.gateway.set_stream_state(FakeStreamState::kStarting); });
+  rig.gateway.script(GatewayMethod::kStreamStart, {ScriptedResult::fail(fake_gateway_timeout())});
+  ASSERT_TRUE(rig.start());
+  const auto feed = rig.open();
+  ASSERT_TRUE(is_code(feed, AcquisitionCode::kStreamWedged)) << describe(feed);
+  ASSERT_EQ(rig.status().state, StreamState::kWedged);
+
+  rig.controller->shutdown();
+
+  // The reconciliation stop and one shutdown stop.
+  EXPECT_EQ(count_entry(rig.gateway_calls(), "stream_stop"), 2U);
+  const ControllerStatus status = rig.status();
+  EXPECT_EQ(status.state, StreamState::kShutDown);
+  EXPECT_TRUE(is_error(status.last_error, ErrorDomain::kGateway, fakes::kGatewayResponseTimeout));
+  EXPECT_TRUE(is_error(status.last_reconciliation, ErrorDomain::kDriver, fakes::kVmbErrorInvalidCall));
+}
+
 // --- Fixed-seed chaos --------------------------------------------------------------------
 
 constexpr std::uint32_t kChaosSeed = 20261207;
@@ -655,6 +946,7 @@ struct ChaosRound {
   // Set after a shutdown() call returned. A later call must then see a closed controller.
   std::atomic<bool> shut_down{false};
   std::atomic<int> state_after_shutdown{0};
+  std::atomic<int> leases_over_one{0};
   std::atomic<int> open_after_shutdown{0};
   std::atomic<int> take_after_shutdown{0};
 };
@@ -793,7 +1085,8 @@ void inject_faults(ChaosRound& round, std::uint32_t seed)
   }
 }
 
-// kShutDown is final: once a status shows it, each later status shows it too.
+// kShutDown is final: once a status shows it, each later status shows it too. Phase 1
+// allows one feed, so status.leases <= 1 always.
 void watch_status(ChaosRound& round)
 {
   bool shut_down_seen = false;
@@ -801,6 +1094,9 @@ void watch_status(ChaosRound& round)
     const ControllerStatus status = round.rig.status();
     if (shut_down_seen && status.state != StreamState::kShutDown) {
       ++round.state_after_shutdown;
+    }
+    if (status.leases > 1U) {
+      ++round.leases_over_one;
     }
     shut_down_seen = shut_down_seen || status.state == StreamState::kShutDown;
     std::this_thread::yield();
@@ -821,12 +1117,31 @@ void run_chaos_round(int index)
     users.emplace_back([&round, seed] { inject_faults(round, seed + 3U); });
     users.emplace_back([&round] { watch_status(round); });
 
+    // In half of the rounds, two threads also call shutdown() around start(), so their
+    // calls can overlap on a controller that never started.
+    std::vector<std::jthread> stoppers;
+    const auto stop_after = [&round](std::chrono::milliseconds delay) {
+      std::this_thread::sleep_for(delay);
+      round.rig.controller->shutdown();
+      round.shut_down.store(true);
+    };
+    if (pick(random, 0, 1) == 1) {
+      stoppers.emplace_back(stop_after, std::chrono::milliseconds{pick(random, 0, 15)});
+      stoppers.emplace_back(stop_after, std::chrono::milliseconds{pick(random, 0, 15)});
+    }
     // Requests made before start wait in the queue.
     std::this_thread::sleep_for(std::chrono::milliseconds{pick(random, 0, 20)});
-    EXPECT_TRUE(round.rig.start());
+    const auto started = round.rig.controller->start(bound_init(round.rig.gateway));
+    EXPECT_TRUE(started.has_value() || is_code(started, AcquisitionCode::kFeedClosed))
+        << describe(started);
     std::this_thread::sleep_for(kChaosChurn);
-    round.rig.controller->shutdown();
-    round.shut_down.store(true);
+    // Two more shutdown() calls overlap with the one on this thread.
+    stoppers.emplace_back(stop_after, 0ms);
+    stoppers.emplace_back(stop_after, 0ms);
+    stop_after(0ms);
+    for (std::jthread& stopper : stoppers) {
+      stopper.join();
+    }
     // The users keep calling into the shut-down controller for a short time.
     std::this_thread::sleep_for(20ms);
     round.stop.store(true);
@@ -836,6 +1151,7 @@ void run_chaos_round(int index)
   }
   // Each thread that used the controller has joined, so it can go away after this.
   EXPECT_EQ(round.state_after_shutdown.load(), 0) << "a status left kShutDown";
+  EXPECT_EQ(round.leases_over_one.load(), 0) << "a status showed more than one lease";
   EXPECT_EQ(round.open_after_shutdown.load(), 0) << "a feed_open after shutdown did not fail";
   EXPECT_EQ(round.take_after_shutdown.load(), 0) << "a take after shutdown did not fail";
   const ControllerStatus status = round.rig.status();
