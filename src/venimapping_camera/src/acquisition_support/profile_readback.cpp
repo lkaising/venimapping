@@ -56,9 +56,9 @@ template <typename Target, typename Call>
 }
 
 template <typename Value>
-[[nodiscard]] std::string mismatch(std::string_view feature,
-                                   const Value& read,
-                                   const Value& expected)
+[[nodiscard]] std::string diff_text(std::string_view feature,
+                                    const Value& read,
+                                    const Value& expected)
 {
   return std::format("{} reads {} and the profile expects {}", feature, read, expected);
 }
@@ -69,19 +69,19 @@ template <typename Value>
 {
   switch (value) {
     case ProfileValue::kPixelFormat:
-      return mismatch(kPixelFormatName, reading.pixel_format, profile.pixel_format);
+      return diff_text(kPixelFormatName, reading.pixel_format, profile.pixel_format);
     case ProfileValue::kWidth:
-      return mismatch(kWidthName, reading.width, profile.width);
+      return diff_text(kWidthName, reading.width, profile.width);
     case ProfileValue::kHeight:
-      return mismatch(kHeightName, reading.height, profile.height);
+      return diff_text(kHeightName, reading.height, profile.height);
     case ProfileValue::kTriggerMode:
-      return mismatch(kTriggerModeName, reading.trigger_mode, profile.trigger_mode);
+      return diff_text(kTriggerModeName, reading.trigger_mode, profile.trigger_mode);
     case ProfileValue::kFrameRateEnable:
-      return mismatch(kFrameRateEnableName, reading.frame_rate_enable, profile.frame_rate_enable);
+      return diff_text(kFrameRateEnableName, reading.frame_rate_enable, profile.frame_rate_enable);
     case ProfileValue::kFrameRate:
-      return mismatch(kFrameRateName, reading.frame_rate_hz, profile.frame_rate_hz);
+      return diff_text(kFrameRateName, reading.frame_rate_hz, profile.frame_rate_hz);
     case ProfileValue::kExposureTime:
-      return mismatch(kExposureTimeName, reading.exposure_time_us, profile.exposure_time_us);
+      return diff_text(kExposureTimeName, reading.exposure_time_us, profile.exposure_time_us);
   }
   return "unknown differs";
 }
