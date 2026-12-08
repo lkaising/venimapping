@@ -1,0 +1,26 @@
+Dumping quality_value_kTolerance:
+VarDecl 0x764f76324d68 <probe_0.cpp:3:1, col:43> col:16 quality_value_kTolerance 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>' constexpr cinit
+|-value: Struct
+| `-field: Int 50
+`-CXXConstructExpr 0x764f76326990 <col:43> 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>' 'void (const duration<long, ratio<1, 1000>> &) noexcept'
+  `-DeclRefExpr 0x764f76324dd0 <col:43> 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>' lvalue Var 0x764f7641b558 'kTolerance' 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>'
+
+Dumping quality_value_kWaitLimit:
+VarDecl 0x764f76326a40 <probe_0.cpp:4:1, col:43> col:16 quality_value_kWaitLimit 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>' constexpr cinit
+|-value: Struct
+| `-field: Int 2000
+`-CXXConstructExpr 0x764f763285f8 <col:43> 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>' 'void (const duration<long, ratio<1, 1000>> &) noexcept'
+  `-DeclRefExpr 0x764f76326aa8 <col:43> 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>' lvalue Var 0x764f7641c338 'kWaitLimit' 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>'
+
+Dumping quality_value_kFrameWidth:
+VarDecl 0x764f763286a8 <probe_0.cpp:5:1, col:44> col:16 quality_value_kFrameWidth 'const std::uint32_t':'const unsigned int' constexpr cinit
+|-value: Int 8
+`-ImplicitCastExpr 0x764f76328840 <col:44> 'std::uint32_t':'unsigned int' <LValueToRValue>
+  `-DeclRefExpr 0x764f76328820 <col:44> 'const std::uint32_t':'const unsigned int' lvalue Var 0x764f7641d0d8 'kFrameWidth' 'const std::uint32_t':'const unsigned int' non_odr_use_constant
+
+Dumping quality_value_kFrameHeight:
+VarDecl 0x764f763288d8 <probe_0.cpp:6:1, col:45> col:16 quality_value_kFrameHeight 'const std::uint32_t':'const unsigned int' constexpr cinit
+|-value: Int 4
+`-ImplicitCastExpr 0x764f76328a40 <col:45> 'std::uint32_t':'unsigned int' <LValueToRValue>
+  `-DeclRefExpr 0x764f76328a20 <col:45> 'const std::uint32_t':'const unsigned int' lvalue Var 0x764f7641d230 'kFrameHeight' 'const std::uint32_t':'const unsigned int' non_odr_use_constant
+
