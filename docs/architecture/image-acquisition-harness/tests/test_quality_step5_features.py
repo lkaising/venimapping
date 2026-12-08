@@ -883,10 +883,17 @@ def test_q10_layout_passes_real_step5_block_and_catches_violations() -> None:
     assert any("PRIVATE include path" in p for p in probs)
 
     # Moving a test target outside if(BUILD_TESTING) fails.
-    outside_guard = text.replace(
-        "if(BUILD_TESTING)\n  # The lifecycle cases repeat",
-        "if(TRUE)\n  # The lifecycle cases repeat",
-    )
+    block = checks.block_range(text, "venimapping_camera_acquisition")
+    assert block is not None
+    lines = text.splitlines(keepends=True)
+    changed = False
+    for index in range(block[0], min(block[1], len(lines))):
+        if lines[index].strip() == "if(BUILD_TESTING)":
+            lines[index] = lines[index].replace("if(BUILD_TESTING)", "if(TRUE)", 1)
+            changed = True
+            break
+    assert changed
+    outside_guard = "".join(lines)
     probs = checks.layout_problems(cfg, text, outside_guard)
     assert any("test_acquisition_controller" in p and "BUILD_TESTING" in p for p in probs)
     assert any("test_acquisition_controller_stress" in p and "BUILD_TESTING" in p for p in probs)
