@@ -139,9 +139,129 @@ def test_step6_prompts_are_blind_and_forbid_web_search():
     assert "now >= deadline" in implement
     assert "ceil" in implement
     assert "ControllerStress.GetImageShutdownDestroyRace" in implement
+    assert "ControllerStress.EmptyFeedAndBadOptions" in implement
+    assert "0ms" in implement and "-5ms" in implement
+    assert "ControllerStress.EmptyFeedAndBadOptions" in review
+    assert "0ms" in review and "-5ms" in review
+    assert "Error::invalid_argument" not in implement
+    assert "invalid_argument" not in review
+    assert "No sanitizer detection" not in review
     for other in ("review-codex", "review-claude", "review-gemini"):
         assert other not in review
         assert other in fix
+
+
+def test_step6_chaos_get_image_check():
+    _, checks_mod, _ = load_step6()
+    repo_root = ARCH.parents[1]
+    real_stress = (repo_root / checks_mod.STRESS_TEST).read_text()
+    real_support_hpp = (repo_root / checks_mod.TEST_SUPPORT_HPP).read_text()
+    real_support_cpp = (repo_root / checks_mod.TEST_SUPPORT_CPP).read_text()
+
+    # Step 5 stress file has no get_image call in RandomizedChaos.
+    assert checks_mod.chaos_get_image_problems(
+        real_stress, real_support_hpp, real_support_cpp
+    ) != []
+
+    # A get_image call only in another test (e.g. GetImageShutdownDestroyRace) must fail.
+    only_other_test = real_stress.replace(
+        "}  // namespace\n",
+        "\nTEST(ControllerStress, GetImageShutdownDestroyRace)\n{\n"
+        "  Rig rig;\n"
+        "  static_cast<void>(rig.controller->get_image(GetImageOptions{}));\n"
+        "}\n\n}  // namespace\n",
+        1,
+    )
+    assert checks_mod.chaos_get_image_problems(
+        only_other_test, real_support_hpp, real_support_cpp
+    ) != []
+
+    # A comment or string literal mentioning get_image inside RandomizedChaos must fail.
+    only_comment = real_stress.replace(
+        "ASSERT_NO_FATAL_FAILURE(run_chaos_round(index));",
+        "// round.rig.controller->get_image(GetImageOptions{});\n"
+        '    const char* s = "controller->get_image()";\n'
+        "    static_cast<void>(s);\n"
+        "    ASSERT_NO_FATAL_FAILURE(run_chaos_round(index));",
+        1,
+    )
+    assert checks_mod.chaos_get_image_problems(only_comment) != []
+
+    # An unreferenced dead helper calling get_image must fail.
+    dead_helper = real_stress.replace(
+        "void run_chaos_round(int index)",
+        "void unused_helper(ChaosRound& r) { static_cast<void>(r.rig.controller->get_image({})); }\n\n"
+        "void run_chaos_round(int index)",
+        1,
+    )
+    assert checks_mod.chaos_get_image_problems(dead_helper) != []
+
+    # A get_image call inside churn_feeds (spawned by run_chaos_round) must pass.
+    via_churn = real_stress.replace(
+        "open_chaos_feed(round, slot, random, closed_before);",
+        "open_chaos_feed(round, slot, random, closed_before);\n"
+        "        static_cast<void>(round.rig.controller->get_image(GetImageOptions{}));",
+        1,
+    )
+    assert checks_mod.chaos_get_image_problems(via_churn) == []
+
+    # A new thread helper spawned by run_chaos_round calling get_image must pass.
+    via_new_thread = real_stress.replace(
+        "void run_chaos_round(int index)",
+        "void churn_get_image(const std::stop_token& stop, ChaosRound& round) {\n"
+        "  while (!stop.stop_requested()) {\n"
+        "    static_cast<void>(round.rig.controller->get_image(GetImageOptions{}));\n"
+        "  }\n"
+        "}\n\n"
+        "void run_chaos_round(int index)",
+        1,
+    ).replace(
+        "users.emplace_back(watch_status, std::ref(round));",
+        "users.emplace_back(churn_get_image, std::ref(round));\n"
+        "    users.emplace_back(watch_status, std::ref(round));",
+        1,
+    )
+    assert checks_mod.chaos_get_image_problems(via_new_thread) == []
+
+    # Calling Rig::get_image(...) with a brace-init default argument in support files must pass,
+    # while a stub Rig::get_image(...) that does not call controller->get_image must fail.
+    via_rig_helper = real_stress.replace(
+        "open_chaos_feed(round, slot, random, closed_before);",
+        "open_chaos_feed(round, slot, random, closed_before);\n"
+        "        static_cast<void>(round.rig.get_image());",
+        1,
+    )
+    support_hpp_with_rig = real_support_hpp.replace(
+        "[[nodiscard]] Expected<Feed> open(const FeedOptions& options = FeedOptions{}) const;",
+        "[[nodiscard]] Expected<Feed> open(const FeedOptions& options = FeedOptions{}) const;\n"
+        "  [[nodiscard]] Expected<ImageFrame> get_image("
+        "const GetImageOptions& options = GetImageOptions{}) const;",
+        1,
+    )
+    support_cpp_real = real_support_cpp + (
+        "\nExpected<ImageFrame> Rig::get_image(const GetImageOptions& options) const\n"
+        "{\n"
+        "  return controller->get_image(options);\n"
+        "}\n"
+    )
+    support_cpp_fake = real_support_cpp + (
+        "\nExpected<ImageFrame> Rig::get_image(const GetImageOptions&) const\n"
+        "{\n"
+        "  return std::unexpected(fake_gateway_timeout());\n"
+        "}\n"
+    )
+    assert (
+        checks_mod.chaos_get_image_problems(
+            via_rig_helper, support_hpp_with_rig, support_cpp_real
+        )
+        == []
+    )
+    assert (
+        checks_mod.chaos_get_image_problems(
+            via_rig_helper, support_hpp_with_rig, support_cpp_fake
+        )
+        != []
+    )
 
 
 def test_step6_cmake_rule_allows_only_removing_33_from_comment():

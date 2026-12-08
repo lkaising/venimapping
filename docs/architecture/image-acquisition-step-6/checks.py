@@ -44,6 +44,10 @@ HEADER = f"{INCLUDE}/acquisition_controller.hpp"
 CONSUMER = f"{PKG}/test/installed_consumer"
 SUPPORT = f"{PKG}/src/acquisition_support"
 
+STRESS_TEST = f"{PKG}/test/acquisition_controller_stress_test.cpp"
+TEST_SUPPORT_HPP = f"{PKG}/test/controller_test_support.hpp"
+TEST_SUPPORT_CPP = f"{PKG}/test/controller_test_support.cpp"
+
 # The 12 files that step 6 agent tasks may write. All fakes stay read-only.
 FILES = [
     HEADER,
@@ -54,9 +58,9 @@ FILES = [
     f"{SUPPORT}/lease_link.cpp",
     f"{PKG}/test/controller_leases_deadlines_test.cpp",
     f"{PKG}/test/controller_lifecycle_test.cpp",
-    f"{PKG}/test/controller_test_support.hpp",
-    f"{PKG}/test/controller_test_support.cpp",
-    f"{PKG}/test/acquisition_controller_stress_test.cpp",
+    TEST_SUPPORT_HPP,
+    TEST_SUPPORT_CPP,
+    STRESS_TEST,
     CMAKE,
 ]
 NEW_FILES: list[str] = []
@@ -70,7 +74,7 @@ CHANGED_FILES = [
     f"{SUPPORT}/lease_link.hpp",
     f"{PKG}/test/controller_leases_deadlines_test.cpp",
     f"{PKG}/test/controller_lifecycle_test.cpp",
-    f"{PKG}/test/acquisition_controller_stress_test.cpp",
+    STRESS_TEST,
 ]
 
 # The 43 cases of design section 11 for steps 5 and 6 (33 step 5 + 10 new
@@ -226,6 +230,36 @@ SANITIZER_ENV = {
 # Step 6 adds GetImageOptions and get_image to acquisition_controller.hpp.
 GET_IMAGE_OPTIONS_RE = re.compile(r"\bstruct\s+GetImageOptions\b")
 GET_IMAGE_METHOD_RE = re.compile(r"\bget_image\s*\(")
+ARROW_GET_IMAGE_RE = re.compile(r"->\s*get_image\s*\(")
+DOT_GET_IMAGE_RE = re.compile(r"\.\s*get_image\s*\(")
+TEST_DEF_RE = re.compile(
+    r"\bTEST(?:_F|_P)?\s*\(\s*(\w+)\s*,\s*(\w+)\s*\)\s*\{"
+)
+FUNC_HEAD_RE = re.compile(r"(?<![.\w>])(?:[A-Za-z_]\w*::)*([A-Za-z_]\w*)\s*\(")
+FUNC_TAIL_RE = re.compile(
+    r"\s*(?:(?:const|volatile|noexcept(?:\s*\([^)]*\))?|override|final)\s*)*"
+    r"(?:->\s*[^{;]+?)?\s*\{"
+)
+CONTAINER_RE = re.compile(r"\b(?:namespace|struct|class)\b[^{;]*\{")
+CPP_KEYWORDS = {
+    "if",
+    "for",
+    "while",
+    "switch",
+    "catch",
+    "sizeof",
+    "decltype",
+    "alignof",
+    "static_assert",
+    "return",
+    "else",
+    "do",
+    "namespace",
+    "struct",
+    "class",
+    "enum",
+    "template",
+}
 
 # The only CMakeLists.txt line step 6 may edit (removing the fixed "33" count).
 CMAKE_COUNT_COMMENT_MARKER = "33 design cases"
@@ -367,6 +401,115 @@ def strip_comments(text: str) -> str:
         re.DOTALL,
     )
     return pattern.sub(lambda m: "\n" * m.group(0).count("\n"), text)
+
+
+def match_delim(text: str, open_index: int, left: str, right: str) -> int:
+    """Returns the index of the matching closing delimiter, or -1."""
+    depth = 0
+    for idx in range(open_index, len(text)):
+        ch = text[idx]
+        if ch == left:
+            depth += 1
+        elif ch == right:
+            depth -= 1
+            if depth == 0:
+                return idx
+    return -1
+
+
+def index_cpp_definitions(
+    code: str,
+) -> tuple[dict[tuple[str, str], str], dict[str, list[str]]]:
+    """Extracts gtest bodies and non-test function/method bodies from stripped C++."""
+    tests: dict[tuple[str, str], str] = {}
+    helpers: dict[str, list[str]] = {}
+    pos, size = 0, len(code)
+    while pos < size:
+        test_match = TEST_DEF_RE.search(code, pos)
+        container_match = CONTAINER_RE.search(code, pos)
+        func_match = FUNC_HEAD_RE.search(code, pos)
+        candidates = [
+            (m.start(), kind, m)
+            for kind, m in (
+                ("test", test_match),
+                ("container", container_match),
+                ("func", func_match),
+            )
+            if m is not None
+        ]
+        if not candidates:
+            break
+        candidates.sort(key=lambda item: item[0])
+        _, kind, match = candidates[0]
+        if kind == "container":
+            # Enter namespace/struct/class bodies so nested definitions are indexed.
+            pos = match.end()
+            continue
+        if kind == "test":
+            open_idx = match.end() - 1
+            close_idx = match_delim(code, open_idx, "{", "}")
+            if close_idx < 0:
+                break
+            tests[(match.group(1), match.group(2))] = code[open_idx + 1 : close_idx]
+            pos = close_idx + 1
+            continue
+        name = match.group(1)
+        close_paren = match_delim(code, match.end() - 1, "(", ")")
+        if close_paren < 0:
+            break
+        tail = FUNC_TAIL_RE.match(code, close_paren + 1)
+        if name in CPP_KEYWORDS or tail is None:
+            pos = match.end()
+            continue
+        open_brace = tail.end() - 1
+        close_brace = match_delim(code, open_brace, "{", "}")
+        if close_brace < 0:
+            break
+        helpers.setdefault(name, []).append(code[open_brace + 1 : close_brace])
+        pos = close_brace + 1
+    return tests, helpers
+
+
+def chaos_get_image_problems(
+    stress_text: str,
+    support_hpp_text: str = "",
+    support_cpp_text: str = "",
+) -> list[str]:
+    """Verifies that ControllerStress.RandomizedChaos (directly or through
+    helpers reachable from it) actually calls get_image."""
+    stress_code = strip_comments(stress_text)
+    tests, helpers = index_cpp_definitions(stress_code)
+    chaos_body = tests.get(("ControllerStress", "RandomizedChaos"))
+    if chaos_body is None:
+        return [
+            f"{STRESS_TEST} has no TEST(ControllerStress, RandomizedChaos) definition"
+        ]
+    for support_text in (support_hpp_text, support_cpp_text):
+        if support_text:
+            _, extra = index_cpp_definitions(strip_comments(support_text))
+            for name, bodies in extra.items():
+                helpers.setdefault(name, []).extend(bodies)
+
+    visited: set[str] = set()
+    worklist: list[str] = [chaos_body]
+    while worklist:
+        body = worklist.pop()
+        if ARROW_GET_IMAGE_RE.search(body):
+            return []
+        if DOT_GET_IMAGE_RE.search(body):
+            # If a wrapper named get_image (e.g. Rig::get_image) exists in helpers,
+            # trace into it so it must reach controller->get_image; otherwise a direct
+            # AcquisitionController& .get_image(...) call satisfies the check.
+            if "get_image" not in helpers:
+                return []
+        for ident in set(re.findall(r"\b[A-Za-z_]\w*\b", body)):
+            if ident in helpers and ident not in visited:
+                visited.add(ident)
+                worklist.extend(helpers[ident])
+    return [
+        f"ControllerStress.RandomizedChaos in {STRESS_TEST} does not call "
+        f"get_image (directly or via reachable helpers)"
+    ]
 
 
 # --- CMake reading ------------------------------------------------------------
@@ -589,6 +732,24 @@ def check_stress_cases(ctx: Context) -> tuple:
     if not passed:
         detail += note + timeout_note(ctx.facts.get("timeouts", []), [STRESS_TARGET])
     return passed, detail
+
+
+def check_chaos_get_image(ctx: Context) -> tuple:
+    """Design step 6 exit check 3: ControllerStress.RandomizedChaos actually
+    calls get_image (directly or via reachable helpers)."""
+    stress_path = ctx.worktree / STRESS_TEST
+    if not stress_path.is_file():
+        return False, f"{STRESS_TEST} is missing"
+    support_hpp = ctx.worktree / TEST_SUPPORT_HPP
+    support_cpp = ctx.worktree / TEST_SUPPORT_CPP
+    problems = chaos_get_image_problems(
+        stress_path.read_text(errors="replace"),
+        support_hpp.read_text(errors="replace") if support_hpp.is_file() else "",
+        support_cpp.read_text(errors="replace") if support_cpp.is_file() else "",
+    )
+    if problems:
+        return False, "; ".join(problems)
+    return True, f"ControllerStress.RandomizedChaos in {STRESS_TEST} calls get_image"
 
 
 def check_earlier_cases(ctx: Context) -> tuple:
@@ -931,6 +1092,7 @@ TEST_ENV_CHECK = ("test-env", check_test_env, False)
 BUILD_CHECKS = [
     ("controller-cases", check_controller_cases, True),
     ("stress-cases", check_stress_cases, True),
+    ("chaos-get-image", check_chaos_get_image, True),
     ("earlier-cases", check_earlier_cases, True),
     ("repeat", check_repeat, True),
     ("no-ros", check_no_ros, True),
@@ -941,7 +1103,7 @@ BUILD_CHECKS = [
     ("warnings", check_warnings, True),
 ]
 # These need no package build, so they also run after a failed build.
-SOURCE_CHECKS = {"no-ros", "cmake", "header-scope", "suppression"}
+SOURCE_CHECKS = {"chaos-get-image", "no-ros", "cmake", "header-scope", "suppression"}
 SANITIZE_CHECKS = [("tsan", check_tsan, True), ("asan", check_asan, True)]
 EXIT_CHECKS = [TEST_ENV_CHECK, *BUILD_CHECKS, *SANITIZE_CHECKS]
 

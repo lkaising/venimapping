@@ -64,6 +64,7 @@ CHECK_IDS = [
     "no-driver",
     "controller-cases",
     "stress-cases",
+    "chaos-get-image",
     "earlier-cases",
     "repeat",
     "no-ros",
@@ -355,6 +356,22 @@ def units_scenario(root: Path, c: Checks) -> None:
     c.check(
         bool(checks.cmake_step6_problems(base_cmake, extra_line)),
         "units: adding a line to CMakeLists.txt fails check_cmake",
+    )
+
+    base_stress = git("show", f"{SOURCE_COMMIT}:{checks.STRESS_TEST}", cwd=SOURCE_ROOT)
+    c.check(
+        bool(checks.chaos_get_image_problems(base_stress)),
+        "units: step 5 RandomizedChaos without get_image fails chaos-get-image",
+    )
+    with_chaos = base_stress.replace(
+        "open_chaos_feed(round, slot, random, closed_before);",
+        "open_chaos_feed(round, slot, random, closed_before);\n"
+        "        static_cast<void>(round.rig.controller->get_image(GetImageOptions{}));",
+        1,
+    )
+    c.check(
+        checks.chaos_get_image_problems(with_chaos) == [],
+        "units: RandomizedChaos calling get_image via churn_feeds passes chaos-get-image",
     )
 
     c.check(
@@ -841,6 +858,9 @@ SCENARIOS = {
     ),
     "missingstress": lambda r, c: build_repair_scenario(
         r, c, "missingstress", "missing_stress", "stress-cases"
+    ),
+    "nochaos": lambda r, c: build_repair_scenario(
+        r, c, "nochaos", "no_chaos_get_image", "chaos-get-image"
     ),
     "extra": lambda r, c: build_repair_scenario(
         r, c, "extra", "extra", "controller-cases"

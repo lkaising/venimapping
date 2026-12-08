@@ -39,7 +39,9 @@ In scope:
    `kGetImage` attach in `acquisition_support/`.
 3. The 10 new `Controller.*` cases and the `get_image` part of `Controller.Busy`
    (43 total exact cases in `test_acquisition_controller`).
-4. Adding `get_image` to `ControllerStress.RandomizedChaos` and adding
+4. Adding `0ms` and `-5ms` `get_image` checks to
+   `ControllerStress.EmptyFeedAndBadOptions`, adding `get_image` to
+   `ControllerStress.RandomizedChaos`, and adding
    `ControllerStress.GetImageShutdownDestroyRace` in
    `test/acquisition_controller_stress_test.cpp` (20 required stress cases).
 5. Removing `"33 "` from the `"33 design cases"` comment in `CMakeLists.txt`

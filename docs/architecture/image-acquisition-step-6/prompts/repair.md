@@ -34,27 +34,30 @@ The repairable check ids are:
    outside the 43 step 5 and step 6 design cases.
 4. `stress-cases`: a required `ControllerStress.*` case is missing, skipped,
    disabled, or failed, or an extra stress case failed.
-5. `earlier-cases`: a case of steps 2 to 4 failed.
-6. `repeat`: `test_acquisition_controller` or
+5. `chaos-get-image`: `ControllerStress.RandomizedChaos` (and helpers reachable
+   from it) in `test/acquisition_controller_stress_test.cpp` does not call
+   `get_image`.
+6. `earlier-cases`: a case of steps 2 to 4 failed.
+7. `repeat`: `test_acquisition_controller` or
    `test_acquisition_controller_stress` failed in one of the 5 repeated runs.
-7. `no-ros`: the scratch configure failed, the configure-time check did not
+8. `no-ros`: the scratch configure failed, the configure-time check did not
    run, the acquisition library links `rclcpp`, or compile commands include a
    ROS path.
-8. `consumer`: `test/installed_consumer` failed to configure or build against
+9. `consumer`: `test/installed_consumer` failed to configure or build against
    `install/setup.bash`, or had an undefined symbol.
-9. `cmake`: `CMakeLists.txt` changed a line other than removing `"33 "` from
-   the `"33 design cases"` comment.
-10. `header-scope`: `acquisition_controller.hpp` is missing
+10. `cmake`: `CMakeLists.txt` changed a line other than removing `"33 "` from
+    the `"33 design cases"` comment.
+11. `header-scope`: `acquisition_controller.hpp` is missing
     `struct GetImageOptions` or `get_image(`.
-11. `suppression`: a writable file contains `NOLINT`, a warning pragma,
+12. `suppression`: a writable file contains `NOLINT`, a warning pragma,
     `DISABLED_`, or `GTEST_SKIP`.
-12. `warnings`: a new compiler warning appeared above the run base.
-13. `tsan`: a case failed or ThreadSanitizer reported on either controller
+13. `warnings`: a new compiler warning appeared above the run base.
+14. `tsan`: a case failed or ThreadSanitizer reported on either controller
     target.
-14. `asan`: a case failed or AddressSanitizer reported on either controller
+15. `asan`: a case failed or AddressSanitizer reported on either controller
     target.
-15. `clang-tidy`: `scripts/tidy.sh check` reported one or more findings.
-16. `include audit`: `scripts/audit-includes.sh` reported one or more removable
+16. `clang-tidy`: `scripts/tidy.sh check` reported one or more findings.
+17. `include audit`: `scripts/audit-includes.sh` reported one or more removable
     includes.
 
 Do these steps:

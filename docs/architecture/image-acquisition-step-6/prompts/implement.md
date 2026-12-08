@@ -56,9 +56,12 @@ other line change in `CMakeLists.txt`.
    2. Add `[[nodiscard]] Expected<ImageFrame> get_image(const GetImageOptions& options);`
       on `AcquisitionController`.
    3. Keep every existing step 5 declaration and signature unchanged.
-2. Option validation (`acquisition_controller.cpp`):
-   1. Reject `options.deadline <= std::chrono::milliseconds{0}` with
-      `Error::invalid_argument(...)` before posting a request.
+2. Non-positive deadlines and shutdown (`acquisition_controller.cpp`):
+   1. Match `feed_open` through `deadline_after` and `post_request`.
+   2. A `0` or negative `options.deadline` returns `kDeadlinePassed`, with no
+      subscription opened and no gateway call.
+   3. Any `get_image` call after `shutdown()` returns `kFeedClosed`, even when
+      `options.deadline <= 0`.
 3. Single deadline and caller take loop (`acquisition_controller.cpp`):
    1. Compute `const auto deadline = deadline_after(options.deadline);` once at
       `get_image` entry. Use that same `deadline` for `RequestState` and the
@@ -131,13 +134,20 @@ All fakes under `test/fakes/` are read-only. Use the existing hooks on
       no other case.
 3. In `test/acquisition_controller_stress_test.cpp`:
    1. Keep all 19 existing `ControllerStress.*` cases passing.
-   2. Update `ControllerStress.RandomizedChaos` to include `get_image` calls.
-      Check that `status().leases` never exceeds 2, at most 1 lease of each
-      kind is open at once, and `get_image` after `shutdown()` returns
-      `kFeedClosed`.
-   3. Add `ControllerStress.GetImageShutdownDestroyRace`: a repeated test racing
-      concurrent `get_image` calls (both while waiting in the queue and while
-      waiting in the take loop) against `shutdown()` and controller destruction.
+   2. Extend `ControllerStress.EmptyFeedAndBadOptions` to check `get_image` with
+      `0ms` and `-5ms` deadlines (each returns `kDeadlinePassed`, opens no new
+      subscription, and makes no new `stream_start`), and to check that
+      `get_image` after `shutdown()` (including with `0ms` and `-5ms`
+      deadlines) returns `kFeedClosed`.
+   3. Update `ControllerStress.RandomizedChaos` to call `get_image` alongside
+      `feed_open`. Check that `status().leases` never exceeds 2, at most 1
+      lease of each kind is held at once (for feeds, track open `Feed` slots;
+      `ControllerStatus` reports total leases only), and `get_image` after
+      `shutdown()` returns `kFeedClosed`. The harness checks statically that
+      `RandomizedChaos` (or a helper reachable from it) calls `get_image`.
+   4. Add `ControllerStress.GetImageShutdownDestroyRace`: a repeated test
+      racing concurrent `get_image` calls against `shutdown()` and controller
+      destruction (covering both pending-request and waiting-in-take phases).
       Check that every call finishes within a bounded time with no sanitizer
       report.
 

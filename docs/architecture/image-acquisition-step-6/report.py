@@ -33,7 +33,7 @@ EXIT_ITEMS = [
         "Step 6, check 3",
         "`test_acquisition_controller_stress` passes with `get_image` in "
         "`RandomizedChaos` and `ControllerStress.GetImageShutdownDestroyRace`.",
-        ["stress-cases"],
+        ["stress-cases", "chaos-get-image"],
     ),
     (
         "Step 6, check 4",

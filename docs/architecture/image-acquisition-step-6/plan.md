@@ -148,6 +148,7 @@ Any write outside this list stops the run before import. All files under
 | `no-driver` | No `vimbax_camera_node` process runs before or after tests | no |
 | `controller-cases` | All 43 exact `Controller.*` cases pass in `test_acquisition_controller`, with no extra case | yes |
 | `stress-cases` | All 20 required `ControllerStress.*` cases pass in `test_acquisition_controller_stress`, with no failing extra case | yes |
+| `chaos-get-image` | `ControllerStress.RandomizedChaos` (or a helper reachable from it) calls `get_image` | yes |
 | `earlier-cases` | All 28 cases of steps 2 to 4 pass | yes |
 | `repeat` | Both `test_acquisition_controller` and `test_acquisition_controller_stress` pass 5 runs in a row | yes, not on a driver |
 | `no-ros` | Configure-time check runs, `LINK_LIBRARIES` has no `rclcpp`, compile commands have no ROS include path | yes, not on a missing tool |

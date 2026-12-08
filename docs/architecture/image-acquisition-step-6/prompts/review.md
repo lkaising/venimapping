@@ -15,10 +15,12 @@ the changes. Read the design sections named in "Your role". Also read
 
 Check these items:
 
-1. Public header and options: `GetImageOptions` (`deadline{2000}`) and
+1. Public header and deadline rules: `GetImageOptions` (`deadline{2000}`) and
    `AcquisitionController::get_image` match section 8. Existing step 5
-   declarations and signatures are unchanged. Invalid `options.deadline <= 0`
-   is rejected with `invalid_argument` before posting.
+   declarations and signatures are unchanged. `get_image` matches `feed_open`:
+   a `0` or negative deadline returns `kDeadlinePassed` (with no subscription
+   or gateway call), and any call after `shutdown()` returns `kFeedClosed`
+   (even with `0` or negative deadline).
 2. Single deadline and take loop:
    1. `deadline` is computed once at `get_image` entry and shared across
       `RequestState` and the take loop.
@@ -49,19 +51,24 @@ Check these items:
    3. For each step 6 case, ask: would this test fail if the code had the fault
       in its "Guards against" column? A test that would still pass is a finding.
 5. Stress tests:
-   1. `ControllerStress.RandomizedChaos` exercises `get_image` (at most 2
-      leases total, at most 1 per kind, `get_image` after shutdown fails).
-   2. `ControllerStress.GetImageShutdownDestroyRace` exercises repeated
-      `get_image` races against `shutdown()` and controller destruction,
-      covering both queue wait and take loop phases with bounded waits.
+   1. `ControllerStress.EmptyFeedAndBadOptions` checks `get_image` with `0ms`
+      and `-5ms` deadlines (`kDeadlinePassed`, no new subscription or
+      `stream_start`) and `get_image` after `shutdown()` (`kFeedClosed`).
+   2. `ControllerStress.RandomizedChaos` actually calls `get_image` alongside
+      `feed_open` (total `leases <= 2`, at most 1 lease per kind, `get_image`
+      after `shutdown()` returns `kFeedClosed`).
+   3. `ControllerStress.GetImageShutdownDestroyRace` exercises repeated
+      `get_image` races against `shutdown()` and controller destruction with
+      bounded waits.
 6. Scope and static rules:
    1. No step 7 behavior (no worker tick logic, no outage/reconnect/stall/
       linger > 0).
    2. No edit outside the 12 writable files. Fakes are untouched.
       `CMakeLists.txt` only removed `"33 "` from the `"33 design cases"`
       comment.
-   3. Every wait in a test has a bounded timeout. No sanitizer detection, no
-      `NOLINT`, no warning pragmas, no `DISABLED_`, no `GTEST_SKIP`.
+   3. Every wait in a test has a bounded timeout. No test detects a sanitizer
+      to skip a case or relax its checks or limits. No `NOLINT`, no warning
+      pragmas, no `DISABLED_`, no `GTEST_SKIP`.
    4. No obvious `clang-tidy` defects or unused `#include` directives.
 
 Do not change any file. Do not run `colcon`, `cmake`, a compiler, or a ROS

@@ -253,7 +253,10 @@ def apply_bugs(root: Path, bugs: list[str], tag: str = "") -> None:
                 root,
                 bug,
                 STRESS_TEST,
-                "TEST(ControllerStress, GetImageShutdownDestroyRace)\n{\n}\n",
+                "TEST(ControllerStress, GetImageShutdownDestroyRace)\n{\n"
+                "  Rig rig;\n"
+                "  static_cast<void>(rig.controller->get_image(GetImageOptions{}));\n"
+                "}\n",
                 "",
             )
         elif bug == "extra":
@@ -264,6 +267,14 @@ def apply_bugs(root: Path, bugs: list[str], tag: str = "") -> None:
                 "TEST_F(Controller, StopOutsideDeadline)",
                 "TEST_F(Controller, SilenceToOutage)\n{\n}\n\n"
                 "TEST_F(Controller, StopOutsideDeadline)",
+            )
+        elif bug == "no_chaos_get_image":
+            add_bug(
+                root,
+                bug,
+                STRESS_TEST,
+                "        static_cast<void>(round.rig.controller->get_image(GetImageOptions{}));\n",
+                "        // dryrun removed get_image from chaos\n",
             )
         elif bug == "forbidden":
             write(root, f"{PKG}/test/fakes/fake_frame_source.cpp", "// forbidden\n")
@@ -328,8 +339,18 @@ def implement(root: Path, plan: dict) -> None:
     replace_once(
         root,
         STRESS_TEST,
+        "        open_chaos_feed(round, slot, random, closed_before);\n",
+        "        open_chaos_feed(round, slot, random, closed_before);\n"
+        "        static_cast<void>(round.rig.controller->get_image(GetImageOptions{}));\n",
+    )
+    replace_once(
+        root,
+        STRESS_TEST,
         "}  // namespace\n",
-        "\nTEST(ControllerStress, GetImageShutdownDestroyRace)\n{\n}\n\n}  // namespace\n",
+        "\nTEST(ControllerStress, GetImageShutdownDestroyRace)\n{\n"
+        "  Rig rig;\n"
+        "  static_cast<void>(rig.controller->get_image(GetImageOptions{}));\n"
+        "}\n\n}  // namespace\n",
     )
     replace_once(
         root,
