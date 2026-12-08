@@ -3,13 +3,14 @@
 The runner writes this file. Do not edit it by hand.
 
 - Status: running
-- Updated: 2026-12-08T03:28:31-05:00
+- Updated: 2026-12-08T03:28:42-05:00
 - Run base commit: fc18d9ae661
-- Last completed checkpoint: r2-check-1 (this commit)
+- Last completed checkpoint: r2-check-1 (6734fe09207)
 - Push pending: False
 
 ## Next step
 
+- Unfinished: r2-fix-repair-1 (codex), status pending, last outcome quota.
 
 If the workstation restarted, run this command from the worktree root. The runner resumes from the last checkpoint:
 
@@ -20,7 +21,7 @@ If the workstation restarted, run this command from the worktree root. The runne
 - claude: available
 - claude (personal): available
 - claude (work): available
-- codex: available
+- codex: paused until 2026-12-08T07:10:00-05:00. quota on r2-fix-repair-1: reported reset 2026-12-08T07:05:00-05:00
 
 ## Stages
 
@@ -45,7 +46,9 @@ If the workstation restarted, run this command from the worktree root. The runne
 | r2-defect | codex | skipped | 0 |  |  |
 | r2-defect-verify-1 | harness | skipped | 0 |  |  |
 | r2-fix | codex | done | 1 | pass | f3821d1d6c |
-| r2-check-1 | harness | done | 1 | fail |  |
+| r2-check-1 | harness | done | 1 | fail | 6734fe0920 |
+| r2-fix-repair-1 | codex | pending | 1 |  |  |
+| r2-check-2 | harness | pending | 0 |  |  |
 | r2-tidy-1 | harness | pending | 0 |  |  |
 | r2-includes-1 | harness | pending | 0 |  |  |
 | r2-static | claude (personal) | pending | 0 |  |  |
