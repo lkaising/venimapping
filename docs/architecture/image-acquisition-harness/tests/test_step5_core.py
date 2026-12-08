@@ -227,3 +227,35 @@ def test_codex_without_a_pin_keeps_its_command(tmp_path):
     argv = codex_argv({"timeout_s": 3600}, tmp_path)
     assert "--model" not in argv and "--config" not in argv
     assert argv[:4] == ["codex", "exec", "--json", "--sandbox"]
+
+
+def test_preflight_passes_pinned_claude_model_when_set(tmp_path):
+    from types import SimpleNamespace
+    from core import preflight
+
+    for model, want_flag, want_name in (
+        ("claude-opus-5-5", ["--model", "claude-opus-5-5"], "claude account personal (claude-opus-5-5)"),
+        (None, [], "claude account personal"),
+    ):
+        check = object.__new__(preflight.Preflight)
+        check.step = SimpleNamespace(kinds={})
+        check.settings = {
+            "claude": {
+                "command": ["claude"],
+                "model": model,
+                "accounts": [{"name": "personal", "config_dir": None}],
+            },
+            "codex": {"command": ["codex"], "model": None},
+        }
+        seen = []
+        check.agent_item = lambda name, tool, cmd, env, scratch: seen.append((name, tool, cmd))
+        check.agent_items(tmp_path)
+        claude_calls = [item for item in seen if item[1] == "claude"]
+        assert len(claude_calls) == 1
+        name, _, cmd = claude_calls[0]
+        assert name == want_name
+        if want_flag:
+            idx = cmd.index("--model")
+            assert cmd[idx : idx + 2] == want_flag
+        else:
+            assert "--model" not in cmd

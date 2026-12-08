@@ -507,11 +507,15 @@ class Preflight:
                 "--no-session-persistence",
                 "--permission-prompts",
                 "none",
+                *(["--model", claude["model"]] if claude.get("model") else []),
                 AGENT_PROMPT,
             ]
-            self.agent_item(
-                f"claude account {account['name']}", "claude", command, env, scratch
+            label = (
+                f"claude account {account['name']} ({claude['model']})"
+                if claude.get("model")
+                else f"claude account {account['name']}"
             )
+            self.agent_item(label, "claude", command, env, scratch)
         codex = self.settings["codex"]
         command = [
             *codex["command"],
