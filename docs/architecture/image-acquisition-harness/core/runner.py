@@ -1004,6 +1004,8 @@ class Runner:
             for name, info in state.get("accounts", {}).items()
         ]
         pauses.append(("codex", state["tools"]["codex"]))
+        if "gemini" in state["tools"]:
+            pauses.append(("gemini", state["tools"]["gemini"]))
         for tool, info in pauses:
             if info["paused_until"] > now():
                 lines.append(
