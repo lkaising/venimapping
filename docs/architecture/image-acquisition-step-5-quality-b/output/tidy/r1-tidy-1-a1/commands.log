@@ -1,0 +1,15 @@
+$ scripts/tidy.sh check
+[venimapping] running clang-tidy...
+
+[venimapping] findings:
+/home/labuser/workspace/projects/venimapping-image-acq-step-5-quality/src/venimapping_camera/test/acquisition_controller_stress_test.cpp:938:43: warning: '*' has higher precedence than '+'; add parentheses to explicitly specify the order of operations [readability-math-missing-parentheses]
+
+[venimapping] findings by check:
+      1 [readability-math-missing-parentheses]
+[venimapping] total findings: 1
+
+[venimapping] report: build/venimapping_camera/tidy/report.txt
+[venimapping] fixes: build/venimapping_camera/tidy/fixes.yaml
+[venimapping] ERROR: clang-tidy check failed (findings: 1)
+[exit 1, 60.55 s]
+
