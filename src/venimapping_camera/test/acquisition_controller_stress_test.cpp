@@ -935,7 +935,7 @@ void watch_status(ChaosRound& round)
 
 void run_chaos_round(int index)
 {
-  const std::uint32_t seed = kChaosSeed + static_cast<std::uint32_t>(index) * 16U;
+  const std::uint32_t seed = kChaosSeed + (static_cast<std::uint32_t>(index) * 16U);
   std::mt19937 random{seed};
   ChaosRound round;
   ASSERT_NE(round.rig.controller, nullptr);
