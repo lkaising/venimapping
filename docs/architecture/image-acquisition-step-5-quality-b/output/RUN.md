@@ -1,0 +1,56 @@
+# Step 5 quality (Pass B: fakes and tests) run
+
+The runner writes this file. Do not edit it by hand.
+
+- Status: running
+- Updated: 2026-12-08T02:07:23-05:00
+- Run base commit: fc18d9ae661
+- Last completed checkpoint: baseline (this commit)
+- Push pending: False
+
+## Next step
+
+
+If the workstation restarted, run this command from the worktree root. The runner resumes from the last checkpoint:
+
+    python3 docs/architecture/image-acquisition-harness/core/run.py docs/architecture/image-acquisition-step-5-quality-b
+
+## Tools
+
+- claude: available
+- claude (personal): available
+- claude (work): available
+- codex: available
+
+## Stages
+
+| Stage | Tool | Status | Attempts | Result | Commit |
+|---|---|---|---|---|---|
+| baseline | harness | done | 1 | pass |  |
+| baseline-tidy | harness | pending | 0 |  |  |
+| baseline-includes | harness | pending | 0 |  |  |
+| r1-audit | codex | pending | 0 |  |  |
+| r1-defect | claude (personal) | pending | 0 |  |  |
+| r1-defect-verify-1 | harness | pending | 0 |  |  |
+| r1-fix | claude (personal) | pending | 0 |  |  |
+| r1-check-1 | harness | pending | 0 |  |  |
+| r1-tidy-1 | harness | pending | 0 |  |  |
+| r1-includes-1 | harness | pending | 0 |  |  |
+| r1-static | claude (work) | pending | 0 |  |  |
+| r1-recheck-1 | harness | pending | 0 |  |  |
+| r1-tidy-gate-1 | harness | pending | 0 |  |  |
+| r1-includes-gate-1 | harness | pending | 0 |  |  |
+| r1-sanitize-1 | harness | pending | 0 |  |  |
+| r2-audit | gemini | pending | 0 |  |  |
+| r2-defect | codex | pending | 0 |  |  |
+| r2-defect-verify-1 | harness | pending | 0 |  |  |
+| r2-fix | codex | pending | 0 |  |  |
+| r2-check-1 | harness | pending | 0 |  |  |
+| r2-tidy-1 | harness | pending | 0 |  |  |
+| r2-includes-1 | harness | pending | 0 |  |  |
+| r2-static | claude (personal) | pending | 0 |  |  |
+| r2-recheck-1 | harness | pending | 0 |  |  |
+| r2-tidy-gate-1 | harness | pending | 0 |  |  |
+| r2-includes-gate-1 | harness | pending | 0 |  |  |
+| r2-sanitize-1 | harness | pending | 0 |  |  |
+| report | harness | pending | 0 |  |  |
