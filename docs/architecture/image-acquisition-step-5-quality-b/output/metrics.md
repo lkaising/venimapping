@@ -9,15 +9,18 @@ The reference code has 19 comment lines in 958 code lines, 0.020 comment lines p
 | Stage | Code lines | Comment lines | Comment words | Code tokens | Complexity |
 |---|---|---|---|---|---|
 | baseline | 1095 | 94 | 999 | 8071 | 87 |
+| r1-defect-verify-1 | 1099 | 94 | 999 | 8120 | 87 |
 
 ### tests
 
 | Stage | Code lines | Comment lines | Comment words | Code tokens | Complexity |
 |---|---|---|---|---|---|
 | baseline | 2060 | 175 | 1954 | 18012 | 206 |
+| r1-defect-verify-1 | 2070 | 175 | 1954 | 18179 | 204 |
 
 ### Lines of each file
 
 | Stage | `acquisition_controller_stress_test.cpp` | `controller_leases_deadlines_test.cpp` | `controller_lifecycle_test.cpp` | `controller_recovery_test.cpp` | `controller_start_sequence_test.cpp` | `controller_test_support.cpp` | `controller_test_support.hpp` | `fake_camera_gateway.cpp` | `fake_camera_gateway.hpp` | `fake_frame_source.cpp` | `fake_frame_source.hpp` |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | baseline | 1082 | 149 | 530 | 124 | 255 | 257 | 199 | 553 | 436 | 300 | 79 |
+| r1-defect-verify-1 | 1090 | 149 | 531 | 124 | 255 | 257 | 201 | 553 | 436 | 304 | 79 |
