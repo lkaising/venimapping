@@ -14,6 +14,7 @@ The reference code has 19 comment lines in 958 code lines, 0.020 comment lines p
 | r1-recheck-1 | 1083 | 27 | 316 | 8003 | 78 |
 | r2-check-1 | 1074 | 24 | 253 | 7964 | 78 |
 | r2-check-2 | 1074 | 24 | 253 | 7964 | 78 |
+| r2-recheck-1 | 1074 | 24 | 253 | 7964 | 78 |
 
 ### tests
 
@@ -25,6 +26,7 @@ The reference code has 19 comment lines in 958 code lines, 0.020 comment lines p
 | r1-recheck-1 | 2046 | 60 | 670 | 17667 | 156 |
 | r2-check-1 | 2018 | 51 | 600 | 17555 | 146 |
 | r2-check-2 | 2016 | 51 | 600 | 17537 | 146 |
+| r2-recheck-1 | 2034 | 51 | 600 | 17618 | 146 |
 
 ### Lines of each file
 
@@ -36,3 +38,4 @@ The reference code has 19 comment lines in 958 code lines, 0.020 comment lines p
 | r1-recheck-1 | 996 | 141 | 521 | 115 | 250 | 246 | 184 | 515 | 402 | 294 | 72 |
 | r2-check-1 | 979 | 140 | 512 | 115 | 250 | 238 | 182 | 510 | 398 | 290 | 72 |
 | r2-check-2 | 979 | 140 | 512 | 115 | 250 | 231 | 186 | 510 | 398 | 290 | 72 |
+| r2-recheck-1 | 997 | 140 | 512 | 115 | 250 | 231 | 186 | 510 | 398 | 290 | 72 |
