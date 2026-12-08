@@ -40,7 +40,6 @@ inline constexpr std::uint32_t kFrameHeight = 4;
 
 [[nodiscard]] ControllerOptions phase1_options();
 
-// WorkerInit binds the fake to the controller worker.
 [[nodiscard]] AcquisitionController::WorkerInit bound_init(FakeCameraGateway& gateway);
 
 [[nodiscard]] Expected<void> start_recording_thread(AcquisitionController& controller,
@@ -88,7 +87,6 @@ template <typename Value>
 
 [[nodiscard]] std::size_t count_entry(const std::vector<std::string>& log, std::string_view entry);
 
-// The entries strictly between first and last.
 [[nodiscard]] std::vector<std::string> entries_between(const std::vector<std::string>& log,
                                                        std::size_t first,
                                                        std::size_t last);
@@ -117,7 +115,8 @@ class Gate final {
  public:
   void open();
   [[nodiscard]] bool wait_for(std::chrono::milliseconds limit);
-  void pass();
+  void pass(std::chrono::milliseconds limit = kWaitLimit,
+            std::string_view failure = "the start gate did not open");
 
  private:
   std::mutex mutex_;
@@ -148,10 +147,9 @@ class LimitedThread final {
   std::jthread thread_;
 };
 
-// The delayed thread_local store finishes before a worker join returns.
+// Arm inside WorkerInit. The delayed thread_local store finishes before a worker join returns.
 class WorkerExitMark final {
  public:
-  // Call inside WorkerInit.
   static void arm(std::atomic<bool>* exited, std::chrono::milliseconds delay);
 };
 

@@ -35,7 +35,6 @@ TEST_F(Controller, FeedOpenDeadline)
   static_assert(FeedOptions{}.deadline == std::chrono::milliseconds{5000});
   constexpr std::chrono::milliseconds kDeadline{300};
   constexpr std::chrono::milliseconds kStartBlock{500};
-  // The callback marks completion of the fake delay.
   constexpr std::string_view kStartEnded = "test stream_start delay ended";
   rig_.gateway.delay(GatewayMethod::kStreamStart, kStartBlock);
   rig_.gateway.on_stream_start([this, kStartEnded] {

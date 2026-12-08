@@ -38,11 +38,11 @@ constexpr int kDestroyRuns = 1000;
       [&controller, count] { return ControllerTestAccess::queued_requests(controller) == count; });
 }
 
-void pass_gate(Gate& gate, std::chrono::milliseconds limit, std::string_view failure)
+[[nodiscard]] bool wait_for_shut_down(const AcquisitionController& controller,
+                                      std::chrono::milliseconds limit = kWaitLimit)
 {
-  if (!gate.wait_for(limit)) {
-    ADD_FAILURE() << failure;
-  }
+  return wait_for([&controller] { return controller.status().state == StreamState::kShutDown; },
+                  limit);
 }
 
 TEST_F(Controller, QueuedBeforeStart)
@@ -168,7 +168,7 @@ void run_start_shutdown_overlap()
     started.emplace(controller.start([&] {
       WorkerExitMark::arm(&exited, 20ms);
       init_entered.open();
-      pass_gate(init_release, kWaitLimit, "the init gate did not open");
+      init_release.pass(kWaitLimit, "the init gate did not open");
       return Expected<void>{};
     }));
     exited_at_start = exited.load();
@@ -183,9 +183,7 @@ void run_start_shutdown_overlap()
     controller.shutdown();
     exited_at_c = exited.load();
   }};
-  EXPECT_TRUE(wait_for([&controller] {
-    return controller.status().state == StreamState::kShutDown;
-  }));
+  EXPECT_TRUE(wait_for_shut_down(controller));
   init_release.open();
 
   thread_a.join_within(kWaitLimit, "start");
@@ -225,7 +223,7 @@ void run_init_failure_with_shutdown()
     started.emplace(controller.start([&]() -> Expected<void> {
       WorkerExitMark::arm(&exited, 100ms);
       init_entered.open();
-      pass_gate(gate, 1000ms, "the init gate did not open");
+      gate.pass(1000ms, "the init gate did not open");
       return std::unexpected(init_error);
     }));
     exited_at_a = exited.load();
@@ -236,11 +234,7 @@ void run_init_failure_with_shutdown()
     exited_at_b = exited.load();
   }};
   // Observing kShutDown here means B owns the join.
-  EXPECT_TRUE(wait_for(
-      [&controller] {
-        return controller.status().state == StreamState::kShutDown;
-      },
-      1000ms));
+  EXPECT_TRUE(wait_for_shut_down(controller, 1000ms));
   gate.open();
 
   thread_a.join_within(kWaitLimit, "start");
@@ -331,7 +325,7 @@ void run_shutdown_joined_before_start_reads()
 
   ControllerTestAccess::set_before_init_wait(controller, [&] {
     hook_ran.store(true);
-    pass_gate(gate, 2000ms, "the start hook gate did not open");
+    gate.pass(2000ms, "the start hook gate did not open");
   });
   LimitedThread thread_a{[&] {
     started.emplace(controller.start([&] {
@@ -391,7 +385,6 @@ TEST_F(Controller, Shutdown)
   LimitedThread consumer{[&] { taken.emplace(feed->take(10s)); }};
   ASSERT_TRUE(rig_.source.wait_for_take_calls(0, 1, 1000ms));
 
-  // Keep the stop blocked until the consumer returns.
   const auto stop_gate = hold_stream_stop(rig_.gateway);
   LimitedThread stopper{[this] { rig_.controller->shutdown(); }};
   consumer.join_within(kWaitLimit, "Feed::take");
@@ -435,9 +428,7 @@ TEST_F(Controller, DestroyWithPendingRequest)
 
   LimitedThread destroyer{[this] { rig_.controller.reset(); }};
   // The worker gate keeps the destructor in its join during the status poll.
-  EXPECT_TRUE(wait_for([controller] {
-    return controller->status().state == StreamState::kShutDown;
-  }));
+  EXPECT_TRUE(wait_for_shut_down(*controller));
   start_gate->open();
   destroyer.join_within(kWaitLimit, "the controller destructor");
   caller.join_within(kWaitLimit, "feed_open");
@@ -469,11 +460,11 @@ void run_feed_destroy_during_shutdown()
 
   Gate go;
   LimitedThread destroyer{[&] {
-    pass_gate(go, kWaitLimit, "the destroy gate did not open");
+    go.pass(kWaitLimit, "the destroy gate did not open");
     feed.reset();
   }};
   LimitedThread stopper{[&] {
-    pass_gate(go, kWaitLimit, "the shutdown gate did not open");
+    go.pass(kWaitLimit, "the shutdown gate did not open");
     rig.controller->shutdown();
   }};
   go.open();

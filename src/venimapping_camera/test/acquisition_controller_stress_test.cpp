@@ -353,8 +353,7 @@ void run_minus3_at_last_release()
     return status.leases == 0U && status.state == StreamState::kIdle &&
            count_entry(rig.gateway_calls(), "stream_stop") == 1U;
   }));
-  // The worker is serial, so a new feed runs after each step of the recovery. A
-  // reconciliation stop would show before the new stream_start.
+  // The serial worker finishes recovery before the retry, exposing any extra stop.
   const auto retry = rig.open();
   ASSERT_TRUE(retry.has_value()) << describe(retry);
   EXPECT_EQ(count_entry(rig.gateway_calls(), "stream_stop"), 1U);
@@ -435,7 +434,6 @@ TEST(ControllerStress, DestroyDuringPost)
 
 constexpr int kCloseOpenRuns = 4000;
 
-// A close racing an open must leave at most one lease.
 TEST(ControllerStress, CloseVsOpenRace)
 {
   int two_leases = 0;
@@ -455,9 +453,7 @@ TEST(ControllerStress, CloseVsOpenRace)
       }
     }};
     std::jthread closer{[&] {
-      while (!go.load()) {
-        std::atomic_signal_fence(std::memory_order_seq_cst);
-      }
+      spin_until([&go] { return go.load(); }, "the close-vs-open start signal");
       spin((run % 200) * 20);
       first->close();
     }};
@@ -613,7 +609,6 @@ TEST(ControllerStress, ShutdownFalseWedgeStopsStream)
   EXPECT_FALSE(status.last_reconciliation.has_value());
 }
 
-// Request shutdown while the reconciliation stop is in flight.
 TEST(ControllerStress, ShutdownDuringReconciliation)
 {
   Rig rig;
@@ -769,7 +764,6 @@ constexpr std::chrono::milliseconds kChaosChurn{150};
 
 struct ChaosRound {
   Rig rig;
-  std::atomic<bool> stop{false};
   // Set after a shutdown() call returned. A later call must then see a closed controller.
   std::atomic<bool> shut_down{false};
   std::atomic<int> state_after_shutdown{0};
@@ -808,11 +802,11 @@ void open_chaos_feed(ChaosRound& round,
 }
 
 // Each Feed stays on its consumer thread to preserve its pull binding.
-void churn_feeds(ChaosRound& round, std::uint32_t seed)
+void churn_feeds(const std::stop_token& stop, ChaosRound& round, std::uint32_t seed)
 {
   std::mt19937 random{seed};
   std::array<std::optional<Feed>, 2> feeds;
-  while (!round.stop.load()) {
+  while (!stop.stop_requested()) {
     const bool closed_before = round.shut_down.load();
     std::optional<Feed>& slot = feeds.at(static_cast<std::size_t>(pick(random, 0, 1)));
     const int operation = pick(random, 0, 7);
@@ -852,54 +846,41 @@ void churn_feeds(ChaosRound& round, std::uint32_t seed)
   }
 }
 
-void inject_frames(ChaosRound& round)
+void inject_frames(const std::stop_token& stop, ChaosRound& round)
 {
-  while (!round.stop.load()) {
+  while (!stop.stop_requested()) {
     round.rig.source.inject(kFrameWidth, kFrameHeight);
     std::this_thread::sleep_for(1ms);
   }
 }
 
-void inject_faults(ChaosRound& round, std::uint32_t seed)
+void inject_faults(const std::stop_token& stop, ChaosRound& round, std::uint32_t seed)
 {
-  constexpr std::array kStartErrors{
-      fakes::kVmbErrorInternalFault, fakes::kVmbErrorNotFound, fakes::kVmbErrorInvalidCall};
+  struct ScriptedFault {
+    GatewayMethod method;
+    std::string feature;
+    ScriptedResult result;
+  };
+  const auto driver_fail = [](std::int32_t code) {
+    return ScriptedResult::fail(fake_driver_error(code));
+  };
+  const auto timeout_fail = ScriptedResult::fail(fake_gateway_timeout());
+  const std::array<ScriptedFault, 9> faults{{
+      {GatewayMethod::kStreamStart, {}, driver_fail(fakes::kVmbErrorInternalFault)},
+      {GatewayMethod::kStreamStart, {}, driver_fail(fakes::kVmbErrorNotFound)},
+      {GatewayMethod::kStreamStart, {}, driver_fail(fakes::kVmbErrorInvalidCall)},
+      {GatewayMethod::kStreamStart, {}, ScriptedResult::fail_applied(fake_gateway_timeout())},
+      {GatewayMethod::kStreamStop, {}, timeout_fail},
+      {GatewayMethod::kStreamStop, {}, driver_fail(fakes::kVmbErrorNotFound)},
+      {GatewayMethod::kStreamStop, {}, driver_fail(fakes::kVmbErrorInternalFault)},
+      {GatewayMethod::kFeatureEnumGet, "PixelFormat", timeout_fail},
+      {GatewayMethod::kFeatureEnumGet, "PixelFormat", driver_fail(fakes::kVmbErrorNotFound)},
+  }};
   std::mt19937 random{seed};
   FakeCameraGateway& gateway = round.rig.gateway;
-  while (!round.stop.load()) {
+  while (!stop.stop_requested()) {
     // Stop faults are rare, because two in a row wedge the controller for the rest of the round.
-    const int fault = pick(random, 0, 15);
-    switch (fault) {
-      case 0:
-      case 1:
-      case 2:
-        gateway.script(GatewayMethod::kStreamStart,
-                       {ScriptedResult::fail(fake_driver_error(
-                           kStartErrors.at(static_cast<std::size_t>(fault))))});
-        break;
-      case 3:
-        gateway.script(GatewayMethod::kStreamStart,
-                       {ScriptedResult::fail_applied(fake_gateway_timeout())});
-        break;
-      case 4:
-        gateway.script(GatewayMethod::kStreamStop, {ScriptedResult::fail(fake_gateway_timeout())});
-        break;
-      case 5:
-        gateway.script(GatewayMethod::kStreamStop,
-                       {ScriptedResult::fail(fake_driver_error(fakes::kVmbErrorNotFound))});
-        break;
-      case 6:
-        gateway.script(GatewayMethod::kStreamStop,
-                       {ScriptedResult::fail(fake_driver_error(fakes::kVmbErrorInternalFault))});
-        break;
-      case 7:
-        gateway.script(GatewayMethod::kFeatureEnumGet, "PixelFormat",
-                       {ScriptedResult::fail(fake_gateway_timeout())});
-        break;
-      case 8:
-        gateway.script(GatewayMethod::kFeatureEnumGet, "PixelFormat",
-                       {ScriptedResult::fail(fake_driver_error(fakes::kVmbErrorNotFound))});
-        break;
+    switch (const int fault = pick(random, 0, 15); fault) {
       case 9:
       case 10:
         gateway.set_float("ExposureTime", 5000.0);
@@ -908,19 +889,26 @@ void inject_faults(ChaosRound& round, std::uint32_t seed)
       case 12:
         gateway.delay(GatewayMethod::kStreamStart, std::chrono::milliseconds{pick(random, 1, 20)});
         break;
-      default:
+      case 13:
+      case 14:
+      case 15:
         gateway.delay(GatewayMethod::kFeatureIntGet, "Width",
                       std::chrono::milliseconds{pick(random, 1, 20)});
         break;
+      default: {
+        const auto& entry = faults.at(static_cast<std::size_t>(fault));
+        gateway.script(entry.method, entry.feature, {entry.result});
+        break;
+      }
     }
     std::this_thread::sleep_for(std::chrono::milliseconds{pick(random, 4, 16)});
   }
 }
 
-void watch_status(ChaosRound& round)
+void watch_status(const std::stop_token& stop, ChaosRound& round)
 {
   bool shut_down_seen = false;
-  while (!round.stop.load()) {
+  while (!stop.stop_requested()) {
     const ControllerStatus status = round.rig.status();
     if (shut_down_seen && status.state != StreamState::kShutDown) {
       ++round.state_after_shutdown;
@@ -941,15 +929,12 @@ void run_chaos_round(int index)
   ASSERT_NE(round.rig.controller, nullptr);
   {
     std::vector<std::jthread> users;
-    const std::unique_ptr<std::atomic<bool>, void (*)(std::atomic<bool>*)> stop_users{
-        &round.stop, [](std::atomic<bool>* stop) { stop->store(true); }};
-    users.emplace_back([&round, seed] { churn_feeds(round, seed + 1U); });
-    users.emplace_back([&round, seed] { churn_feeds(round, seed + 2U); });
-    users.emplace_back([&round] { inject_frames(round); });
-    users.emplace_back([&round, seed] { inject_faults(round, seed + 3U); });
-    users.emplace_back([&round] { watch_status(round); });
+    users.emplace_back(churn_feeds, std::ref(round), seed + 1U);
+    users.emplace_back(churn_feeds, std::ref(round), seed + 2U);
+    users.emplace_back(inject_frames, std::ref(round));
+    users.emplace_back(inject_faults, std::ref(round), seed + 3U);
+    users.emplace_back(watch_status, std::ref(round));
 
-    // Randomly race two shutdown callers against start.
     std::vector<std::jthread> stoppers;
     const auto stop_after = [&round](std::chrono::milliseconds delay) {
       std::this_thread::sleep_for(delay);
@@ -968,9 +953,7 @@ void run_chaos_round(int index)
     stoppers.emplace_back(stop_after, 0ms);
     stoppers.emplace_back(stop_after, 0ms);
     stop_after(0ms);
-    for (std::jthread& stopper : stoppers) {
-      stopper.join();
-    }
+    stoppers.clear();
     // The users keep calling into the shut-down controller for a short time.
     std::this_thread::sleep_for(20ms);
   }

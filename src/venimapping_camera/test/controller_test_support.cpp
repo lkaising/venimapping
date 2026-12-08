@@ -148,21 +148,18 @@ bool Gate::wait_for(std::chrono::milliseconds limit)
   return changed_.wait_for(lock, limit, [this] { return open_; });
 }
 
-void Gate::pass()
+void Gate::pass(std::chrono::milliseconds limit, std::string_view failure)
 {
-  if (!wait_for(kWaitLimit)) {
-    ADD_FAILURE() << "the start gate did not open";
+  if (!wait_for(limit)) {
+    ADD_FAILURE() << failure;
   }
 }
 
 std::shared_ptr<Gate> hold_stream_stop(FakeCameraGateway& gateway)
 {
   auto stop_gate = std::make_shared<Gate>();
-  gateway.on_stream_stop([stop_gate] {
-    if (!stop_gate->wait_for(kWaitLimit)) {
-      ADD_FAILURE() << "the stream_stop gate did not open";
-    }
-  });
+  gateway.on_stream_stop(
+      [stop_gate] { stop_gate->pass(kWaitLimit, "the stream_stop gate did not open"); });
   return stop_gate;
 }
 
@@ -187,8 +184,6 @@ void LimitedThread::join_within(std::chrono::milliseconds limit, std::string_vie
 {
   if (finished_.wait_for(limit) != std::future_status::ready) {
     ADD_FAILURE() << what << " did not return within " << limit.count() << " ms";
-    static_cast<void>(std::fflush(stdout));
-    static_cast<void>(std::fflush(stderr));
     std::abort();
   }
   thread_.join();
@@ -215,9 +210,6 @@ Rig::Rig(ControllerOptions options)
 
 bool Rig::start()
 {
-  if (!controller) {
-    return false;
-  }
   const Expected<void> started = controller->start(bound_init(gateway));
   if (!started) {
     ADD_FAILURE() << "start failed: " << describe(started);

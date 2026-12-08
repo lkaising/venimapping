@@ -94,9 +94,8 @@ class HookedSubscription final : public FrameSubscription {
   [[nodiscard]] FrameResult record_pull(FrameResult result)
   {
     if (result.has_value() && result->has_value()) {
-      const std::uint64_t seq = (*result)->receive_seq();
       const std::lock_guard lock{hooks_->mutex};
-      hooks_->records[index_].taken.push_back(seq);
+      hooks_->records[index_].taken.push_back((*result)->receive_seq());
     }
     return result;
   }
@@ -175,10 +174,7 @@ std::vector<std::uint64_t> FakeFrameSource::taken_seqs(std::size_t i) const
 {
   const std::lock_guard lock{hooks_->mutex};
   const auto found = hooks_->records.find(i);
-  if (found == hooks_->records.end()) {
-    return {};
-  }
-  return found->second.taken;
+  return found == hooks_->records.end() ? std::vector<std::uint64_t>{} : found->second.taken;
 }
 
 void FakeFrameSource::arm_take_hold(std::size_t i)

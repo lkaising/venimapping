@@ -293,19 +293,14 @@ std::chrono::milliseconds FakeCameraGateway::pop_delay(GatewayMethod method,
 
 std::optional<Error> FakeCameraGateway::write_refusal(std::string_view name) const
 {
-  if (locked_while_streaming(name)) {
+  if (stream_state_ == FakeStreamState::kActive &&
+      (name == kPixelFormat || name == kWidth || name == kHeight || name == kTriggerMode)) {
     return access_error(name);
   }
   if (name == kFrameRate && !bools_.find(kFrameRateEnable)->second) {
     return access_error(name);
   }
   return std::nullopt;
-}
-
-bool FakeCameraGateway::locked_while_streaming(std::string_view name) const
-{
-  return stream_state_ == FakeStreamState::kActive &&
-         (name == kPixelFormat || name == kWidth || name == kHeight || name == kTriggerMode);
 }
 
 Expected<void> FakeCameraGateway::stream_call(GatewayMethod method,

@@ -155,7 +155,7 @@ class FakeCameraGateway final : public CameraGateway {
   FakeCameraGateway& operator=(FakeCameraGateway&&) = delete;
 
   void script(GatewayMethod method, std::vector<ScriptedResult> results);
-  // The next results of one method for one feature. These come before the method results.
+  // Feature scripts take priority over method-wide scripts.
   void script(
       GatewayMethod method,
       const std::string& feature,
@@ -181,7 +181,6 @@ class FakeCameraGateway final : public CameraGateway {
   [[nodiscard]] std::vector<std::string> calls() const;
   [[nodiscard]] std::vector<std::thread::id> call_threads() const;
   [[nodiscard]] std::vector<FeatureModule> feature_modules() const;
-  // Adds an entry that is not a gateway call, so one log orders source and gateway calls.
   void note(std::string entry);
   [[nodiscard]] bool wait_for_call(const std::string& entry, std::chrono::milliseconds limit) const;
   [[nodiscard]] bool wait_for_call_count(const std::string& entry,
@@ -334,7 +333,6 @@ class FakeCameraGateway final : public CameraGateway {
  private:
   using CallKey = std::pair<GatewayMethod, std::string>;
 
-  // Logs the call, takes its scripted result, and runs its delay outside the lock.
   [[nodiscard]] std::optional<ScriptedResult> begin_call(GatewayMethod method,
                                                          const std::string& feature,
                                                          std::string entry,
@@ -344,13 +342,11 @@ class FakeCameraGateway final : public CameraGateway {
                                                          const std::string& feature);
   [[nodiscard]] std::chrono::milliseconds pop_delay(GatewayMethod method,
                                                     const std::string& feature);
-  // Caller holds mutex_. The camera error for a write to name in the current state.
   [[nodiscard]] std::optional<Error> write_refusal(std::string_view name) const;
-  [[nodiscard]] bool locked_while_streaming(std::string_view name) const;
   [[nodiscard]] Expected<void> stream_call(GatewayMethod method,
                                            std::string_view entry,
                                            FakeStreamState target);
-  // The getters and setters of the four feature types. lookup and store run in mutex_.
+  // lookup and store run under mutex_.
   template <typename Value, typename Lookup>
   [[nodiscard]] Expected<Value> get_feature(GatewayMethod method,
                                             std::string_view verb,
