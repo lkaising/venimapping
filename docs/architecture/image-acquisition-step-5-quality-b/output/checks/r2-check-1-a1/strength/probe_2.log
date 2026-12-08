@@ -1,0 +1,43 @@
+Dumping quality_value_kTakeCloseRuns:
+VarDecl 0x7509b56b0948 <probe_2.cpp:3:1, col:47> col:16 quality_value_kTakeCloseRuns 'const int' constexpr cinit
+|-value: Int 200
+`-ImplicitCastExpr 0x7509b56b0ab0 <col:47> 'int' <LValueToRValue>
+  `-DeclRefExpr 0x7509b56b0a90 <col:47> 'const int' lvalue Var 0x7509b66ceac0 'kTakeCloseRuns' 'const int' non_odr_use_constant
+
+Dumping quality_value_kCreatedShutdownRuns:
+VarDecl 0x7509b56b0b48 <probe_2.cpp:4:1, col:53> col:16 quality_value_kCreatedShutdownRuns 'const int' constexpr cinit
+|-value: Int 5000
+`-ImplicitCastExpr 0x7509b56b0cb0 <col:53> 'int' <LValueToRValue>
+  `-DeclRefExpr 0x7509b56b0c90 <col:53> 'const int' lvalue Var 0x7509b5e8d258 'kCreatedShutdownRuns' 'const int' non_odr_use_constant
+
+Dumping quality_value_kDestroyDuringPostRuns:
+VarDecl 0x7509b56b0d48 <probe_2.cpp:5:1, col:55> col:16 quality_value_kDestroyDuringPostRuns 'const int' constexpr cinit
+|-value: Int 10000
+`-ImplicitCastExpr 0x7509b56b0eb0 <col:55> 'int' <LValueToRValue>
+  `-DeclRefExpr 0x7509b56b0e90 <col:55> 'const int' lvalue Var 0x7509b5e94e40 'kDestroyDuringPostRuns' 'const int' non_odr_use_constant
+
+Dumping quality_value_kCloseOpenRuns:
+VarDecl 0x7509b56b0f48 <probe_2.cpp:6:1, col:47> col:16 quality_value_kCloseOpenRuns 'const int' constexpr cinit
+|-value: Int 4000
+`-ImplicitCastExpr 0x7509b56b10b0 <col:47> 'int' <LValueToRValue>
+  `-DeclRefExpr 0x7509b56b1090 <col:47> 'const int' lvalue Var 0x7509b5e9ebb8 'kCloseOpenRuns' 'const int' non_odr_use_constant
+
+Dumping quality_value_kChaosSeed:
+VarDecl 0x7509b56b1148 <probe_2.cpp:7:1, col:43> col:16 quality_value_kChaosSeed 'const std::uint32_t':'const unsigned int' constexpr cinit
+|-value: Int 20261207
+`-ImplicitCastExpr 0x7509b56b12e0 <col:43> 'std::uint32_t':'unsigned int' <LValueToRValue>
+  `-DeclRefExpr 0x7509b56b12c0 <col:43> 'const std::uint32_t':'const unsigned int' lvalue Var 0x7509b5810978 'kChaosSeed' 'const std::uint32_t':'const unsigned int' non_odr_use_constant
+
+Dumping quality_value_kChaosRounds:
+VarDecl 0x7509b56b1378 <probe_2.cpp:8:1, col:45> col:16 quality_value_kChaosRounds 'const int' constexpr cinit
+|-value: Int 8
+`-ImplicitCastExpr 0x7509b56b14e0 <col:45> 'int' <LValueToRValue>
+  `-DeclRefExpr 0x7509b56b14c0 <col:45> 'const int' lvalue Var 0x7509b5810a98 'kChaosRounds' 'const int' non_odr_use_constant
+
+Dumping quality_value_kChaosChurn:
+VarDecl 0x7509b56b1578 <probe_2.cpp:9:1, col:44> col:16 quality_value_kChaosChurn 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>' constexpr cinit
+|-value: Struct
+| `-field: Int 150
+`-CXXConstructExpr 0x7509b56b31a0 <col:44> 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>' 'void (const duration<long, ratio<1, 1000>> &) noexcept'
+  `-DeclRefExpr 0x7509b56b15e0 <col:44> 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>' lvalue Var 0x7509b5810be0 'kChaosChurn' 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>'
+

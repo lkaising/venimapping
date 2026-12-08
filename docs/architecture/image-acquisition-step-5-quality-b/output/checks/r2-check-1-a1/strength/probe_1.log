@@ -1,0 +1,12 @@
+Dumping quality_value_kLifecycleRuns:
+VarDecl 0x7ac12e21cc98 <probe_1.cpp:3:1, col:47> col:16 quality_value_kLifecycleRuns 'const int' constexpr cinit
+|-value: Int 3
+`-ImplicitCastExpr 0x7ac12e21ce00 <col:47> 'int' <LValueToRValue>
+  `-DeclRefExpr 0x7ac12e21cde0 <col:47> 'const int' lvalue Var 0x7ac12ea36a28 'kLifecycleRuns' 'const int' non_odr_use_constant
+
+Dumping quality_value_kDestroyRuns:
+VarDecl 0x7ac12e21ce98 <probe_1.cpp:4:1, col:45> col:16 quality_value_kDestroyRuns 'const int' constexpr cinit
+|-value: Int 1000
+`-ImplicitCastExpr 0x7ac12e21d000 <col:45> 'int' <LValueToRValue>
+  `-DeclRefExpr 0x7ac12e21cfe0 <col:45> 'const int' lvalue Var 0x7ac12ea36bd8 'kDestroyRuns' 'const int' non_odr_use_constant
+
