@@ -1,0 +1,14 @@
+{"findings": [
+  {"id": "c1", "severity": "major",
+   "file": "src/venimapping_camera/test/acquisition_controller_test.cpp",
+   "summary": "Controller.StartFailReconciled does not reliably fail without the reconciliation stop, because the last-release stop gives the same close_admission and stream_stop order, an empty last_reconciliation, and the state kIdle."},
+  {"id": "c2", "severity": "minor",
+   "file": "src/venimapping_camera/test/acquisition_controller_test.cpp",
+   "summary": "Controller.ExpiredBeforeStart does not fail when the check point before stream_start makes no close_admission call, because the last-release close_admission also satisfies its log and admission_open checks."},
+  {"id": "c3", "severity": "major",
+   "file": "src/venimapping_camera/test/fakes/fake_camera_gateway.cpp",
+   "summary": "FakeCameraGateway cannot script a false result for connection_status, so the step 7 cases WedgeCleared and SilenceToOutage cannot run, and steps 6 and 7 may not change the fake files."},
+  {"id": "c4", "severity": "minor",
+   "file": "src/venimapping_camera/test/acquisition_controller_test.cpp",
+   "summary": "FeedDestroyDuringShutdown, Shutdown, and FeedMoveAssignIntoLive wait in go.wait, join, or shutdown with no limit, so a deadlock hangs the suite until the ctest timeout."}
+]}

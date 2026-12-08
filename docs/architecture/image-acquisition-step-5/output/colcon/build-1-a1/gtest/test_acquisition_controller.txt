@@ -1,0 +1,83 @@
+-- run_test.py: invoking following command in '/home/labuser/workspace/projects/venimapping-image-acq-step-5/build/venimapping_camera':
+ - /home/labuser/workspace/projects/venimapping-image-acq-step-5/build/venimapping_camera/test_acquisition_controller --gtest_output=xml:/home/labuser/workspace/projects/venimapping-image-acq-step-5/build/venimapping_camera/test_results/venimapping_camera/test_acquisition_controller.gtest.xml
+
+Running main() from /home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/src/gtest_main.cc
+[==========] Running 33 tests from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 33 tests from Controller
+[ RUN      ] Controller.ColdFeedOrder
+[       OK ] Controller.ColdFeedOrder (0 ms)
+[ RUN      ] Controller.SelectorBeforeMode
+[       OK ] Controller.SelectorBeforeMode (1 ms)
+[ RUN      ] Controller.RemoteDeviceModule
+[       OK ] Controller.RemoteDeviceModule (0 ms)
+[ RUN      ] Controller.KeepsFramesBeforeReply
+[       OK ] Controller.KeepsFramesBeforeReply (0 ms)
+[ RUN      ] Controller.MatchTimeout
+[       OK ] Controller.MatchTimeout (1005 ms)
+[ RUN      ] Controller.FormatRefusal
+[       OK ] Controller.FormatRefusal (0 ms)
+[ RUN      ] Controller.FormatCorrectionBits
+[       OK ] Controller.FormatCorrectionBits (0 ms)
+[ RUN      ] Controller.WriteNeedsConfirmedStop
+[       OK ] Controller.WriteNeedsConfirmedStop (0 ms)
+[ RUN      ] Controller.CorrectiveWriteOrder
+[       OK ] Controller.CorrectiveWriteOrder (0 ms)
+[ RUN      ] Controller.WriteErrorReadbackDecides
+[       OK ] Controller.WriteErrorReadbackDecides (0 ms)
+[ RUN      ] Controller.ProfileMismatch
+[       OK ] Controller.ProfileMismatch (0 ms)
+[ RUN      ] Controller.FloatTolerance
+[       OK ] Controller.FloatTolerance (0 ms)
+[ RUN      ] Controller.Busy
+[       OK ] Controller.Busy (0 ms)
+[ RUN      ] Controller.FeedOpenDeadline
+[       OK ] Controller.FeedOpenDeadline (6001 ms)
+[ RUN      ] Controller.ExpiredDuringReadback
+[       OK ] Controller.ExpiredDuringReadback (401 ms)
+[ RUN      ] Controller.ExpiredBeforeStart
+[       OK ] Controller.ExpiredBeforeStart (400 ms)
+[ RUN      ] Controller.StartFailReconciled
+[       OK ] Controller.StartFailReconciled (0 ms)
+[ RUN      ] Controller.FirstErrorMinus15
+[       OK ] Controller.FirstErrorMinus15 (0 ms)
+[ RUN      ] Controller.WedgeOnStartTimeout
+[       OK ] Controller.WedgeOnStartTimeout (0 ms)
+[ RUN      ] Controller.WedgeOnStopFailure
+[       OK ] Controller.WedgeOnStopFailure (1 ms)
+[ RUN      ] Controller.QueuedBeforeStart
+[       OK ] Controller.QueuedBeforeStart (200 ms)
+[ RUN      ] Controller.InitFailure
+[       OK ] Controller.InitFailure (50 ms)
+[ RUN      ] Controller.ShutdownFromInit
+[       OK ] Controller.ShutdownFromInit (0 ms)
+[ RUN      ] Controller.ShutdownBeforeStart
+[       OK ] Controller.ShutdownBeforeStart (50 ms)
+[ RUN      ] Controller.StartShutdownOverlap
+[       OK ] Controller.StartShutdownOverlap (1412 ms)
+[ RUN      ] Controller.InitFailureWithShutdown
+[       OK ] Controller.InitFailureWithShutdown (2037 ms)
+[ RUN      ] Controller.ShutdownFromInitWithWaiter
+[       OK ] Controller.ShutdownFromInitWithWaiter (2413 ms)
+[ RUN      ] Controller.ShutdownJoinedBeforeStartReads
+[       OK ] Controller.ShutdownJoinedBeforeStartReads (428 ms)
+[ RUN      ] Controller.Shutdown
+[       OK ] Controller.Shutdown (0 ms)
+[ RUN      ] Controller.DestroyWithPendingRequest
+[       OK ] Controller.DestroyWithPendingRequest (1000 ms)
+[ RUN      ] Controller.FeedOutlivesController
+[       OK ] Controller.FeedOutlivesController (0 ms)
+[ RUN      ] Controller.FeedDestroyDuringShutdown
+[       OK ] Controller.FeedDestroyDuringShutdown (93 ms)
+[ RUN      ] Controller.FeedMoveAssignIntoLive
+[       OK ] Controller.FeedMoveAssignIntoLive (2 ms)
+[----------] 33 tests from Controller (15504 ms total)
+
+[----------] Global test environment tear-down
+[==========] 33 tests from 1 test suite ran. (15504 ms total)
+[  PASSED  ] 33 tests.
+
+
+-- run_test.py: return code 0
+-- run_test.py: inject classname prefix into gtest result file '/home/labuser/workspace/projects/venimapping-image-acq-step-5/build/venimapping_camera/test_results/venimapping_camera/test_acquisition_controller.gtest.xml'
+-- run_test.py: verify result file '/home/labuser/workspace/projects/venimapping-image-acq-step-5/build/venimapping_camera/test_results/venimapping_camera/test_acquisition_controller.gtest.xml'

@@ -24,6 +24,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from collections.abc import Callable
 from pathlib import Path
 
 sys.dont_write_bytecode = True
@@ -32,7 +33,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from camera import rig
 
 from core import stepconfig
-from core.agents import classify
+from core.agents import classify, codex_model, gemini_command, gemini_settings
 from core.build import Shell
 from core.common import (
     Stop,
@@ -516,6 +517,7 @@ class Preflight:
             *codex["command"],
             "exec",
             "--json",
+            *codex_model(codex),
             "--sandbox",
             "read-only",
             "--skip-git-repo-check",
@@ -526,10 +528,57 @@ class Preflight:
             str(scratch),
             AGENT_PROMPT,
         ]
-        self.agent_item("codex", "codex", command, dict(os.environ), scratch)
+        # A pinned model is in the item name, so the output shows which
+        # model answered.
+        name = f"codex {codex['model']}" if codex.get("model") else "codex"
+        self.agent_item(name, "codex", command, dict(os.environ), scratch)
+        if stepconfig.uses_tool(self.step.kinds, "gemini"):
+            self.gemini_item(scratch)
+
+    def gemini_item(self, scratch: Path) -> None:
+        """Gemini answers, and its terminal sandbox works.
+
+        The session settings let a shell command run only in the sandbox.
+        So the file that the command makes shows that the sandbox works.
+        """
+        gemini = self.settings.get("gemini") or {}
+        if not gemini.get("command") or not gemini.get("model"):
+            self.item(False, "gemini works", "settings.gemini has no command or model")
+            return
+        folder = scratch / "gemini"
+        folder.mkdir()
+        proof = folder / "sandbox.txt"
+        command = gemini_command(
+            gemini, gemini_settings(folder, [str(self.worktree)])
+        )
+        prompt = (
+            f"Run this shell command one time: echo sandbox-works > {proof}\n"
+            f"Then reply with the word READY.\n"
+        )
+
+        def wrote_proof() -> str:
+            text = proof.read_text().strip() if proof.is_file() else ""
+            return "" if text == "sandbox-works" else "the shell command did not run"
+
+        self.agent_item(
+            f"gemini {gemini['model']}",
+            "gemini",
+            command,
+            dict(os.environ),
+            folder,
+            prompt=prompt,
+            verify=wrote_proof,
+        )
 
     def agent_item(
-        self, name: str, tool: str, command: list[str], env: dict, scratch: Path
+        self,
+        name: str,
+        tool: str,
+        command: list[str],
+        env: dict,
+        scratch: Path,
+        prompt: str = "",
+        verify: Callable[[], str] | None = None,
     ) -> None:
         try:
             result = subprocess.run(
@@ -538,13 +587,16 @@ class Preflight:
                 cwd=scratch,
                 capture_output=True,
                 text=True,
-                stdin=subprocess.DEVNULL,
+                **({"input": prompt} if prompt else {"stdin": subprocess.DEVNULL}),
                 timeout=300,
                 check=False,
             )
             kind, detail = classify(
                 tool, result.returncode, result.stdout, result.stderr, False, 300
             )
+            problem = verify() if verify and kind == "ok" else ""
+            if problem:
+                kind, detail = "error", problem
         except subprocess.TimeoutExpired:
             kind, detail = "error", "no answer in 300 s"
         except OSError as error:
@@ -620,7 +672,8 @@ def main() -> int:
                 "not tried while another driver runs",
             )
     if args.skip_agents:
-        print("SKIP  claude and codex", flush=True)
+        gemini = stepconfig.uses_tool(step.kinds, "gemini")
+        print(f"SKIP  claude{', codex, and gemini' if gemini else ' and codex'}", flush=True)
     else:
         check.agent_items(scratch)
     print(

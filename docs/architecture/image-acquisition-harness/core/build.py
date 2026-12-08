@@ -7,8 +7,10 @@
 #            required test reported a result. Also reads the result of each
 #            gtest case, counts the compiler warnings of a full build,
 #            builds and tests a package with a sanitizer, runs one test
-#            target several times in a row, and checks for a driver process
-#            around the tests.
+#            target several times in a row, checks for a driver process
+#            around the tests, names each test target that ctest stopped at
+#            its timeout, and builds a separate CMake project against the
+#            installed package.
 #
 #  Usage:    from core.build import Shell, build_and_test
 #
@@ -45,6 +47,10 @@ CASE_START_RE = re.compile(r"^\[ RUN      \] (\S+)")
 CASE_END_RE = re.compile(r"^\[ +(?:OK|FAILED|SKIPPED) +\] (\S+)")
 SANITIZER_REPORT_RE = re.compile(r"(?:WARNING|ERROR): (\w+Sanitizer): (.*)")
 SANITIZER_FATAL_RE = re.compile(r"FATAL: \w+Sanitizer: .*")
+# The ctest line of a test that ran past its TIMEOUT property.
+CTEST_TIMEOUT_RE = re.compile(r"Test\s+#\d+:\s+(\S+)\s+\.*\s*\*+Timeout\b")
+# A linker line for a symbol that no input defines.
+UNDEFINED_RE = re.compile(r".*undefined (?:reference|symbol).*")
 
 
 # --- Commands -----------------------------------------------------------------
@@ -85,6 +91,19 @@ class Shell:
 
 
 # --- Build and test -----------------------------------------------------------
+
+
+def ctest_timeouts(output: str) -> list[str]:
+    """Returns each test target that ctest stopped at its timeout.
+
+    ctest kills such a target, so the target writes no gtest XML, and its
+    cases look missing. The name lets a repair and a person see the cause.
+    """
+    found = []
+    for match in CTEST_TIMEOUT_RE.finditer(output):
+        if match.group(1) not in found:
+            found.append(match.group(1))
+    return found
 
 
 def driver_guard(settings: dict) -> Callable[[], str]:
@@ -144,9 +163,10 @@ def build_and_test(shell: Shell, colcon: list[str], worktree: Path,
         if problem:
             record(guard[0], False, f"before colcon test: {problem}")
             return {"passed": False, "checks": checks, "repairable": False}
-    code, _ = colcon_run("test", "--packages-select", package,
-                         "--return-code-on-test-failure",
-                         "--event-handlers", "console_cohesion+")
+    code, test_output = colcon_run("test", "--packages-select", package,
+                                   "--return-code-on-test-failure",
+                                   "--event-handlers", "console_cohesion+")
+    timeouts = ctest_timeouts(test_output)
     result_code, output = colcon_run(
         "test-result", "--test-result-base", f"build/{package}", "--verbose")
     match = SUMMARY_RE.search(output)
@@ -161,15 +181,20 @@ def build_and_test(shell: Shell, colcon: list[str], worktree: Path,
     record(test_id, passed,
            f"colcon test exit {code}, test-result exit {result_code}, "
            f"{match.group(0) if match else 'no summary line'}, "
-           f"{', '.join(test_names)} results found: {named}")
+           f"{', '.join(test_names)} results found: {named}"
+           + (f"; ctest stopped {', '.join(timeouts)} at its timeout"
+              if timeouts else ""))
+    # A step that reads no timeout gets the result keys it had before.
+    extra = {"timeouts": timeouts} if timeouts else {}
     if guard is not None:
         problem = guard[1]()
         record(guard[0], not problem,
                f"after colcon test: {problem}" if problem
                else "no driver process before or after colcon test")
         if problem:
-            return {"passed": False, "checks": checks, "repairable": False}
-    return {"passed": passed, "checks": checks, "repairable": True}
+            return {"passed": False, "checks": checks, "repairable": False,
+                    **extra}
+    return {"passed": passed, "checks": checks, "repairable": True, **extra}
 
 
 def run_stage(run, stage: dict, attempt: dict, out_dir: Path) -> None:
@@ -249,7 +274,8 @@ def repeat_test(shell: Shell, colcon: list[str], worktree: Path,
     case passed, and no other case failed. The runs stop at the first run
     that does not pass. The result names that run and its cases that did
     not pass. guard runs before the first run and after the last one. A
-    problem that it returns stops the runs and is in result["guard"].
+    problem that it returns stops the runs and is in result["guard"]. A run
+    that ctest stopped at its timeout names the target in its timeouts.
     """
     xml = worktree / "build" / package / "test_results" / package / \
         f"{target}.gtest.xml"
@@ -264,12 +290,13 @@ def repeat_test(shell: Shell, colcon: list[str], worktree: Path,
             break
         # A stale file from an earlier run must not count for this one.
         xml.unlink(missing_ok=True)
-        code, _, elapsed = shell.run(
+        code, output, elapsed = shell.run(
             [*colcon, "test", "--packages-select", package,
              "--ctest-args", "-R", f"^{re.escape(target)}$",
              "--return-code-on-test-failure",
              "--event-handlers", "console_cohesion+"],
             timeout_s, cwd=worktree)
+        timeouts = ctest_timeouts(output)
         cases = gtest_results(xml, package)
         if xml.is_file():
             shutil.copyfile(xml, keep / f"{target}.run{number}.gtest.xml")
@@ -278,7 +305,8 @@ def repeat_test(shell: Shell, colcon: list[str], worktree: Path,
         bad.update({name: state for name, state in cases.items()
                     if state != "passed" and name not in bad})
         result["runs"].append({"n": number, "exit": code,
-                               "seconds": round(elapsed, 2), "cases": cases})
+                               "seconds": round(elapsed, 2), "cases": cases,
+                               **({"timeouts": timeouts} if timeouts else {})})
         shell.note(f"# run {number} of {runs} of {target}: exit {code}, "
                    f"{len(cases)} cases, not passed: {bad or 'none'}")
         if code != 0 or not cases or bad:
@@ -421,7 +449,8 @@ def sanitizer_test(shell: Shell, colcon: list[str], worktree: Path,
 
     The test runs under prefix, for example setarch with -R. The result has
     the build exit, the test exit, the gtest result of each case, the
-    sanitizer reports of each case, and the fatal start lines.
+    sanitizer reports of each case, and the fatal start lines. It also
+    names each target that ctest stopped at its timeout, if one was.
     """
     flag = f"-fsanitize={sanitizer}"
     code, _ = fresh_build(
@@ -443,6 +472,9 @@ def sanitizer_test(shell: Shell, colcon: list[str], worktree: Path,
         timeout_s, cwd=worktree)
     result["test_exit"] = code
     result["fatal"] = SANITIZER_FATAL_RE.findall(output)
+    timeouts = ctest_timeouts(output)
+    if timeouts:
+        result["timeouts"] = timeouts
     base = folder / "b" / package
     for target in targets:
         xml = base / "test_results" / package / f"{target}.gtest.xml"
@@ -479,3 +511,58 @@ def sanitizer_reports(output: str) -> dict[str, list[str]]:
             reports.setdefault(current or "outside a case", []).append(
                 match.group(0).strip())
     return reports
+
+
+# --- Installed consumer -------------------------------------------------------
+
+
+def cmake_errors(output: str, limit: int = 6) -> list[str]:
+    """Returns each CMake error with up to limit indented message lines
+    below it, on one line, so that a check detail shows the cause and not
+    only the place."""
+    found, lines = [], output.splitlines()
+    for index, line in enumerate(lines):
+        if not line.startswith("CMake Error"):
+            continue
+        text = [line.strip()]
+        for after in lines[index + 1:]:
+            if not after.strip():
+                continue
+            if not after[0].isspace() or len(text) > limit:
+                break
+            text.append(after.strip())
+        found.append(" ".join(text))
+    return found
+
+
+def installed_consumer(shell: Shell, project: Path, folder: Path,
+                       setup: Path, timeout_s: float) -> dict:
+    """Configures and builds the separate CMake project at project into
+    folder, with setup sourced first, as a consumer of the installed
+    package would.
+
+    folder is deleted first, so each call configures from scratch. The
+    result has the exit of each step, the CMake error lines, and the linker
+    lines for an undefined symbol.
+    """
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+    script = 'source "$1" && shift && exec "$@"'
+    result = {"configure_exit": None, "build_exit": None, "errors": [],
+              "undefined": []}
+    code, output, _ = shell.run(
+        ["bash", "-c", script, "_", str(setup), "cmake", "-S", str(project),
+         "-B", str(folder)], timeout_s, cwd=folder)
+    result["configure_exit"] = code
+    result["errors"] = cmake_errors(output)
+    if code != 0:
+        return result
+    code, output, _ = shell.run(
+        ["bash", "-c", script, "_", str(setup), "cmake", "--build",
+         str(folder)], timeout_s, cwd=folder)
+    result["build_exit"] = code
+    result["errors"] = [line.strip() for line in output.splitlines()
+                        if "error" in line.lower()]
+    result["undefined"] = [line.strip() for line in
+                           UNDEFINED_RE.findall(output)]
+    return result

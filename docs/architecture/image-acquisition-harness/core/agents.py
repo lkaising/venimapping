@@ -1,10 +1,10 @@
 # ------------------------------------------------------------------------------
 #  Filename: agents.py
 #
-#  Purpose:  Starts the Claude and Codex tasks of the harness and classifies
-#            how each one ended: ok, a quota error with its reset time, a
-#            transient error, or an error. Also picks the Claude account for
-#            each launch.
+#  Purpose:  Starts the Claude, Codex, and Gemini tasks of the harness and
+#            classifies how each one ended: ok, a quota error with its reset
+#            time, a transient error, or an error. Also picks the Claude
+#            account for each launch.
 #
 #  Usage:    from core import agents
 #
@@ -26,6 +26,9 @@ from core.common import boot_id, kill_group, now
 
 # --- Configuration ------------------------------------------------------------
 
+# The agent tools. Each one is also the settings key of its command.
+TOOLS = ("claude", "codex", "gemini")
+
 QUOTA_PATTERNS = [
     re.compile(p, re.IGNORECASE)
     for p in (
@@ -38,6 +41,17 @@ QUOTA_PATTERNS = [
         r"out of (?:extra )?usage",
     )
 ]
+
+# No run has hit the Gemini limit yet, so these are the Google API terms.
+# spent_quota reads the real limit from the CLI and does not need them.
+GEMINI_QUOTA_PATTERNS = [
+    re.compile(p, re.IGNORECASE)
+    for p in (r"RESOURCE_EXHAUSTED", r"\bquota\b", r"\b429\b")
+]
+
+# The text of a Gemini run that ended at an action it may not do. Another
+# attempt often takes another path, so the class is transient.
+GEMINI_DENIED = "the run ended early at a denied action"
 
 TRANSIENT_PATTERNS = [
     re.compile(p, re.IGNORECASE)
@@ -54,6 +68,7 @@ TRANSIENT_PATTERNS = [
         r"fetch failed",
         r"service unavailable",
         r"request timed out",
+        re.escape(GEMINI_DENIED),
     )
 ]
 
@@ -164,6 +179,8 @@ def classify(tool: str, returncode: int | None, stdout: str, stderr: str,
 
     if tool == "claude":
         failed, detail = _claude_failure(returncode, stdout)
+    elif tool == "gemini":
+        failed, detail = _gemini_failure(returncode, stdout)
     else:
         failed, detail = _codex_failure(returncode, stdout)
     if not failed:
@@ -172,7 +189,10 @@ def classify(tool: str, returncode: int | None, stdout: str, stderr: str,
     text = "\n".join(part for part in (detail, stderr) if part.strip())
     if not text.strip():
         text = f"exit code {returncode} with no error text"
-    if any(p.search(text) for p in QUOTA_PATTERNS):
+    patterns = QUOTA_PATTERNS
+    if tool == "gemini":
+        patterns = patterns + GEMINI_QUOTA_PATTERNS
+    if any(p.search(text) for p in patterns):
         return "quota", text
     if any(p.search(text) for p in TRANSIENT_PATTERNS):
         return "transient", text
@@ -217,6 +237,47 @@ def _codex_failure(returncode: int | None, stdout: str) -> tuple[bool, str]:
     return False, ""
 
 
+def _gemini_failure(returncode: int | None, stdout: str) -> tuple[bool, str]:
+    """Reads the one JSON result of the CLI.
+
+    A run with no person cannot ask for a permission. The CLI then ends the
+    run with the status SUCCESS, exit 0, and an empty response, so the
+    status alone does not show that the task is complete.
+    """
+    try:
+        result = json.loads(stdout)
+    except json.JSONDecodeError:
+        return True, stdout
+    if not isinstance(result, dict):
+        return True, stdout
+    if result.get("status") != "SUCCESS":
+        return True, f"{result.get('status')}: {result.get('error', '')}"
+    if not str(result.get("response", "")).strip():
+        denied = [str(d.get("action")) for d in
+                  result.get("denied_actions") or [] if isinstance(d, dict)]
+        if denied:
+            return True, f"{GEMINI_DENIED}: {', '.join(denied)}"
+        return True, "the run ended with an empty response"
+    return returncode != 0, str(result.get("error") or "")
+
+
+def spent_quota(usage: str) -> str | None:
+    """Returns the reset time of a used-up Gemini limit, or None.
+
+    usage is the output of the usage command of the CLI. Each line has the
+    model group, the limit, the percent that remains, and the reset time,
+    with a tab between them. When two limits are used up, the later reset
+    counts.
+    """
+    resets = []
+    for line in usage.splitlines():
+        cells = [cell.strip() for cell in line.split("\t")]
+        if len(cells) >= 4 and cells[0].startswith("Gemini") \
+                and cells[2] == "0%":
+            resets.append(cells[3])
+    return max(resets) if resets else None
+
+
 # --- Invocation ---------------------------------------------------------------
 
 
@@ -232,8 +293,71 @@ def claude_tools(out_dir: Path, worktree: Path, read_roots: list[str],
     return tools
 
 
+def codex_model(config: dict) -> list[str]:
+    """Returns the codex options that pin the model and its reasoning
+    effort, from model and reasoning_effort in the codex settings.
+
+    Without them, codex takes the defaults of ~/.codex/config.toml, which
+    the Codex app can change. A step that sets neither gets no option.
+    """
+    argv = []
+    if config.get("model"):
+        argv += ["--model", config["model"]]
+    if config.get("reasoning_effort"):
+        argv += ["--config",
+                 f'model_reasoning_effort="{config["reasoning_effort"]}"']
+    return argv
+
+
+def gemini_settings(out_dir: Path, read_only: list[str]) -> str:
+    """Returns the session settings that confine a Gemini task, as JSON.
+
+    They replace the personal settings of the CLI for this run only.
+
+    1. The file tools and the shell write only in out_dir. The shell runs in
+       the terminal sandbox of the CLI, which has no network.
+    2. The task can read the disk, as a Codex task can. It cannot read the
+       hidden files of the home folder, because they hold the credentials.
+       The CLI keeps long command outputs in .gemini and protects its own
+       files there, so .gemini is not in the list.
+    3. A denied action gives the model an error, and the run continues. An
+       action with no rule ends the run, so the rules deny what they can.
+
+    Without the sandbox, each shell command has no rule and ends the run.
+    No rule of the CLI stops its web search tool. A prompt can forbid it.
+    """
+    hidden = sorted(str(path) for path in Path.home().glob(".*")
+                    if path.name != ".gemini")
+    return json.dumps({
+        "agentMode": "accept-edits",
+        "toolPermission": "proceed-in-sandbox",
+        "enableTerminalSandbox": True,
+        "allowNonWorkspaceAccess": False,
+        "permissions": {
+            "allow": [f"write_file({out_dir})", "read_file(*)"],
+            "deny": [*[f"write_file({root})" for root in read_only],
+                     *[f"read_file({path})" for path in hidden],
+                     "read_url(*)", "execute_url(*)", "mcp(*)"],
+        },
+    })
+
+
+def gemini_command(config: dict, settings: str) -> list[str]:
+    """Returns the command of a Gemini task. The prompt comes on stdin.
+
+    The model is required, because the default is the last choice in the
+    interactive CLI. The model name includes the reasoning effort.
+    """
+    return [*config["command"], "--model", config["model"],
+            "--mode", "accept-edits", "--sandbox",
+            "--settings", settings, "--output-format", "json"]
+
+
 def command(tool: str, config: dict, out_dir: Path, attempt_dir: Path,
-            tools: list[str]) -> list[str]:
+            tools: list[str], read_only: list[str] | None = None) -> list[str]:
+    if tool == "gemini":
+        return gemini_command(config,
+                              gemini_settings(out_dir, read_only or []))
     if tool == "claude":
         argv = [*config["command"], "-p", "--output-format", "json",
                 "--permission-mode", "acceptEdits",
@@ -244,7 +368,7 @@ def command(tool: str, config: dict, out_dir: Path, attempt_dir: Path,
         if config.get("model"):
             argv += ["--model", config["model"]]
         return argv
-    return [*config["command"], "exec", "--json",
+    return [*config["command"], "exec", "--json", *codex_model(config),
             "--sandbox", "workspace-write",
             "--skip-git-repo-check", "--ephemeral",
             "--color", "never", "-C", str(out_dir),
@@ -288,10 +412,26 @@ def invoke(tool: str, config: dict, argv: list[str], env: dict[str, str],
             kill_group(process.pid, 5)
             process.wait()
             timed_out = True
-    return classify(tool, process.returncode,
-                    (attempt_dir / "stdout.log").read_text(),
-                    (attempt_dir / "stderr.log").read_text(),
-                    timed_out, config["timeout_s"])
+    kind, detail = classify(tool, process.returncode,
+                            (attempt_dir / "stdout.log").read_text(),
+                            (attempt_dir / "stderr.log").read_text(),
+                            timed_out, config["timeout_s"])
+    if tool == "gemini" and kind != "ok" and not timed_out:
+        reset = spent_quota(gemini_usage(config, env))
+        if reset:
+            return "quota", f"the Gemini usage limit resets at {reset}\n{detail}"
+    return kind, detail
+
+
+def gemini_usage(config: dict, env: dict[str, str]) -> str:
+    """Returns the limits that the CLI reports, or an empty text."""
+    try:
+        result = subprocess.run(
+            [*config["command"], "usage"], env=env, capture_output=True,
+            text=True, stdin=subprocess.DEVNULL, timeout=60, check=False)
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+    return result.stdout
 
 
 # --- Accounts -----------------------------------------------------------------

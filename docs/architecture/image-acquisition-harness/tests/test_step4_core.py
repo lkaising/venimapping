@@ -223,7 +223,7 @@ def test_a_repair_without_a_cycle_keeps_its_tool():
 
 @pytest.mark.parametrize("config", [
     {"tool": "claude", "tool_cycle": []},
-    {"tool": "claude", "tool_cycle": ["claude", "gemini"]},
+    {"tool": "claude", "tool_cycle": ["claude", "unknown"]},
     {"tool": "claude", "tool_cycle": ["claude"], "account": "work"},
 ])
 def test_check_pins_stops_on_a_bad_tool_cycle(config):

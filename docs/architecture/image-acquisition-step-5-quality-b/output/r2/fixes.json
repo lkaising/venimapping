@@ -1,0 +1,133 @@
+{
+  "round": 2,
+  "fixes": [
+    {
+      "id": "r2-1",
+      "status": "applied",
+      "reason": "Shortened the script priority and mutex comments. Removed three comments that repeated the call log, delay, and write rules.",
+      "check": "I traced feature script priority in pop_script and checked the lock scopes in begin_call, get_feature, and set_feature.",
+      "code_delta": 0,
+      "comment_delta": -3
+    },
+    {
+      "id": "r2-2",
+      "status": "applied",
+      "reason": "Moved the active-stream predicate into write_refusal and removed the private helper. Both refusal paths still return access_error(name).",
+      "check": "I found one caller of locked_while_streaming and checked all four feature names against design section 11. The setter holds mutex_.",
+      "code_delta": -5,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-3",
+      "status": "applied",
+      "reason": "Appended the frame sequence directly under hooks_->mutex. Only a successful pull with a frame reaches the append.",
+      "check": "I checked both pull callers and the receive_seq() definition. The accessor reads one field without taking a lock.",
+      "code_delta": -1,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-4",
+      "status": "applied",
+      "reason": "Used one conditional return under the mutex. A missing index gives an empty vector. An existing index gives a copy of its sequence list.",
+      "check": "I traced a missing index and an existing record through taken_seqs and compared the return with lookup.",
+      "code_delta": -3,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-5",
+      "status": "applied",
+      "reason": "Removed two helper comments. Combined the WorkerInit instruction and the worker join rule above WorkerExitMark.",
+      "check": "I checked bound_init, the slice bounds in entries_between, and the thread-local store in ExitGuard against the header comments.",
+      "code_delta": 0,
+      "comment_delta": -3
+    },
+    {
+      "id": "r2-6",
+      "status": "applied",
+      "reason": "Moved the bounded wait and failure message into Gate::pass. Each caller keeps its gate, timeout, and message.",
+      "check": "I compared five lifecycle waits, five default stress waits, and the stream stop callback. Each path reports one ADD_FAILURE on timeout.",
+      "code_delta": -8,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-7",
+      "status": "applied",
+      "reason": "Removed both explicit flushes in join_within. A timeout still reports ADD_FAILURE and aborts. The destructor keeps its ten-second fallback.",
+      "check": "I checked that GoogleTest flushes stdout in PrintTestPartResult and that join_within waits for thread-exit readiness before joining.",
+      "code_delta": -2,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-8",
+      "status": "applied",
+      "reason": "Removed the unreachable null check from Rig::start. Start still binds the worker and reports a controller start error.",
+      "check": "I checked that create returns an allocated controller on success, Rig throws on failure, and no caller starts a rig after reset.",
+      "code_delta": -3,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-9",
+      "status": "applied",
+      "reason": "Removed the comment above kStartEnded. The callback still marks the end of the delay, and the case keeps the 5000 ms default deadline assertion.",
+      "check": "I traced stream_call from the delay through the callback and checked the ordering assertions in FeedOpenDeadline.",
+      "code_delta": 0,
+      "comment_delta": -1
+    },
+    {
+      "id": "r2-10",
+      "status": "applied",
+      "reason": "Added wait_for_shut_down. The three EXPECT_TRUE calls still check kShutDown within 2000, 1000, and 2000 ms, respectively.",
+      "check": "I compared all three shutdown predicates and their limits. The start gate holds the worker during the destructor status poll.",
+      "code_delta": -2,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-11",
+      "status": "applied",
+      "reason": "Removed the comment above hold_stream_stop. The consumer still has to return before the test opens the stop gate.",
+      "check": "I traced Controller.Shutdown from the take wait through the consumer join, gate release, and shutdown join.",
+      "code_delta": 0,
+      "comment_delta": -1
+    },
+    {
+      "id": "r2-12",
+      "status": "applied",
+      "reason": "Shortened the serial-worker comment and removed three comments that repeated stress case code.",
+      "check": "I checked the retry stop count, lease maximum, reconciliation wait, and stopper startup against the four comment blocks.",
+      "code_delta": 0,
+      "comment_delta": -4
+    },
+    {
+      "id": "r2-13",
+      "status": "applied",
+      "reason": "Used spin_until for the start signal in all 4000 close-versus-open runs. A missing signal now reports a timeout and aborts.",
+      "check": "I compared the closer's go.load() loop with spin_until. Both fence on each miss, and the main thread sets go before opening the second feed.",
+      "code_delta": -2,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-14",
+      "status": "applied",
+      "reason": "Replaced nine scripted outcomes with a table. Draws 9 through 15 keep the exposure change and both delays. Each iteration keeps its sleep draw.",
+      "check": "I mapped draws 0 through 15 to their gateway calls, feature keys, error codes, apply flags, and random delay draws.",
+      "code_delta": -6,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-15",
+      "status": "applied",
+      "reason": "Replaced the shared stop flag and guard with each user thread's stop token. All five users join before the chaos assertions.",
+      "check": "I traced partial thread startup and normal exit. GCC 13 supplies each token and requests stop before joining. Each loop can exit independently.",
+      "code_delta": -3,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-16",
+      "status": "applied",
+      "reason": "Cleared stoppers before the 20 ms post-shutdown interval. All shutdown callers finish while the chaos users still run.",
+      "check": "I checked that stop_after always runs shutdown and ignores stop requests. Each joinable std::jthread joins during destruction.",
+      "code_delta": -2,
+      "comment_delta": 0
+    }
+  ]
+}

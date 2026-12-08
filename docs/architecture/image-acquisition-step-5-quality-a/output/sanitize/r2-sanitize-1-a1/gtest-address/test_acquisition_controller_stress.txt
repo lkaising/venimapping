@@ -1,0 +1,55 @@
+-- run_test.py: invoking following command in '/home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-address/b/venimapping_camera':
+ - /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-address/b/venimapping_camera/test_acquisition_controller_stress --gtest_output=xml:/home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-address/b/venimapping_camera/test_results/venimapping_camera/test_acquisition_controller_stress.gtest.xml
+
+Running main() from /home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/src/gtest_main.cc
+[==========] Running 19 tests from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 19 tests from ControllerStress
+[ RUN      ] ControllerStress.TakeCloseConcurrent
+[       OK ] ControllerStress.TakeCloseConcurrent (111 ms)
+[ RUN      ] ControllerStress.ShutdownSweep
+[       OK ] ControllerStress.ShutdownSweep (816 ms)
+[ RUN      ] ControllerStress.OptionValidation
+[       OK ] ControllerStress.OptionValidation (0 ms)
+[ RUN      ] ControllerStress.DuplicateAndEmptyStart
+[       OK ] ControllerStress.DuplicateAndEmptyStart (0 ms)
+[ RUN      ] ControllerStress.EmptyFeedAndBadOptions
+[       OK ] ControllerStress.EmptyFeedAndBadOptions (2 ms)
+[ RUN      ] ControllerStress.DriverNotFound
+[       OK ] ControllerStress.DriverNotFound (2 ms)
+[ RUN      ] ControllerStress.CreatedConcurrentShutdown
+[       OK ] ControllerStress.CreatedConcurrentShutdown (376 ms)
+[ RUN      ] ControllerStress.DestroyDuringPost
+[       OK ] ControllerStress.DestroyDuringPost (810 ms)
+[ RUN      ] ControllerStress.CloseVsOpenRace
+[       OK ] ControllerStress.CloseVsOpenRace (1295 ms)
+[ RUN      ] ControllerStress.RecoveryChecksShutdown
+[       OK ] ControllerStress.RecoveryChecksShutdown (0 ms)
+[ RUN      ] ControllerStress.TriggerSelectorDriverRefusalSkipsMode
+[       OK ] ControllerStress.TriggerSelectorDriverRefusalSkipsMode (0 ms)
+[ RUN      ] ControllerStress.TriggerSelectorTimeoutContinues
+[       OK ] ControllerStress.TriggerSelectorTimeoutContinues (0 ms)
+[ RUN      ] ControllerStress.GetImageBusyMessage
+[       OK ] ControllerStress.GetImageBusyMessage (0 ms)
+[ RUN      ] ControllerStress.WedgeMessageNamesBothErrors
+[       OK ] ControllerStress.WedgeMessageNamesBothErrors (0 ms)
+[ RUN      ] ControllerStress.ShutdownFalseWedgeStopsStream
+[       OK ] ControllerStress.ShutdownFalseWedgeStopsStream (0 ms)
+[ RUN      ] ControllerStress.ShutdownDuringReconciliation
+[       OK ] ControllerStress.ShutdownDuringReconciliation (201 ms)
+[ RUN      ] ControllerStress.ShutdownTrueWedgeKeepsLastError
+[       OK ] ControllerStress.ShutdownTrueWedgeKeepsLastError (1 ms)
+[ RUN      ] ControllerStress.ColdStartFailureMatrix
+[       OK ] ControllerStress.ColdStartFailureMatrix (1066 ms)
+[ RUN      ] ControllerStress.RandomizedChaos
+[       OK ] ControllerStress.RandomizedChaos (1512 ms)
+[----------] 19 tests from ControllerStress (6199 ms total)
+
+[----------] Global test environment tear-down
+[==========] 19 tests from 1 test suite ran. (6199 ms total)
+[  PASSED  ] 19 tests.
+
+
+-- run_test.py: return code 0
+-- run_test.py: inject classname prefix into gtest result file '/home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-address/b/venimapping_camera/test_results/venimapping_camera/test_acquisition_controller_stress.gtest.xml'
+-- run_test.py: verify result file '/home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-address/b/venimapping_camera/test_results/venimapping_camera/test_acquisition_controller_stress.gtest.xml'

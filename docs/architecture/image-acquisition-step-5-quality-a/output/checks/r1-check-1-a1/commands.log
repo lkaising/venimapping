@@ -1,0 +1,149 @@
+# check Q15: PASS the tests run with ROS_DOMAIN_ID=42, ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST
+
+$ colcon build --symlink-install --packages-select venimapping_camera --event-handlers console_cohesion+
+Starting >>> venimapping_camera
+--- output: venimapping_camera
+-- Found ament_cmake: 2.5.6 (/home/labuser/workspace/upstream/ros2-jazzy/install/ament_cmake/share/ament_cmake/cmake)
+-- Override CMake install command with custom implementation using symlinks instead of copying resources
+-- Found rclcpp: 28.1.21 (/home/labuser/workspace/upstream/ros2-jazzy/install/rclcpp/share/rclcpp/cmake)
+-- Found rosidl_generator_c: 4.6.9 (/home/labuser/workspace/upstream/ros2-jazzy/install/rosidl_generator_c/share/rosidl_generator_c/cmake)
+-- Found rosidl_generator_cpp: 4.6.9 (/home/labuser/workspace/upstream/ros2-jazzy/install/rosidl_generator_cpp/share/rosidl_generator_cpp/cmake)
+-- Using all available rosidl_typesupport_c: rosidl_typesupport_introspection_c;rosidl_typesupport_fastrtps_c
+-- Using all available rosidl_typesupport_cpp: rosidl_typesupport_introspection_cpp;rosidl_typesupport_fastrtps_cpp
+-- Found rmw_implementation_cmake: 7.3.3 (/home/labuser/workspace/upstream/ros2-jazzy/install/rmw_implementation_cmake/share/rmw_implementation_cmake/cmake)
+-- Found rmw_cyclonedds_cpp: 2.2.3 (/home/labuser/workspace/upstream/ros2-jazzy/install/rmw_cyclonedds_cpp/share/rmw_cyclonedds_cpp/cmake)
+-- Using RMW implementation 'rmw_cyclonedds_cpp' as default
+-- Found vimbax_camera_msgs: 1.0.1 (/home/labuser/workspace/upstream/vimbax-ros2-driver/install/vimbax_camera_msgs/share/vimbax_camera_msgs/cmake)
+-- Found sensor_msgs: 5.3.8 (/home/labuser/workspace/upstream/ros2-jazzy/install/sensor_msgs/share/sensor_msgs/cmake)
+-- Found ament_cmake_gtest: 2.5.6 (/home/labuser/workspace/upstream/ros2-jazzy/install/ament_cmake_gtest/share/ament_cmake_gtest/cmake)
+-- Found gtest sources under '/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor': C++ tests using 'Google Test' will be built
+-- Configuring done (0.6s)
+-- Generating done (0.0s)
+-- Build files have been written to: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality/build/venimapping_camera
+[ 15%] Built target gtest_main
+[ 15%] Built target venimapping_camera_frame_api
+[ 13%] Built target gtest
+[ 26%] Built target venimapping_camera_vimbax_gateway
+[ 47%] Built target test_frame_fanout
+[ 47%] Building CXX object CMakeFiles/venimapping_camera_acquisition.dir/src/acquisition_support/stream_session.cpp.o
+[ 47%] Building CXX object CMakeFiles/venimapping_camera_acquisition.dir/src/acquisition_support/lease_link.cpp.o
+[ 47%] Built target venimapping_camera_vimbax_frame_source
+[ 47%] Building CXX object CMakeFiles/venimapping_camera_acquisition.dir/src/acquisition_support/control_block.cpp.o
+[ 47%] Building CXX object CMakeFiles/venimapping_camera_acquisition.dir/src/acquisition_support/profile_readback.cpp.o
+[ 47%] Building CXX object CMakeFiles/venimapping_camera_acquisition.dir/src/acquisition_controller.cpp.o
+[ 52%] Built target test_acquisition_error
+[ 56%] Built target test_image_frame
+[ 60%] Built target camera_gateway_probe
+[ 65%] Built target test_vimbax_frame_source
+/home/labuser/workspace/projects/venimapping-image-acq-step-5-quality/src/venimapping_camera/src/acquisition_support/profile_readback.cpp: In function ‘std::string venimapping::camera::acquisition_support::{anonymous}::describe_difference(venimapping::camera::acquisition_support::ProfileValue, const venimapping::camera::AcquisitionProfile&, const venimapping::camera::acquisition_support::ProfileReading&)’:
+/home/labuser/workspace/projects/venimapping-image-acq-step-5-quality/src/venimapping_camera/src/acquisition_support/profile_readback.cpp:72:22: error: could not convert ‘std::mismatch(_InputIterator1, _InputIterator1, _InputIterator2) [with _InputIterator1 = __cxx11::basic_string<char>; _InputIterator2 = __cxx11::basic_string<char>](std::__cxx11::basic_string<char>(reading.venimapping::camera::acquisition_support::ProfileReading::pixel_format), std::__cxx11::basic_string<char>(profile.venimapping::camera::AcquisitionProfile::pixel_format))’ from ‘std::pair<std::__cxx11::basic_string<char>, std::__cxx11::basic_string<char> >’ to ‘std::string’ {aka ‘std::__cxx11::basic_string<char>’}
+   72 |       return mismatch(kPixelFormatName, reading.pixel_format, profile.pixel_format);
+      |              ~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+      |                      |
+      |                      std::pair<std::__cxx11::basic_string<char>, std::__cxx11::basic_string<char> >
+/home/labuser/workspace/projects/venimapping-image-acq-step-5-quality/src/venimapping_camera/src/acquisition_support/profile_readback.cpp:78:22: error: could not convert ‘std::mismatch(_InputIterator1, _InputIterator1, _InputIterator2) [with _InputIterator1 = __cxx11::basic_string<char>; _InputIterator2 = __cxx11::basic_string<char>](std::__cxx11::basic_string<char>(reading.venimapping::camera::acquisition_support::ProfileReading::trigger_mode), std::__cxx11::basic_string<char>(profile.venimapping::camera::AcquisitionProfile::trigger_mode))’ from ‘std::pair<std::__cxx11::basic_string<char>, std::__cxx11::basic_string<char> >’ to ‘std::string’ {aka ‘std::__cxx11::basic_string<char>’}
+   78 |       return mismatch(kTriggerModeName, reading.trigger_mode, profile.trigger_mode);
+      |              ~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+      |                      |
+      |                      std::pair<std::__cxx11::basic_string<char>, std::__cxx11::basic_string<char> >
+In file included from /usr/include/c++/13/bits/hashtable_policy.h:36,
+                 from /usr/include/c++/13/bits/hashtable.h:35,
+                 from /usr/include/c++/13/bits/unordered_map.h:33,
+                 from /usr/include/c++/13/unordered_map:41,
+                 from /usr/include/c++/13/functional:63,
+                 from /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality/src/venimapping_camera/include/venimapping_camera/acquisition_controller.hpp:12,
+                 from /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality/src/venimapping_camera/src/acquisition_support/profile_readback.hpp:11,
+                 from /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality/src/venimapping_camera/src/acquisition_support/profile_readback.cpp:10:
+/usr/include/c++/13/bits/stl_algobase.h: In instantiation of ‘constexpr std::pair<_T1, _T2> std::__mismatch(_InputIterator1, _InputIterator1, _InputIterator2, _BinaryPredicate) [with _InputIterator1 = __cxx11::basic_string<char>; _InputIterator2 = __cxx11::basic_string<char>; _BinaryPredicate = __gnu_cxx::__ops::_Iter_equal_to_iter]’:
+/usr/include/c++/13/bits/stl_algobase.h:1922:40:   required from ‘constexpr std::pair<_T1, _T2> std::mismatch(_InputIterator1, _InputIterator1, _InputIterator2) [with _InputIterator1 = __cxx11::basic_string<char>; _InputIterator2 = __cxx11::basic_string<char>]’
+/home/labuser/workspace/projects/venimapping-image-acq-step-5-quality/src/venimapping_camera/src/acquisition_support/profile_readback.cpp:72:22:   required from here
+/usr/include/c++/13/bits/stl_algobase.h:1889:11: error: no match for ‘operator++’ (operand type is ‘std::__cxx11::basic_string<char>’)
+ 1889 |           ++__first1;
+      |           ^~~~~~~~~~
+/usr/include/c++/13/bits/stl_algobase.h:1890:11: error: no match for ‘operator++’ (operand type is ‘std::__cxx11::basic_string<char>’)
+ 1890 |           ++__first2;
+      |           ^~~~~~~~~~
+In file included from /usr/include/c++/13/bits/stl_algobase.h:71:
+/usr/include/c++/13/bits/predefined_ops.h: In instantiation of ‘constexpr bool __gnu_cxx::__ops::_Iter_equal_to_iter::operator()(_Iterator1, _Iterator2) const [with _Iterator1 = std::__cxx11::basic_string<char>; _Iterator2 = std::__cxx11::basic_string<char>]’:
+/usr/include/c++/13/bits/stl_algobase.h:1887:50:   required from ‘constexpr std::pair<_T1, _T2> std::__mismatch(_InputIterator1, _InputIterator1, _InputIterator2, _BinaryPredicate) [with _InputIterator1 = __cxx11::basic_string<char>; _InputIterator2 = __cxx11::basic_string<char>; _BinaryPredicate = __gnu_cxx::__ops::_Iter_equal_to_iter]’
+/usr/include/c++/13/bits/stl_algobase.h:1922:40:   required from ‘constexpr std::pair<_T1, _T2> std::mismatch(_InputIterator1, _InputIterator1, _InputIterator2) [with _InputIterator1 = __cxx11::basic_string<char>; _InputIterator2 = __cxx11::basic_string<char>]’
+/home/labuser/workspace/projects/venimapping-image-acq-step-5-quality/src/venimapping_camera/src/acquisition_support/profile_readback.cpp:72:22:   required from here
+/usr/include/c++/13/bits/predefined_ops.h:117:16: error: no match for ‘operator*’ (operand type is ‘std::__cxx11::basic_string<char>’)
+  117 |       { return *__it1 == *__it2; }
+      |                ^~~~~~
+/usr/include/c++/13/bits/predefined_ops.h:117:26: error: no match for ‘operator*’ (operand type is ‘std::__cxx11::basic_string<char>’)
+  117 |       { return *__it1 == *__it2; }
+      |                          ^~~~~~
+gmake[2]: *** [CMakeFiles/venimapping_camera_acquisition.dir/build.make:118: CMakeFiles/venimapping_camera_acquisition.dir/src/acquisition_support/profile_readback.cpp.o] Error 1
+gmake[2]: *** Waiting for unfinished jobs....
+gmake[1]: *** [CMakeFiles/Makefile2:391: CMakeFiles/venimapping_camera_acquisition.dir/all] Error 2
+gmake: *** [Makefile:146: all] Error 2
+---
+--- stderr: venimapping_camera
+/home/labuser/workspace/projects/venimapping-image-acq-step-5-quality/src/venimapping_camera/src/acquisition_support/profile_readback.cpp: In function ‘std::string venimapping::camera::acquisition_support::{anonymous}::describe_difference(venimapping::camera::acquisition_support::ProfileValue, const venimapping::camera::AcquisitionProfile&, const venimapping::camera::acquisition_support::ProfileReading&)’:
+/home/labuser/workspace/projects/venimapping-image-acq-step-5-quality/src/venimapping_camera/src/acquisition_support/profile_readback.cpp:72:22: error: could not convert ‘std::mismatch(_InputIterator1, _InputIterator1, _InputIterator2) [with _InputIterator1 = __cxx11::basic_string<char>; _InputIterator2 = __cxx11::basic_string<char>](std::__cxx11::basic_string<char>(reading.venimapping::camera::acquisition_support::ProfileReading::pixel_format), std::__cxx11::basic_string<char>(profile.venimapping::camera::AcquisitionProfile::pixel_format))’ from ‘std::pair<std::__cxx11::basic_string<char>, std::__cxx11::basic_string<char> >’ to ‘std::string’ {aka ‘std::__cxx11::basic_string<char>’}
+   72 |       return mismatch(kPixelFormatName, reading.pixel_format, profile.pixel_format);
+      |              ~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+      |                      |
+      |                      std::pair<std::__cxx11::basic_string<char>, std::__cxx11::basic_string<char> >
+/home/labuser/workspace/projects/venimapping-image-acq-step-5-quality/src/venimapping_camera/src/acquisition_support/profile_readback.cpp:78:22: error: could not convert ‘std::mismatch(_InputIterator1, _InputIterator1, _InputIterator2) [with _InputIterator1 = __cxx11::basic_string<char>; _InputIterator2 = __cxx11::basic_string<char>](std::__cxx11::basic_string<char>(reading.venimapping::camera::acquisition_support::ProfileReading::trigger_mode), std::__cxx11::basic_string<char>(profile.venimapping::camera::AcquisitionProfile::trigger_mode))’ from ‘std::pair<std::__cxx11::basic_string<char>, std::__cxx11::basic_string<char> >’ to ‘std::string’ {aka ‘std::__cxx11::basic_string<char>’}
+   78 |       return mismatch(kTriggerModeName, reading.trigger_mode, profile.trigger_mode);
+      |              ~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+      |                      |
+      |                      std::pair<std::__cxx11::basic_string<char>, std::__cxx11::basic_string<char> >
+In file included from /usr/include/c++/13/bits/hashtable_policy.h:36,
+                 from /usr/include/c++/13/bits/hashtable.h:35,
+                 from /usr/include/c++/13/bits/unordered_map.h:33,
+                 from /usr/include/c++/13/unordered_map:41,
+                 from /usr/include/c++/13/functional:63,
+                 from /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality/src/venimapping_camera/include/venimapping_camera/acquisition_controller.hpp:12,
+                 from /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality/src/venimapping_camera/src/acquisition_support/profile_readback.hpp:11,
+                 from /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality/src/venimapping_camera/src/acquisition_support/profile_readback.cpp:10:
+/usr/include/c++/13/bits/stl_algobase.h: In instantiation of ‘constexpr std::pair<_T1, _T2> std::__mismatch(_InputIterator1, _InputIterator1, _InputIterator2, _BinaryPredicate) [with _InputIterator1 = __cxx11::basic_string<char>; _InputIterator2 = __cxx11::basic_string<char>; _BinaryPredicate = __gnu_cxx::__ops::_Iter_equal_to_iter]’:
+/usr/include/c++/13/bits/stl_algobase.h:1922:40:   required from ‘constexpr std::pair<_T1, _T2> std::mismatch(_InputIterator1, _InputIterator1, _InputIterator2) [with _InputIterator1 = __cxx11::basic_string<char>; _InputIterator2 = __cxx11::basic_string<char>]’
+/home/labuser/workspace/projects/venimapping-image-acq-step-5-quality/src/venimapping_camera/src/acquisition_support/profile_readback.cpp:72:22:   required from here
+/usr/include/c++/13/bits/stl_algobase.h:1889:11: error: no match for ‘operator++’ (operand type is ‘std::__cxx11::basic_string<char>’)
+ 1889 |           ++__first1;
+      |           ^~~~~~~~~~
+/usr/include/c++/13/bits/stl_algobase.h:1890:11: error: no match for ‘operator++’ (operand type is ‘std::__cxx11::basic_string<char>’)
+ 1890 |           ++__first2;
+      |           ^~~~~~~~~~
+In file included from /usr/include/c++/13/bits/stl_algobase.h:71:
+/usr/include/c++/13/bits/predefined_ops.h: In instantiation of ‘constexpr bool __gnu_cxx::__ops::_Iter_equal_to_iter::operator()(_Iterator1, _Iterator2) const [with _Iterator1 = std::__cxx11::basic_string<char>; _Iterator2 = std::__cxx11::basic_string<char>]’:
+/usr/include/c++/13/bits/stl_algobase.h:1887:50:   required from ‘constexpr std::pair<_T1, _T2> std::__mismatch(_InputIterator1, _InputIterator1, _InputIterator2, _BinaryPredicate) [with _InputIterator1 = __cxx11::basic_string<char>; _InputIterator2 = __cxx11::basic_string<char>; _BinaryPredicate = __gnu_cxx::__ops::_Iter_equal_to_iter]’
+/usr/include/c++/13/bits/stl_algobase.h:1922:40:   required from ‘constexpr std::pair<_T1, _T2> std::mismatch(_InputIterator1, _InputIterator1, _InputIterator2) [with _InputIterator1 = __cxx11::basic_string<char>; _InputIterator2 = __cxx11::basic_string<char>]’
+/home/labuser/workspace/projects/venimapping-image-acq-step-5-quality/src/venimapping_camera/src/acquisition_support/profile_readback.cpp:72:22:   required from here
+/usr/include/c++/13/bits/predefined_ops.h:117:16: error: no match for ‘operator*’ (operand type is ‘std::__cxx11::basic_string<char>’)
+  117 |       { return *__it1 == *__it2; }
+      |                ^~~~~~
+/usr/include/c++/13/bits/predefined_ops.h:117:26: error: no match for ‘operator*’ (operand type is ‘std::__cxx11::basic_string<char>’)
+  117 |       { return *__it1 == *__it2; }
+      |                          ^~~~~~
+gmake[2]: *** [CMakeFiles/venimapping_camera_acquisition.dir/build.make:118: CMakeFiles/venimapping_camera_acquisition.dir/src/acquisition_support/profile_readback.cpp.o] Error 1
+gmake[2]: *** Waiting for unfinished jobs....
+gmake[1]: *** [CMakeFiles/Makefile2:391: CMakeFiles/venimapping_camera_acquisition.dir/all] Error 2
+gmake: *** [Makefile:146: all] Error 2
+---
+Failed   <<< venimapping_camera [1.74s, exited with code 2]
+
+Summary: 0 packages finished [1.89s]
+  1 package failed: venimapping_camera
+  1 package had stderr output: venimapping_camera
+[exit 2, 2.11 s]
+
+# check Q2: FAIL colcon build --packages-select venimapping_camera ended with exit 2
+
+# check Q1: PASS 13 changed files since the run base, each in scope; CMakeLists.txt changes only step 5 lines
+
+# check Q7: PASS 75 frozen declarations match the baseline
+
+# check Q9: PASS the 14 targets, their sources, their interface and private items, the installs, the exports, and the tests match the baseline
+
+# check Q10: PASS each library has its labeled block and its install call, the labels, the install calls, and the ament_export_* lines match the run base, and test_acquisition_controller, test_acquisition_controller_stress are inside the if(BUILD_TESTING) of its block
+
+# check Q11: PASS no file in scope adds a NOLINT, a pragma, or a disabled or skipped test
+
+# check Q12: PASS no group has more comments than at the base of the round: production 75 lines and 742 words (base 322 and 3351), cmake 3 lines and 28 words (base 8 and 81)
+
+# check Q13: FAIL the complexity measure failed: clang-tidy reported 5 compile errors: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality/src/venimapping_camera/src/acquisition_support/profile_readback.cpp:72:14: error: no viable conversion from returned value of type 'pair<basic_string<char, char_traits<char>, allocator<char>>, basic_string<char, char_traits<char>,
+

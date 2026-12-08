@@ -106,6 +106,63 @@ if(BUILD_TESTING)
     ${sensor_msgs_TARGETS})
 endif()
 
+# --- venimapping_camera_acquisition -------------------------------------------
+
+add_library(venimapping_camera_acquisition
+  src/acquisition_controller.cpp
+  src/acquisition_support/control_block.cpp
+  src/acquisition_support/lease_link.cpp
+  src/acquisition_support/profile_readback.cpp
+  src/acquisition_support/stream_session.cpp)
+target_compile_features(venimapping_camera_acquisition PUBLIC cxx_std_23)
+target_include_directories(venimapping_camera_acquisition PRIVATE src)
+target_link_libraries(venimapping_camera_acquisition PUBLIC
+  venimapping_camera_gateway_api
+  venimapping_camera_frame_api)
+
+function(venimapping_camera_require_ros_free_acquisition)
+  get_target_property(_acquisition_links venimapping_camera_acquisition LINK_LIBRARIES)
+  foreach(_link IN LISTS _acquisition_links)
+    if(_link MATCHES "rclcpp")
+      message(FATAL_ERROR
+        "venimapping_camera_acquisition must stay ROS-free, but it links ${_link}")
+    endif()
+  endforeach()
+endfunction()
+cmake_language(DEFER CALL venimapping_camera_require_ros_free_acquisition)
+
+install(TARGETS venimapping_camera_acquisition
+  EXPORT export_${PROJECT_NAME}
+  ARCHIVE DESTINATION lib
+  LIBRARY DESTINATION lib
+  RUNTIME DESTINATION bin)
+
+if(BUILD_TESTING)
+  # Sanitizers slow both suites. Keep stress cases separate from the 33 design cases.
+  ament_add_gtest(test_acquisition_controller
+    test/controller_start_sequence_test.cpp
+    test/controller_leases_deadlines_test.cpp
+    test/controller_recovery_test.cpp
+    test/controller_lifecycle_test.cpp
+    test/controller_test_support.cpp
+    test/fakes/fake_camera_gateway.cpp
+    test/fakes/fake_frame_source.cpp
+    test/fakes/test_clock.cpp
+    TIMEOUT 300)
+  target_include_directories(test_acquisition_controller PRIVATE src)
+  target_link_libraries(test_acquisition_controller venimapping_camera_acquisition)
+
+  ament_add_gtest(test_acquisition_controller_stress
+    test/acquisition_controller_stress_test.cpp
+    test/controller_test_support.cpp
+    test/fakes/fake_camera_gateway.cpp
+    test/fakes/fake_frame_source.cpp
+    test/fakes/test_clock.cpp
+    TIMEOUT 900)
+  target_include_directories(test_acquisition_controller_stress PRIVATE src)
+  target_link_libraries(test_acquisition_controller_stress venimapping_camera_acquisition)
+endif()
+
 # --- Install ------------------------------------------------------------------
 
 install(DIRECTORY include/ DESTINATION include/${PROJECT_NAME} FILES_MATCHING PATTERN "*.hpp")

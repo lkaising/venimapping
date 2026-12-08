@@ -1,0 +1,160 @@
+{
+  "findings": [
+    {
+      "id": "x1",
+      "severity": "blocking",
+      "file": "src/venimapping_camera/src/acquisition_controller.cpp",
+      "summary": "A request can return a gateway error after shutdown has started."
+    },
+    {
+      "id": "x2",
+      "severity": "blocking",
+      "file": "src/venimapping_camera/src/acquisition_controller.cpp",
+      "summary": "Shutdown can wait through four gateway timeouts."
+    },
+    {
+      "id": "x3",
+      "severity": "blocking",
+      "file": "src/venimapping_camera/src/acquisition_controller.cpp",
+      "summary": "A failed start with driver error -3 can trigger another stop on the unreachable camera."
+    },
+    {
+      "id": "x4",
+      "severity": "blocking",
+      "file": "src/venimapping_camera/src/acquisition_support/lease_link.hpp",
+      "summary": "An overlapping feed request can reuse the old stream before the worker handles its last release."
+    },
+    {
+      "id": "x5",
+      "severity": "blocking",
+      "file": "src/venimapping_camera/src/acquisition_controller.cpp",
+      "summary": "A new request can enter the queue after the worker records an init failure."
+    },
+    {
+      "id": "x6",
+      "severity": "minor",
+      "file": "src/venimapping_camera/src/acquisition_controller.cpp",
+      "summary": "Worker shutdown closes the request queue before closing its live subscriptions."
+    },
+    {
+      "id": "x7",
+      "severity": "major",
+      "file": "src/venimapping_camera/src/acquisition_controller.cpp",
+      "summary": "A status snapshot can report a streaming controller with zero leases during shutdown."
+    },
+    {
+      "id": "x8",
+      "severity": "major",
+      "file": "src/venimapping_camera/src/acquisition_controller.cpp",
+      "summary": "The match loop accepts a publisher that first appears after the 1000 ms limit."
+    },
+    {
+      "id": "x9",
+      "severity": "minor",
+      "file": "src/venimapping_camera/src/acquisition_controller.cpp",
+      "summary": "The controller records the admission return time instead of the call time."
+    },
+    {
+      "id": "x10",
+      "severity": "major",
+      "file": "src/venimapping_camera/src/acquisition_controller.cpp",
+      "summary": "A large negative feed deadline can overflow during conversion to steady-clock ticks."
+    },
+    {
+      "id": "x11",
+      "severity": "major",
+      "file": "src/venimapping_camera/src/acquisition_support/profile_readback.cpp",
+      "summary": "A corrective selector timeout skips the required TriggerMode write even when the selector change applied."
+    },
+    {
+      "id": "x12",
+      "severity": "minor",
+      "file": "src/venimapping_camera/src/acquisition_support/profile_readback.cpp",
+      "summary": "Mismatch text can identify the wrong failed write."
+    },
+    {
+      "id": "x13",
+      "severity": "major",
+      "file": "src/venimapping_camera/test/fakes/fake_camera_gateway.cpp",
+      "summary": "Scripts can override the fake camera rules for transitional streams and locked features."
+    },
+    {
+      "id": "x14",
+      "severity": "major",
+      "file": "src/venimapping_camera/test/fakes/fake_camera_gateway.cpp",
+      "summary": "The gateway fake cannot return some results supplied by a method script."
+    },
+    {
+      "id": "x15",
+      "severity": "blocking",
+      "file": "src/venimapping_camera/test/acquisition_controller_test.cpp",
+      "summary": "The repeated feed-destruction case can hang on a shutdown or release deadlock."
+    },
+    {
+      "id": "x16",
+      "severity": "major",
+      "file": "src/venimapping_camera/test/acquisition_controller_test.cpp",
+      "summary": "Two recovery cases can pass when the controller returns the start error before reconciliation finishes."
+    },
+    {
+      "id": "x17",
+      "severity": "major",
+      "file": "src/venimapping_camera/test/acquisition_controller_test.cpp",
+      "summary": "ExpiredBeforeStart can pass when admission stays open until the last lease release."
+    },
+    {
+      "id": "x18",
+      "severity": "major",
+      "file": "src/venimapping_camera/test/acquisition_controller_test.cpp",
+      "summary": "WriteErrorReadbackDecides can pass when a timeout bypasses the second readback."
+    },
+    {
+      "id": "x19",
+      "severity": "major",
+      "file": "src/venimapping_camera/test/acquisition_controller_test.cpp",
+      "summary": "FeedOpenDeadline accepts cleanup while the delayed start call is still running."
+    },
+    {
+      "id": "x20",
+      "severity": "major",
+      "file": "src/venimapping_camera/test/acquisition_controller_test.cpp",
+      "summary": "ShutdownBeforeStart accepts callers that returned kFeedClosed before shutdown."
+    },
+    {
+      "id": "x21",
+      "severity": "major",
+      "file": "src/venimapping_camera/test/acquisition_controller_test.cpp",
+      "summary": "DestroyWithPendingRequest can destroy the controller before the caller enters feed_open."
+    },
+    {
+      "id": "x22",
+      "severity": "major",
+      "file": "src/venimapping_camera/test/acquisition_controller_test.cpp",
+      "summary": "Shutdown can pass when a consumer stays blocked through the entire stream_stop call."
+    },
+    {
+      "id": "x23",
+      "severity": "minor",
+      "file": "src/venimapping_camera/test/acquisition_controller_test.cpp",
+      "summary": "InitFailureWithShutdown accepts a different gateway error from the one WorkerInit returned."
+    },
+    {
+      "id": "x24",
+      "severity": "minor",
+      "file": "src/venimapping_camera/test/acquisition_controller_test.cpp",
+      "summary": "The joined-before-start case waits up to 2000 ms for a call with a 100 ms abort limit."
+    },
+    {
+      "id": "x25",
+      "severity": "minor",
+      "file": "src/venimapping_camera/test/acquisition_controller_test.cpp",
+      "summary": "The controller tests use std::unexpected without including <expected>."
+    },
+    {
+      "id": "x26",
+      "severity": "minor",
+      "file": "src/venimapping_camera/test/fakes/fake_frame_source.cpp",
+      "summary": "The fake frame source uses std::unexpected without including <expected>."
+    }
+  ]
+}

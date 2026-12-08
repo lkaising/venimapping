@@ -38,7 +38,7 @@ class QualityStep:
     design: str
     # The rounds, and the account of the audit, the fix, and the static
     # fixes of each round. personal and work name the Claude accounts in
-    # settings.json, and codex names Codex.
+    # settings.json, codex names Codex, and gemini names Gemini.
     rounds: tuple[int, ...]
     rotation: dict[int, tuple[str, str, str]]
     # The stage parts of one round, in order.
@@ -165,7 +165,7 @@ class QualityStep:
     # constants, and the constants whose type and value are frozen.
     strength_file: str = ""
     strength_namespace: str = ""
-    frozen_constants: list[str] = field(default_factory=list)
+    frozen_constants: list[str] | dict[str, list[str]] = field(default_factory=list)
     # The library that the CMake layout check knows the section 12 rules
     # of, the items that it may link, its test target, and the libraries of
     # the shared install call.
@@ -184,6 +184,30 @@ class QualityStep:
     installed_header: str = ""
     # The CMake file whose design citations the report tracks.
     cited_file: str = ""
+
+    # --- Optional features of the step 5 quality pass -------------------------
+
+    # The sanitizers that preflight checks (for example ("thread", "address")),
+    # and the per-sanitizer environment options (TSAN_OPTIONS / ASAN_OPTIONS).
+    sanitizers: tuple[str, ...] = ()
+    sanitize_env: dict[str, dict[str, str]] = field(default_factory=dict)
+    # The ROS-free library target, the separate installed consumer project,
+    # and the public header with symbols that must not appear outside comments.
+    no_ros_library: str = ""
+    consumer_project: str = ""
+    header_scope_file: str = ""
+    forbidden_header_symbols: tuple[str, ...] = ()
+    # Multiple test targets for check_repeat. When empty, repeat_target runs.
+    repeat_targets: tuple[str, ...] = ()
+    # Multiple test targets in the library block for Q10, and the test targets
+    # whose PRIVATE include path must include src/.
+    layout_tests: tuple[str, ...] = ()
+    layout_test_private_src: tuple[str, ...] = ()
+    # Multiple test files, shared support files, and helper-aware assertion
+    # counting for Q8. When strength_files is empty, strength_file is used.
+    strength_files: list[str] = field(default_factory=list)
+    strength_support_files: list[str] = field(default_factory=list)
+    strength_helper_aware: bool = False
 
     @property
     def pkg(self) -> str:

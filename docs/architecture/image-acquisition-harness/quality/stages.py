@@ -5,9 +5,9 @@
 #            baseline stage, the rounds of audit and fix, each with an
 #            optional defect fix and its checks, the checks, clang-tidy, the
 #            include audit, the static fixes, and an optional ThreadSanitizer
-#            run, the repair rules, the skip rules, the report stage, and the
-#            preflight items. Each agent stage runs on the account of the
-#            rotation table.
+#            or combined sanitizer run, the repair rules, the skip rules, the
+#            report stage, and the preflight items. Each agent stage runs on
+#            the account of the rotation table.
 #
 #  Usage:    from quality import stages; STEP = stages.make_step(cfg)
 #
@@ -36,7 +36,7 @@ from quality.config import QualityStep
 # The stage kinds whose passed result holds the checks of a round.
 CHECK_FAMILY = ("baseline", "-check", "-recheck")
 # The stage kinds whose passed result counts as the last passing check.
-PASSING_FAMILY = (*CHECK_FAMILY, "-tsan", "-defect-verify")
+PASSING_FAMILY = (*CHECK_FAMILY, "-tsan", "-sanitize", "-defect-verify")
 
 FAILURE_HINTS = [
     (
@@ -45,6 +45,30 @@ FAILURE_HINTS = [
             "The ThreadSanitizer runtime cannot start, so a file change cannot fix it. Run "
             "the preflight and read its thread sanitizer item. Check sanitize.prefix in "
             "settings.json."
+        ),
+    ),
+    (
+        "FATAL: AddressSanitizer",
+        (
+            "The AddressSanitizer runtime cannot start, so a file change cannot fix it. Run "
+            "the preflight and read its address sanitizer item. Check sanitize.prefix in "
+            "settings.json."
+        ),
+    ),
+    (
+        "FATAL: LeakSanitizer",
+        (
+            "The LeakSanitizer runtime cannot start, so a file change cannot fix it. Run "
+            "the preflight and read its address sanitizer item. Check sanitize.prefix and "
+            "ASAN_OPTIONS in settings.json."
+        ),
+    ),
+    (
+        "AddressSanitizer run cannot start",
+        (
+            "The AddressSanitizer or LeakSanitizer runtime cannot start, so a file change "
+            "cannot fix it. Run the preflight and read its address sanitizer item. Check "
+            "sanitize.prefix and ASAN_OPTIONS in settings.json."
         ),
     ),
     (
@@ -104,8 +128,8 @@ FAILURE_HINTS = [
 
 def agent(account: str) -> dict:
     """Returns the tool keys of a stage that runs on the account."""
-    if account == "codex":
-        return {"tool": "codex"}
+    if account in ("codex", "gemini"):
+        return {"tool": account}
     return {"tool": "claude", "account": account}
 
 
@@ -434,14 +458,19 @@ def baseline_checks(cfg: QualityStep, run, ctx: Context, found: list[dict]) -> N
         "case_lists": {t: sorted(c) for t, c in cases.items()},
         "interface": snapshot,
     }
-    if cfg.strength_file:
+    if cfg.strength_file or cfg.strength_files:
         strength = checks.strength_snapshot(ctx)
+        expected = checks.frozen_constant_names(cfg)
+        errors = list(strength["errors"])
+        if not errors and len(strength["constants"]) != len(expected):
+            errors.append(
+                f"got {len(strength['constants'])} frozen constants, not {len(expected)}"
+            )
         found.append(
             {
                 "id": id_of(cfg, checks.check_strength, "strength"),
-                "passed": not strength["errors"]
-                and len(strength["constants"]) == len(cfg.frozen_constants),
-                "detail": "; ".join(strength["errors"])
+                "passed": not errors,
+                "detail": "; ".join(errors)
                 or "frozen constants: "
                 + "; ".join(f"{k} {v}" for k, v in strength["constants"].items())
                 + "; EXPECT_ and ASSERT_ calls: "
@@ -558,6 +587,58 @@ def tsan_stage(
             "fatal": tsan.get("fatal", []),
         },
     )
+
+
+def sanitize_stage(
+    cfg: QualityStep, run, stage: dict, attempt: dict, out_dir: Path
+) -> None:
+    """Builds the package with each configured sanitizer and runs the sanitized
+    targets, with pre-checks and an optional driver guard around the runs."""
+    shell = shell_for(run, stage, attempt, out_dir)
+    ctx = context(cfg, run, shell, stage)
+    found: list[dict] = []
+    checks.run_checks(ctx, cfg.pre_checks, found)
+    if not stopped_early(cfg, found) and cfg.guard_id and ctx.guard:
+        problem = ctx.guard()
+        if problem:
+            detail = f"before the sanitizer runs: {problem}"
+            ctx.shell.note(f"# check {cfg.guard_id}: FAIL {detail}")
+            checks.add_result(
+                found,
+                {
+                    "id": cfg.guard_id,
+                    "passed": False,
+                    "repairable": False,
+                    "detail": detail,
+                },
+            )
+    if not stopped_early(cfg, found):
+        checks.run_checks(ctx, cfg.sanitize_checks, found)
+        if cfg.guard_id and ctx.guard:
+            problem = ctx.guard()
+            detail = (
+                f"after the sanitizer runs: {problem}"
+                if problem
+                else "no driver process before or after the sanitizer runs"
+            )
+            ctx.shell.note(
+                f"# check {cfg.guard_id}: {'FAIL' if problem else 'PASS'} {detail}"
+            )
+            checks.add_result(
+                found,
+                {
+                    "id": cfg.guard_id,
+                    "passed": not problem,
+                    "repairable": False,
+                    "detail": detail,
+                },
+            )
+    extra = {
+        name: {key: ctx.facts[name].get(key) for key in ("cases", "reports", "fatal")}
+        for name in ("tsan", "asan")
+        if name in ctx.facts
+    }
+    finish_checks(cfg, run, stage, attempt, found, extra, shell.cwd)
 
 
 def report_stage(
@@ -815,6 +896,17 @@ def round_kinds(cfg: QualityStep, number: int) -> tuple[dict, dict]:
             "repair_counter": f"{p}-tsan",
             "commit": f"{commit} ThreadSanitizer run ({{id}})",
         }
+    if "sanitize" in cfg.round_parts:
+        kinds[f"{p}-sanitize"] = {
+            "tool": "harness",
+            "numbered": True,
+            "logs": "sanitize",
+            "run": partial(sanitize_stage, cfg),
+            "skip": unchanged_since(("-sanitize",), passed, "passed"),
+            "repair_limit": "max_sanitize_repairs",
+            "repair_counter": f"{p}-sanitize",
+            "commit": f"{commit} sanitizer run ({{id}})",
+        }
     kinds[f"{p}-fix-repair"] = {
         **agent(fix_by),
         "repair": True,
@@ -856,6 +948,14 @@ def round_kinds(cfg: QualityStep, number: int) -> tuple[dict, dict]:
             f"{p}-includes-gate",
             f"{p}-tsan",
         ]
+    if "sanitize" in cfg.round_parts:
+        repairs[f"{p}-sanitize"] = [
+            f"{p}-fix-repair",
+            f"{p}-check",
+            f"{p}-tidy-gate",
+            f"{p}-includes-gate",
+            f"{p}-sanitize",
+        ]
     return kinds, repairs
 
 
@@ -867,10 +967,17 @@ def tools_item(cfg: QualityStep, check, scratch: Path) -> None:
     settings = check.settings
     path = (check.env or {}).get("PATH")
     names = ["clang-tidy-20", "run-clang-tidy"]
-    if "tsan" in cfg.round_parts:
+    if "tsan" in cfg.round_parts or "sanitize" in cfg.round_parts:
         names.append("setarch")
     names.append(settings["interface"]["clang"][0])
-    if cfg.build_model:
+    if (
+        cfg.build_model
+        or cfg.no_ros_library
+        or cfg.consumer_project
+        or cfg.strength_file
+        or cfg.strength_files
+        or cfg.complexity_groups
+    ):
         names.append((settings.get("build_model") or {}).get("cmake", ["cmake"])[0])
     missing = [n for n in names if not shutil.which(n, path=path)]
     for key in ("tidy", "includes"):
@@ -894,12 +1001,11 @@ def tools_item(cfg: QualityStep, check, scratch: Path) -> None:
 
 
 def preflight_context(cfg: QualityStep, check, scratch: Path) -> Context:
+    env = check.env if check.env is not None else {}
     return Context(
         worktree=check.worktree,
         base="HEAD",
-        shell=Shell(check.env, scratch, scratch / "quality.log")
-        if cfg.build_model
-        else None,
+        shell=Shell(env, scratch, scratch / "quality.log"),
         log_dir=scratch,
         colcon=check.settings["build"]["colcon"],
         timeout_s=900,
@@ -937,12 +1043,18 @@ def model_item(cfg: QualityStep, check, scratch: Path) -> None:
             f"{len(model['targets'])} targets, {len(model['tests'])} test lines, "
             f"{len(model['installs'])} install lines"
         )
+    has_strength = bool(cfg.strength_file or cfg.strength_files)
     strength = (
         checks.strength_snapshot(ctx)
-        if cfg.strength_file and not found["error"]
+        if has_strength and not found["error"]
         else {}
     )
-    errors = strength.get("errors") or []
+    errors = list(strength.get("errors") or [])
+    expected = len(checks.frozen_constant_names(cfg))
+    if strength and not errors and len(strength["constants"]) != expected:
+        errors.append(
+            f"got {len(strength['constants'])} frozen constants, not {expected}"
+        )
     if strength and not errors:
         detail += f"; {len(strength['constants'])} frozen constants, " + ", ".join(
             f"{k} {v}" for k, v in strength["counts"].items()
@@ -951,6 +1063,29 @@ def model_item(cfg: QualityStep, check, scratch: Path) -> None:
         not found["error"] and not errors,
         "build model and test strength work",
         "; ".join([detail, *errors]) + f"; logs in {scratch / 'model-item'}",
+    )
+
+
+def strength_item(cfg: QualityStep, check, scratch: Path) -> None:
+    """The test strength snapshot works at the base when build_model is off."""
+    ctx = preflight_context(cfg, check, scratch / "strength-item")
+    strength = checks.strength_snapshot(ctx)
+    errors = list(strength.get("errors") or [])
+    expected = len(checks.frozen_constant_names(cfg))
+    if not errors and len(strength["constants"]) != expected:
+        errors.append(
+            f"got {len(strength['constants'])} frozen constants, not {expected}"
+        )
+    detail = (
+        "; ".join(errors)
+        if errors
+        else f"{len(strength['constants'])} frozen constants, "
+        + ", ".join(f"{k} {v}" for k, v in strength["counts"].items())
+    )
+    check.item(
+        not errors,
+        "test strength works",
+        f"{detail}; logs in {scratch / 'strength-item'}",
     )
 
 
@@ -1079,11 +1214,20 @@ def make_step(cfg: QualityStep) -> StepConfig:
         test_modules=[],
         test_versions=[],
         test_packages=["ament_cmake_gtest"],
-        sanitizers=["thread"] if "tsan" in cfg.round_parts else [],
+        sanitizers=(
+            list(cfg.sanitizers)
+            if cfg.sanitizers
+            else (["thread"] if "tsan" in cfg.round_parts else [])
+        ),
         preflight_items=[
             partial(tools_item, cfg),
             partial(interface_item, cfg),
             *([partial(model_item, cfg)] if cfg.build_model else []),
+            *(
+                [partial(strength_item, cfg)]
+                if (cfg.strength_file or cfg.strength_files) and not cfg.build_model
+                else []
+            ),
             *([partial(complexity_item, cfg)] if cfg.complexity_groups else []),
             tidy_item,
             includes_item,

@@ -1,0 +1,669 @@
+# check Q15: PASS the tests run with ROS_DOMAIN_ID=42, ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST
+
+$ colcon build --packages-select venimapping_camera --build-base /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-thread/b --install-base /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-thread/i --event-handlers console_cohesion+ --cmake-args -DCMAKE_EXPORT_COMPILE_COMMANDS=ON '-DCMAKE_CXX_FLAGS=-fsanitize=thread -g -O1 -fno-omit-frame-pointer' -DCMAKE_EXE_LINKER_FLAGS=-fsanitize=thread -DCMAKE_SHARED_LINKER_FLAGS=-fsanitize=thread -DBUILD_TESTING=ON
+Starting >>> venimapping_camera
+--- output: venimapping_camera
+-- The CXX compiler identification is GNU 13.3.0
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Check for working CXX compiler: /usr/bin/c++ - skipped
+-- Detecting CXX compile features
+-- Detecting CXX compile features - done
+-- Found ament_cmake: 2.5.6 (/home/labuser/workspace/upstream/ros2-jazzy/install/ament_cmake/share/ament_cmake/cmake)
+-- Found Python3: /usr/bin/python3 (found version "3.12.3") found components: Interpreter 
+-- Found rclcpp: 28.1.21 (/home/labuser/workspace/upstream/ros2-jazzy/install/rclcpp/share/rclcpp/cmake)
+-- Found rosidl_generator_c: 4.6.9 (/home/labuser/workspace/upstream/ros2-jazzy/install/rosidl_generator_c/share/rosidl_generator_c/cmake)
+-- Found rosidl_generator_cpp: 4.6.9 (/home/labuser/workspace/upstream/ros2-jazzy/install/rosidl_generator_cpp/share/rosidl_generator_cpp/cmake)
+-- Using all available rosidl_typesupport_c: rosidl_typesupport_introspection_c;rosidl_typesupport_fastrtps_c
+-- Using all available rosidl_typesupport_cpp: rosidl_typesupport_introspection_cpp;rosidl_typesupport_fastrtps_cpp
+-- Found rmw_implementation_cmake: 7.3.3 (/home/labuser/workspace/upstream/ros2-jazzy/install/rmw_implementation_cmake/share/rmw_implementation_cmake/cmake)
+-- Found rmw_cyclonedds_cpp: 2.2.3 (/home/labuser/workspace/upstream/ros2-jazzy/install/rmw_cyclonedds_cpp/share/rmw_cyclonedds_cpp/cmake)
+-- Using RMW implementation 'rmw_cyclonedds_cpp' as default
+-- Found vimbax_camera_msgs: 1.0.1 (/home/labuser/workspace/upstream/vimbax-ros2-driver/install/vimbax_camera_msgs/share/vimbax_camera_msgs/cmake)
+-- Found sensor_msgs: 5.3.8 (/home/labuser/workspace/upstream/ros2-jazzy/install/sensor_msgs/share/sensor_msgs/cmake)
+-- Found ament_cmake_gtest: 2.5.6 (/home/labuser/workspace/upstream/ros2-jazzy/install/ament_cmake_gtest/share/ament_cmake_gtest/cmake)
+-- Found gtest sources under '/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor': C++ tests using 'Google Test' will be built
+-- The C compiler identification is GNU 13.3.0
+-- Detecting C compiler ABI info
+-- Detecting C compiler ABI info - done
+-- Check for working C compiler: /usr/bin/cc - skipped
+-- Detecting C compile features
+-- Detecting C compile features - done
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD - Success
+-- Found Threads: TRUE  
+-- Configuring done (1.4s)
+-- Generating done (0.0s)
+-- Build files have been written to: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-thread/b/venimapping_camera
+[ 17%] Building CXX object CMakeFiles/venimapping_camera_vimbax_gateway.dir/src/gateway_support/vimbax_response_conversion.cpp.o
+[ 17%] Building CXX object gtest/CMakeFiles/gtest.dir/src/gtest-all.cc.o
+[ 17%] Building CXX object CMakeFiles/venimapping_camera_frame_api.dir/src/frame_support/frame_fanout.cpp.o
+[ 17%] Building CXX object CMakeFiles/venimapping_camera_vimbax_gateway.dir/src/vimbax_camera_gateway.cpp.o
+[ 17%] Building CXX object CMakeFiles/venimapping_camera_vimbax_gateway.dir/src/gateway_support/gateway_errors.cpp.o
+[ 17%] Building CXX object gtest/CMakeFiles/gtest_main.dir/src/gtest_main.cc.o
+[ 17%] Building CXX object CMakeFiles/venimapping_camera_vimbax_gateway.dir/src/gateway_support/vimbax_service_calls.cpp.o
+[ 17%] Building CXX object CMakeFiles/venimapping_camera_frame_api.dir/src/image_frame.cpp.o
+[ 19%] Linking CXX static library libgtest_main.a
+[ 19%] Built target gtest_main
+[ 21%] Linking CXX static library libvenimapping_camera_frame_api.a
+[ 21%] Built target venimapping_camera_frame_api
+[ 34%] Building CXX object CMakeFiles/venimapping_camera_acquisition.dir/src/acquisition_support/control_block.cpp.o
+[ 34%] Building CXX object CMakeFiles/venimapping_camera_acquisition.dir/src/acquisition_support/profile_readback.cpp.o
+[ 34%] Building CXX object CMakeFiles/venimapping_camera_acquisition.dir/src/acquisition_support/stream_session.cpp.o
+[ 34%] Building CXX object CMakeFiles/venimapping_camera_acquisition.dir/src/acquisition_controller.cpp.o
+[ 34%] Building CXX object CMakeFiles/venimapping_camera_acquisition.dir/src/acquisition_support/lease_link.cpp.o
+[ 34%] Building CXX object CMakeFiles/venimapping_camera_vimbax_frame_source.dir/src/vimbax_frame_source.cpp.o
+[ 36%] Linking CXX static library libvenimapping_camera_acquisition.a
+[ 36%] Built target venimapping_camera_acquisition
+[ 39%] Linking CXX static library libgtest.a
+[ 39%] Built target gtest
+[ 47%] Building CXX object CMakeFiles/test_acquisition_controller.dir/test/fakes/fake_camera_gateway.cpp.o
+[ 47%] Building CXX object CMakeFiles/test_acquisition_controller.dir/test/controller_lifecycle_test.cpp.o
+[ 47%] Building CXX object CMakeFiles/test_acquisition_controller.dir/test/controller_recovery_test.cpp.o
+[ 47%] Building CXX object CMakeFiles/test_acquisition_controller_stress.dir/test/fakes/fake_frame_source.cpp.o
+[ 50%] Building CXX object CMakeFiles/test_acquisition_controller.dir/test/fakes/fake_frame_source.cpp.o
+[ 56%] Building CXX object CMakeFiles/test_acquisition_controller.dir/test/controller_start_sequence_test.cpp.o
+[ 67%] Building CXX object CMakeFiles/test_acquisition_controller_stress.dir/test/controller_test_support.cpp.o
+[ 56%] Building CXX object CMakeFiles/test_image_frame.dir/test/image_frame_test.cpp.o
+[ 67%] Building CXX object CMakeFiles/test_acquisition_controller_stress.dir/test/acquisition_controller_stress_test.cpp.o
+[ 67%] Building CXX object CMakeFiles/test_frame_fanout.dir/test/fakes/test_clock.cpp.o
+[ 56%] Building CXX object CMakeFiles/test_frame_fanout.dir/test/frame_fanout_test.cpp.o
+[ 67%] Building CXX object CMakeFiles/test_acquisition_error.dir/test/acquisition_error_test.cpp.o
+[ 67%] Building CXX object CMakeFiles/test_acquisition_controller_stress.dir/test/fakes/fake_camera_gateway.cpp.o
+[ 69%] Building CXX object CMakeFiles/test_acquisition_controller.dir/test/controller_leases_deadlines_test.cpp.o
+[ 71%] Building CXX object CMakeFiles/test_acquisition_controller_stress.dir/test/fakes/test_clock.cpp.o
+[ 73%] Building CXX object CMakeFiles/test_acquisition_controller.dir/test/controller_test_support.cpp.o
+[ 76%] Building CXX object CMakeFiles/test_acquisition_controller.dir/test/fakes/test_clock.cpp.o
+[ 78%] Linking CXX executable test_acquisition_error
+[ 78%] Built target test_acquisition_error
+[ 80%] Linking CXX executable test_image_frame
+[ 80%] Built target test_image_frame
+[ 82%] Linking CXX executable test_frame_fanout
+[ 82%] Built target test_frame_fanout
+[ 84%] Linking CXX static library libvenimapping_camera_vimbax_frame_source.a
+[ 84%] Built target venimapping_camera_vimbax_frame_source
+[ 86%] Building CXX object CMakeFiles/test_vimbax_frame_source.dir/test/vimbax_frame_source_test.cpp.o
+[ 89%] Linking CXX executable test_acquisition_controller
+[ 89%] Built target test_acquisition_controller
+[ 91%] Linking CXX executable test_acquisition_controller_stress
+[ 91%] Built target test_acquisition_controller_stress
+[ 93%] Linking CXX executable test_vimbax_frame_source
+[ 93%] Built target test_vimbax_frame_source
+[ 95%] Linking CXX static library libvenimapping_camera_vimbax_gateway.a
+[ 95%] Built target venimapping_camera_vimbax_gateway
+[ 97%] Building CXX object CMakeFiles/camera_gateway_probe.dir/probes/camera_gateway_probe.cpp.o
+[100%] Linking CXX executable camera_gateway_probe
+[100%] Built target camera_gateway_probe
+-- Install configuration: ""
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-thread/i/venimapping_camera/lib/libvenimapping_camera_frame_api.a
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-thread/i/venimapping_camera/lib/libvenimapping_camera_vimbax_frame_source.a
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-thread/i/venimapping_camera/lib/libvenimapping_camera_acquisition.a
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-thread/i/venimapping_camera/include/venimapping_camera
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-thread/i/venimapping_camera/include/venimapping_camera/venimapping_camera
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-thread/i/venimapping_camera/include/venimapping_camera/venimapping_camera/image_frame.hpp
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-thread/i/venimapping_camera/include/venimapping_camera/venimapping_camera/camera_gateway.hpp
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-thread/i/venimapping_camera/include/venimapping_camera/venimapping_camera/types
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-thread/i/venimapping_camera/include/venimapping_camera/venimapping_camera/types/expected.hpp
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-thread/i/venimapping_camera/include/venimapping_camera/venimapping_camera/types/feature_access_mode.hpp
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-thread/i/venimapping_camera/include/venimapping_camera/venimapping_camera/types/feature_int_info.hpp
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-thread/i/venimapping_camera/include/venimapping_camera/venimapping_camera/types/feature_raw_value.hpp
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-thread/i/venimapping_camera/include/venimapping_camera/venimapping_camera/types/acquisition_error.hpp
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-thread/i/venimapping_camera/include/venimapping_camera/venimapping_camera/types/error.hpp
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-thread/i/venimapping_camera/include/venimapping_camera/venimapping_camera/types/feature_float_info.hpp
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-thread/i/venimapping_camera/include/venimapping_camera/venimapping_camera/types/feature_module.hpp
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-thread/i/venimapping_camera/include/venimapping_camera/venimapping_camera/types/camera_status.hpp
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-thread/i/venimapping_camera/include/venimapping_camera/venimapping_camera/types/feature_list.hpp
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-thread/i/venimapping_camera/include/venimapping_camera/venimapping_camera/types/feature_info_list.hpp
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-thread/i/venimapping_camera/include/venimapping_camera/venimapping_camera/types/feature_enum_info.hpp
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-thread/i/venimapping_camera/include/venimapping_camera/venimapping_camera/acquisition_controller.hpp
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-thread/i/venimapping_camera/include/venimapping_camera/venimapping_camera/vimbax_camera_gateway.hpp
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-thread/i/venimapping_camera/include/venimapping_camera/venimapping_camera/frame_source.hpp
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-thread/i/venimapping_camera/include/venimapping_camera/venimapping_camera/vimbax_frame_source.hpp
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-thread/i/venimapping_camera/lib/libvenimapping_camera_vimbax_gateway.a
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-thread/i/venimapping_camera/lib/venimapping_camera/camera_gateway_probe
+-- Set non-toolchain portion of runtime path of "/home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-thread/i/venimapping_camera/lib/venimapping_camera/camera_gateway_probe" to ""
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-thread/i/venimapping_camera/share/venimapping_camera/environment/library_path.sh
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-thread/i/venimapping_camera/share/venimapping_camera/environment/library_path.dsv
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-thread/i/venimapping_camera/share/ament_index/resource_index/package_run_dependencies/venimapping_camera
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-thread/i/venimapping_camera/share/ament_index/resource_index/parent_prefix_path/venimapping_camera
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-thread/i/venimapping_camera/share/venimapping_camera/environment/ament_prefix_path.sh
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-thread/i/venimapping_camera/share/venimapping_camera/environment/ament_prefix_path.dsv
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-thread/i/venimapping_camera/share/venimapping_camera/environment/path.sh
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-thread/i/venimapping_camera/share/venimapping_camera/environment/path.dsv
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-thread/i/venimapping_camera/share/venimapping_camera/local_setup.bash
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-thread/i/venimapping_camera/share/venimapping_camera/local_setup.sh
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-thread/i/venimapping_camera/share/venimapping_camera/local_setup.zsh
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-thread/i/venimapping_camera/share/venimapping_camera/local_setup.dsv
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-thread/i/venimapping_camera/share/venimapping_camera/package.dsv
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-thread/i/venimapping_camera/share/ament_index/resource_index/packages/venimapping_camera
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-thread/i/venimapping_camera/share/venimapping_camera/cmake/export_venimapping_cameraExport.cmake
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-thread/i/venimapping_camera/share/venimapping_camera/cmake/export_venimapping_cameraExport-noconfig.cmake
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-thread/i/venimapping_camera/share/venimapping_camera/cmake/ament_cmake_export_targets-extras.cmake
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-thread/i/venimapping_camera/share/venimapping_camera/cmake/ament_cmake_export_dependencies-extras.cmake
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-thread/i/venimapping_camera/share/venimapping_camera/cmake/venimapping_cameraConfig.cmake
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-thread/i/venimapping_camera/share/venimapping_camera/cmake/venimapping_cameraConfig-version.cmake
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-thread/i/venimapping_camera/share/venimapping_camera/package.xml
+---
+Finished <<< venimapping_camera [25.2s]
+
+Summary: 1 package finished [25.4s]
+[exit 0, 25.55 s]
+
+$ setarch x86_64 -R colcon test --packages-select venimapping_camera --build-base /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-thread/b --install-base /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-thread/i --ctest-args -R '^(test_acquisition_controller|test_acquisition_controller_stress)$' --return-code-on-test-failure --event-handlers console_cohesion+
+Starting >>> venimapping_camera
+--- output: venimapping_camera
+UpdateCTestConfiguration  from :/home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-thread/b/venimapping_camera/CTestConfiguration.ini
+Parse Config file:/home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-thread/b/venimapping_camera/CTestConfiguration.ini
+   Site: ws01
+   Build name: (empty)
+ Add coverage exclude regular expressions.
+Create new tag: 20261207-2233 - Experimental
+UpdateCTestConfiguration  from :/home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-thread/b/venimapping_camera/CTestConfiguration.ini
+Parse Config file:/home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-thread/b/venimapping_camera/CTestConfiguration.ini
+Test project /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-thread/b/venimapping_camera
+Constructing a list of tests
+Done constructing a list of tests
+Updating test list for fixtures
+Added 0 tests to meet fixture requirements
+Checking test dependency graph...
+Checking test dependency graph end
+test 5
+    Start 5: test_acquisition_controller
+
+5: Test command: /usr/bin/python3 "-u" "/home/labuser/workspace/upstream/ros2-jazzy/install/ament_cmake_test/share/ament_cmake_test/cmake/run_test.py" "/home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-thread/b/venimapping_camera/test_results/venimapping_camera/test_acquisition_controller.gtest.xml" "--package-name" "venimapping_camera" "--output-file" "/home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-thread/b/venimapping_camera/ament_cmake_gtest/test_acquisition_controller.txt" "--command" "/home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-thread/b/venimapping_camera/test_acquisition_controller" "--gtest_output=xml:/home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-thread/b/venimapping_camera/test_results/venimapping_camera/test_acquisition_controller.gtest.xml"
+5: Working Directory: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-thread/b/venimapping_camera
+5: Test timeout computed to be: 300
+5: -- run_test.py: invoking following command in '/home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-thread/b/venimapping_camera':
+5:  - /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-thread/b/venimapping_camera/test_acquisition_controller --gtest_output=xml:/home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-thread/b/venimapping_camera/test_results/venimapping_camera/test_acquisition_controller.gtest.xml
+5: Running main() from /home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/src/gtest_main.cc
+5: [==========] Running 33 tests from 1 test suite.
+5: [----------] Global test environment set-up.
+5: [----------] 33 tests from Controller
+5: [ RUN      ] Controller.Busy
+5: [       OK ] Controller.Busy (1 ms)
+5: [ RUN      ] Controller.FeedOpenDeadline
+5: [       OK ] Controller.FeedOpenDeadline (501 ms)
+5: [ RUN      ] Controller.ExpiredDuringReadback
+5: [       OK ] Controller.ExpiredDuringReadback (401 ms)
+5: [ RUN      ] Controller.ExpiredBeforeStart
+5: [       OK ] Controller.ExpiredBeforeStart (401 ms)
+5: [ RUN      ] Controller.QueuedBeforeStart
+5: [       OK ] Controller.QueuedBeforeStart (1 ms)
+5: [ RUN      ] Controller.InitFailure
+5: [       OK ] Controller.InitFailure (0 ms)
+5: [ RUN      ] Controller.ShutdownFromInit
+5: [       OK ] Controller.ShutdownFromInit (0 ms)
+5: [ RUN      ] Controller.ShutdownBeforeStart
+5: [       OK ] Controller.ShutdownBeforeStart (1 ms)
+5: [ RUN      ] Controller.StartShutdownOverlap
+5: [       OK ] Controller.StartShutdownOverlap (418 ms)
+5: [ RUN      ] Controller.InitFailureWithShutdown
+5: [       OK ] Controller.InitFailureWithShutdown (2023 ms)
+5: [ RUN      ] Controller.ShutdownFromInitWithWaiter
+5: [       OK ] Controller.ShutdownFromInitWithWaiter (2422 ms)
+5: [ RUN      ] Controller.ShutdownJoinedBeforeStartReads
+5: [       OK ] Controller.ShutdownJoinedBeforeStartReads (417 ms)
+5: [ RUN      ] Controller.Shutdown
+5: [       OK ] Controller.Shutdown (1 ms)
+5: [ RUN      ] Controller.DestroyWithPendingRequest
+5: [       OK ] Controller.DestroyWithPendingRequest (1 ms)
+5: [ RUN      ] Controller.FeedOutlivesController
+5: [       OK ] Controller.FeedOutlivesController (0 ms)
+5: [ RUN      ] Controller.FeedDestroyDuringShutdown
+5: [       OK ] Controller.FeedDestroyDuringShutdown (283 ms)
+5: [ RUN      ] Controller.FeedMoveAssignIntoLive
+5: [       OK ] Controller.FeedMoveAssignIntoLive (0 ms)
+5: [ RUN      ] Controller.StartFailReconciled
+5: [       OK ] Controller.StartFailReconciled (51 ms)
+5: [ RUN      ] Controller.FirstErrorMinus15
+5: [       OK ] Controller.FirstErrorMinus15 (51 ms)
+5: [ RUN      ] Controller.WedgeOnStartTimeout
+5: [       OK ] Controller.WedgeOnStartTimeout (1 ms)
+5: [ RUN      ] Controller.WedgeOnStopFailure
+5: [       OK ] Controller.WedgeOnStopFailure (2 ms)
+5: [ RUN      ] Controller.ColdFeedOrder
+5: [       OK ] Controller.ColdFeedOrder (0 ms)
+5: [ RUN      ] Controller.SelectorBeforeMode
+5: [       OK ] Controller.SelectorBeforeMode (0 ms)
+5: [ RUN      ] Controller.RemoteDeviceModule
+5: [       OK ] Controller.RemoteDeviceModule (0 ms)
+5: [ RUN      ] Controller.KeepsFramesBeforeReply
+5: [       OK ] Controller.KeepsFramesBeforeReply (0 ms)
+5: [ RUN      ] Controller.MatchTimeout
+5: [       OK ] Controller.MatchTimeout (1000 ms)
+5: [ RUN      ] Controller.FormatRefusal
+5: [       OK ] Controller.FormatRefusal (0 ms)
+5: [ RUN      ] Controller.FormatCorrectionBits
+5: [       OK ] Controller.FormatCorrectionBits (0 ms)
+5: [ RUN      ] Controller.WriteNeedsConfirmedStop
+5: [       OK ] Controller.WriteNeedsConfirmedStop (0 ms)
+5: [ RUN      ] Controller.CorrectiveWriteOrder
+5: [       OK ] Controller.CorrectiveWriteOrder (1 ms)
+5: [ RUN      ] Controller.WriteErrorReadbackDecides
+5: [       OK ] Controller.WriteErrorReadbackDecides (0 ms)
+5: [ RUN      ] Controller.ProfileMismatch
+5: [       OK ] Controller.ProfileMismatch (0 ms)
+5: [ RUN      ] Controller.FloatTolerance
+5: [       OK ] Controller.FloatTolerance (0 ms)
+5: [----------] 33 tests from Controller (7996 ms total)
+5: 
+5: [----------] Global test environment tear-down
+5: [==========] 33 tests from 1 test suite ran. (7996 ms total)
+5: [  PASSED  ] 33 tests.
+5: -- run_test.py: return code 0
+5: -- run_test.py: inject classname prefix into gtest result file '/home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-thread/b/venimapping_camera/test_results/venimapping_camera/test_acquisition_controller.gtest.xml'
+5: -- run_test.py: verify result file '/home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-thread/b/venimapping_camera/test_results/venimapping_camera/test_acquisition_controller.gtest.xml'
+1/2 Test #5: test_acquisition_controller ..........   Passed    8.09 sec
+test 6
+    Start 6: test_acquisition_controller_stress
+
+6: Test command: /usr/bin/python3 "-u" "/home/labuser/workspace/upstream/ros2-jazzy/install/ament_cmake_test/share/ament_cmake_test/cmake/run_test.py" "/home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-thread/b/venimapping_camera/test_results/venimapping_camera/test_acquisition_controller_stress.gtest.xml" "--package-name" "venimapping_camera" "--output-file" "/home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-thread/b/venimapping_camera/ament_cmake_gtest/test_acquisition_controller_stress.txt" "--command" "/home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-thread/b/venimapping_camera/test_acquisition_controller_stress" "--gtest_output=xml:/home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-thread/b/venimapping_camera/test_results/venimapping_camera/test_acquisition_controller_stress.gtest.xml"
+6: Working Directory: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-thread/b/venimapping_camera
+6: Test timeout computed to be: 900
+6: -- run_test.py: invoking following command in '/home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-thread/b/venimapping_camera':
+6:  - /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-thread/b/venimapping_camera/test_acquisition_controller_stress --gtest_output=xml:/home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-thread/b/venimapping_camera/test_results/venimapping_camera/test_acquisition_controller_stress.gtest.xml
+6: Running main() from /home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/src/gtest_main.cc
+6: [==========] Running 19 tests from 1 test suite.
+6: [----------] Global test environment set-up.
+6: [----------] 19 tests from ControllerStress
+6: [ RUN      ] ControllerStress.TakeCloseConcurrent
+6: [       OK ] ControllerStress.TakeCloseConcurrent (113 ms)
+6: [ RUN      ] ControllerStress.ShutdownSweep
+6: [       OK ] ControllerStress.ShutdownSweep (815 ms)
+6: [ RUN      ] ControllerStress.OptionValidation
+6: [       OK ] ControllerStress.OptionValidation (0 ms)
+6: [ RUN      ] ControllerStress.DuplicateAndEmptyStart
+6: [       OK ] ControllerStress.DuplicateAndEmptyStart (1 ms)
+6: [ RUN      ] ControllerStress.EmptyFeedAndBadOptions
+6: [       OK ] ControllerStress.EmptyFeedAndBadOptions (2 ms)
+6: [ RUN      ] ControllerStress.DriverNotFound
+6: [       OK ] ControllerStress.DriverNotFound (3 ms)
+6: [ RUN      ] ControllerStress.CreatedConcurrentShutdown
+6: [       OK ] ControllerStress.CreatedConcurrentShutdown (270 ms)
+6: [ RUN      ] ControllerStress.DestroyDuringPost
+6: [       OK ] ControllerStress.DestroyDuringPost (690 ms)
+6: [ RUN      ] ControllerStress.CloseVsOpenRace
+6: [       OK ] ControllerStress.CloseVsOpenRace (1473 ms)
+6: [ RUN      ] ControllerStress.RecoveryChecksShutdown
+6: [       OK ] ControllerStress.RecoveryChecksShutdown (0 ms)
+6: [ RUN      ] ControllerStress.TriggerSelectorDriverRefusalSkipsMode
+6: [       OK ] ControllerStress.TriggerSelectorDriverRefusalSkipsMode (0 ms)
+6: [ RUN      ] ControllerStress.TriggerSelectorTimeoutContinues
+6: [       OK ] ControllerStress.TriggerSelectorTimeoutContinues (0 ms)
+6: [ RUN      ] ControllerStress.GetImageBusyMessage
+6: [       OK ] ControllerStress.GetImageBusyMessage (0 ms)
+6: [ RUN      ] ControllerStress.WedgeMessageNamesBothErrors
+6: [       OK ] ControllerStress.WedgeMessageNamesBothErrors (0 ms)
+6: [ RUN      ] ControllerStress.ShutdownFalseWedgeStopsStream
+6: [       OK ] ControllerStress.ShutdownFalseWedgeStopsStream (0 ms)
+6: [ RUN      ] ControllerStress.ShutdownDuringReconciliation
+6: [       OK ] ControllerStress.ShutdownDuringReconciliation (200 ms)
+6: [ RUN      ] ControllerStress.ShutdownTrueWedgeKeepsLastError
+6: [       OK ] ControllerStress.ShutdownTrueWedgeKeepsLastError (1 ms)
+6: [ RUN      ] ControllerStress.ColdStartFailureMatrix
+6: [       OK ] ControllerStress.ColdStartFailureMatrix (1066 ms)
+6: [ RUN      ] ControllerStress.RandomizedChaos
+6: [       OK ] ControllerStress.RandomizedChaos (1527 ms)
+6: [----------] 19 tests from ControllerStress (6169 ms total)
+6: 
+6: [----------] Global test environment tear-down
+6: [==========] 19 tests from 1 test suite ran. (6169 ms total)
+6: [  PASSED  ] 19 tests.
+6: -- run_test.py: return code 0
+6: -- run_test.py: inject classname prefix into gtest result file '/home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-thread/b/venimapping_camera/test_results/venimapping_camera/test_acquisition_controller_stress.gtest.xml'
+6: -- run_test.py: verify result file '/home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-thread/b/venimapping_camera/test_results/venimapping_camera/test_acquisition_controller_stress.gtest.xml'
+2/2 Test #6: test_acquisition_controller_stress ...   Passed    6.26 sec
+
+The following tests passed:
+	test_acquisition_controller
+	test_acquisition_controller_stress
+
+100% tests passed, 0 tests failed out of 2
+
+Label Time Summary:
+gtest    =  14.35 sec*proc (2 tests)
+
+Total Test time (real) =  14.35 sec
+---
+Finished <<< venimapping_camera [14.4s]
+
+Summary: 1 package finished [14.5s]
+[exit 0, 14.75 s]
+
+# check tsan: PASS each of the 52 required cases passed under ThreadSanitizer, with no report
+
+$ colcon build --packages-select venimapping_camera --build-base /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-address/b --install-base /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-address/i --event-handlers console_cohesion+ --cmake-args -DCMAKE_EXPORT_COMPILE_COMMANDS=ON '-DCMAKE_CXX_FLAGS=-fsanitize=address -g -O1 -fno-omit-frame-pointer' -DCMAKE_EXE_LINKER_FLAGS=-fsanitize=address -DCMAKE_SHARED_LINKER_FLAGS=-fsanitize=address -DBUILD_TESTING=ON
+Starting >>> venimapping_camera
+[Processing: venimapping_camera]
+--- output: venimapping_camera
+-- The CXX compiler identification is GNU 13.3.0
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Check for working CXX compiler: /usr/bin/c++ - skipped
+-- Detecting CXX compile features
+-- Detecting CXX compile features - done
+-- Found ament_cmake: 2.5.6 (/home/labuser/workspace/upstream/ros2-jazzy/install/ament_cmake/share/ament_cmake/cmake)
+-- Found Python3: /usr/bin/python3 (found version "3.12.3") found components: Interpreter 
+-- Found rclcpp: 28.1.21 (/home/labuser/workspace/upstream/ros2-jazzy/install/rclcpp/share/rclcpp/cmake)
+-- Found rosidl_generator_c: 4.6.9 (/home/labuser/workspace/upstream/ros2-jazzy/install/rosidl_generator_c/share/rosidl_generator_c/cmake)
+-- Found rosidl_generator_cpp: 4.6.9 (/home/labuser/workspace/upstream/ros2-jazzy/install/rosidl_generator_cpp/share/rosidl_generator_cpp/cmake)
+-- Using all available rosidl_typesupport_c: rosidl_typesupport_introspection_c;rosidl_typesupport_fastrtps_c
+-- Using all available rosidl_typesupport_cpp: rosidl_typesupport_introspection_cpp;rosidl_typesupport_fastrtps_cpp
+-- Found rmw_implementation_cmake: 7.3.3 (/home/labuser/workspace/upstream/ros2-jazzy/install/rmw_implementation_cmake/share/rmw_implementation_cmake/cmake)
+-- Found rmw_cyclonedds_cpp: 2.2.3 (/home/labuser/workspace/upstream/ros2-jazzy/install/rmw_cyclonedds_cpp/share/rmw_cyclonedds_cpp/cmake)
+-- Using RMW implementation 'rmw_cyclonedds_cpp' as default
+-- Found vimbax_camera_msgs: 1.0.1 (/home/labuser/workspace/upstream/vimbax-ros2-driver/install/vimbax_camera_msgs/share/vimbax_camera_msgs/cmake)
+-- Found sensor_msgs: 5.3.8 (/home/labuser/workspace/upstream/ros2-jazzy/install/sensor_msgs/share/sensor_msgs/cmake)
+-- Found ament_cmake_gtest: 2.5.6 (/home/labuser/workspace/upstream/ros2-jazzy/install/ament_cmake_gtest/share/ament_cmake_gtest/cmake)
+-- Found gtest sources under '/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor': C++ tests using 'Google Test' will be built
+-- The C compiler identification is GNU 13.3.0
+-- Detecting C compiler ABI info
+-- Detecting C compiler ABI info - done
+-- Check for working C compiler: /usr/bin/cc - skipped
+-- Detecting C compile features
+-- Detecting C compile features - done
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD - Success
+-- Found Threads: TRUE  
+-- Configuring done (1.4s)
+-- Generating done (0.0s)
+-- Build files have been written to: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-address/b/venimapping_camera
+[ 17%] Building CXX object CMakeFiles/venimapping_camera_frame_api.dir/src/image_frame.cpp.o
+[ 17%] Building CXX object gtest/CMakeFiles/gtest.dir/src/gtest-all.cc.o
+[ 17%] Building CXX object CMakeFiles/venimapping_camera_vimbax_gateway.dir/src/gateway_support/vimbax_response_conversion.cpp.o
+[ 17%] Building CXX object CMakeFiles/venimapping_camera_frame_api.dir/src/frame_support/frame_fanout.cpp.o
+[ 17%] Building CXX object CMakeFiles/venimapping_camera_vimbax_gateway.dir/src/gateway_support/vimbax_service_calls.cpp.o
+[ 17%] Building CXX object gtest/CMakeFiles/gtest_main.dir/src/gtest_main.cc.o
+[ 17%] Building CXX object CMakeFiles/venimapping_camera_vimbax_gateway.dir/src/vimbax_camera_gateway.cpp.o
+[ 17%] Building CXX object CMakeFiles/venimapping_camera_vimbax_gateway.dir/src/gateway_support/gateway_errors.cpp.o
+[ 19%] Linking CXX static library libgtest_main.a
+[ 19%] Built target gtest_main
+[ 21%] Linking CXX static library libvenimapping_camera_frame_api.a
+[ 21%] Built target venimapping_camera_frame_api
+[ 34%] Building CXX object CMakeFiles/venimapping_camera_acquisition.dir/src/acquisition_support/profile_readback.cpp.o
+[ 34%] Building CXX object CMakeFiles/venimapping_camera_acquisition.dir/src/acquisition_support/stream_session.cpp.o
+[ 34%] Building CXX object CMakeFiles/venimapping_camera_vimbax_frame_source.dir/src/vimbax_frame_source.cpp.o
+[ 34%] Building CXX object CMakeFiles/venimapping_camera_acquisition.dir/src/acquisition_support/control_block.cpp.o
+[ 34%] Building CXX object CMakeFiles/venimapping_camera_acquisition.dir/src/acquisition_controller.cpp.o
+[ 34%] Building CXX object CMakeFiles/venimapping_camera_acquisition.dir/src/acquisition_support/lease_link.cpp.o
+[ 36%] Linking CXX static library libvenimapping_camera_acquisition.a
+[ 36%] Built target venimapping_camera_acquisition
+[ 39%] Linking CXX static library libgtest.a
+[ 39%] Built target gtest
+[ 45%] Building CXX object CMakeFiles/test_acquisition_controller.dir/test/controller_lifecycle_test.cpp.o
+[ 45%] Building CXX object CMakeFiles/test_acquisition_controller.dir/test/fakes/fake_camera_gateway.cpp.o
+[ 45%] Building CXX object CMakeFiles/test_acquisition_controller_stress.dir/test/fakes/test_clock.cpp.o
+[ 47%] Building CXX object CMakeFiles/test_acquisition_controller.dir/test/controller_test_support.cpp.o
+[ 54%] Building CXX object CMakeFiles/test_frame_fanout.dir/test/frame_fanout_test.cpp.o
+[ 54%] Building CXX object CMakeFiles/test_acquisition_error.dir/test/acquisition_error_test.cpp.o
+[ 54%] Building CXX object CMakeFiles/test_acquisition_controller.dir/test/controller_leases_deadlines_test.cpp.o
+[ 56%] Building CXX object CMakeFiles/test_image_frame.dir/test/image_frame_test.cpp.o
+[ 58%] Building CXX object CMakeFiles/test_acquisition_controller_stress.dir/test/controller_test_support.cpp.o
+[ 63%] Building CXX object CMakeFiles/test_frame_fanout.dir/test/fakes/test_clock.cpp.o
+[ 63%] Building CXX object CMakeFiles/test_acquisition_controller_stress.dir/test/acquisition_controller_stress_test.cpp.o
+[ 65%] Building CXX object CMakeFiles/test_acquisition_controller.dir/test/controller_recovery_test.cpp.o
+[ 67%] Building CXX object CMakeFiles/test_acquisition_controller.dir/test/controller_start_sequence_test.cpp.o
+[ 73%] Building CXX object CMakeFiles/test_acquisition_controller.dir/test/fakes/fake_frame_source.cpp.o
+[ 73%] Building CXX object CMakeFiles/test_acquisition_controller_stress.dir/test/fakes/fake_frame_source.cpp.o
+[ 73%] Building CXX object CMakeFiles/test_acquisition_controller_stress.dir/test/fakes/fake_camera_gateway.cpp.o
+[ 76%] Building CXX object CMakeFiles/test_acquisition_controller.dir/test/fakes/test_clock.cpp.o
+[ 78%] Linking CXX executable test_acquisition_error
+[ 78%] Built target test_acquisition_error
+[ 80%] Linking CXX executable test_image_frame
+[ 80%] Built target test_image_frame
+[ 82%] Linking CXX executable test_frame_fanout
+[ 82%] Built target test_frame_fanout
+[ 84%] Linking CXX static library libvenimapping_camera_vimbax_frame_source.a
+[ 84%] Built target venimapping_camera_vimbax_frame_source
+[ 86%] Building CXX object CMakeFiles/test_vimbax_frame_source.dir/test/vimbax_frame_source_test.cpp.o
+[ 89%] Linking CXX executable test_acquisition_controller
+[ 89%] Built target test_acquisition_controller
+[ 91%] Linking CXX executable test_acquisition_controller_stress
+[ 91%] Built target test_acquisition_controller_stress
+[ 93%] Linking CXX executable test_vimbax_frame_source
+[ 93%] Built target test_vimbax_frame_source
+[ 95%] Linking CXX static library libvenimapping_camera_vimbax_gateway.a
+[ 95%] Built target venimapping_camera_vimbax_gateway
+[ 97%] Building CXX object CMakeFiles/camera_gateway_probe.dir/probes/camera_gateway_probe.cpp.o
+[100%] Linking CXX executable camera_gateway_probe
+[100%] Built target camera_gateway_probe
+-- Install configuration: ""
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-address/i/venimapping_camera/lib/libvenimapping_camera_frame_api.a
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-address/i/venimapping_camera/lib/libvenimapping_camera_vimbax_frame_source.a
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-address/i/venimapping_camera/lib/libvenimapping_camera_acquisition.a
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-address/i/venimapping_camera/include/venimapping_camera
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-address/i/venimapping_camera/include/venimapping_camera/venimapping_camera
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-address/i/venimapping_camera/include/venimapping_camera/venimapping_camera/image_frame.hpp
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-address/i/venimapping_camera/include/venimapping_camera/venimapping_camera/camera_gateway.hpp
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-address/i/venimapping_camera/include/venimapping_camera/venimapping_camera/types
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-address/i/venimapping_camera/include/venimapping_camera/venimapping_camera/types/expected.hpp
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-address/i/venimapping_camera/include/venimapping_camera/venimapping_camera/types/feature_access_mode.hpp
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-address/i/venimapping_camera/include/venimapping_camera/venimapping_camera/types/feature_int_info.hpp
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-address/i/venimapping_camera/include/venimapping_camera/venimapping_camera/types/feature_raw_value.hpp
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-address/i/venimapping_camera/include/venimapping_camera/venimapping_camera/types/acquisition_error.hpp
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-address/i/venimapping_camera/include/venimapping_camera/venimapping_camera/types/error.hpp
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-address/i/venimapping_camera/include/venimapping_camera/venimapping_camera/types/feature_float_info.hpp
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-address/i/venimapping_camera/include/venimapping_camera/venimapping_camera/types/feature_module.hpp
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-address/i/venimapping_camera/include/venimapping_camera/venimapping_camera/types/camera_status.hpp
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-address/i/venimapping_camera/include/venimapping_camera/venimapping_camera/types/feature_list.hpp
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-address/i/venimapping_camera/include/venimapping_camera/venimapping_camera/types/feature_info_list.hpp
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-address/i/venimapping_camera/include/venimapping_camera/venimapping_camera/types/feature_enum_info.hpp
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-address/i/venimapping_camera/include/venimapping_camera/venimapping_camera/acquisition_controller.hpp
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-address/i/venimapping_camera/include/venimapping_camera/venimapping_camera/vimbax_camera_gateway.hpp
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-address/i/venimapping_camera/include/venimapping_camera/venimapping_camera/frame_source.hpp
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-address/i/venimapping_camera/include/venimapping_camera/venimapping_camera/vimbax_frame_source.hpp
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-address/i/venimapping_camera/lib/libvenimapping_camera_vimbax_gateway.a
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-address/i/venimapping_camera/lib/venimapping_camera/camera_gateway_probe
+-- Set non-toolchain portion of runtime path of "/home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-address/i/venimapping_camera/lib/venimapping_camera/camera_gateway_probe" to ""
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-address/i/venimapping_camera/share/venimapping_camera/environment/library_path.sh
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-address/i/venimapping_camera/share/venimapping_camera/environment/library_path.dsv
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-address/i/venimapping_camera/share/ament_index/resource_index/package_run_dependencies/venimapping_camera
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-address/i/venimapping_camera/share/ament_index/resource_index/parent_prefix_path/venimapping_camera
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-address/i/venimapping_camera/share/venimapping_camera/environment/ament_prefix_path.sh
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-address/i/venimapping_camera/share/venimapping_camera/environment/ament_prefix_path.dsv
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-address/i/venimapping_camera/share/venimapping_camera/environment/path.sh
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-address/i/venimapping_camera/share/venimapping_camera/environment/path.dsv
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-address/i/venimapping_camera/share/venimapping_camera/local_setup.bash
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-address/i/venimapping_camera/share/venimapping_camera/local_setup.sh
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-address/i/venimapping_camera/share/venimapping_camera/local_setup.zsh
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-address/i/venimapping_camera/share/venimapping_camera/local_setup.dsv
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-address/i/venimapping_camera/share/venimapping_camera/package.dsv
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-address/i/venimapping_camera/share/ament_index/resource_index/packages/venimapping_camera
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-address/i/venimapping_camera/share/venimapping_camera/cmake/export_venimapping_cameraExport.cmake
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-address/i/venimapping_camera/share/venimapping_camera/cmake/export_venimapping_cameraExport-noconfig.cmake
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-address/i/venimapping_camera/share/venimapping_camera/cmake/ament_cmake_export_targets-extras.cmake
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-address/i/venimapping_camera/share/venimapping_camera/cmake/ament_cmake_export_dependencies-extras.cmake
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-address/i/venimapping_camera/share/venimapping_camera/cmake/venimapping_cameraConfig.cmake
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-address/i/venimapping_camera/share/venimapping_camera/cmake/venimapping_cameraConfig-version.cmake
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-address/i/venimapping_camera/share/venimapping_camera/package.xml
+---
+Finished <<< venimapping_camera [34.6s]
+
+Summary: 1 package finished [34.7s]
+[exit 0, 34.91 s]
+
+$ setarch x86_64 -R colcon test --packages-select venimapping_camera --build-base /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-address/b --install-base /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-address/i --ctest-args -R '^(test_acquisition_controller|test_acquisition_controller_stress)$' --return-code-on-test-failure --event-handlers console_cohesion+
+Starting >>> venimapping_camera
+--- output: venimapping_camera
+UpdateCTestConfiguration  from :/home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-address/b/venimapping_camera/CTestConfiguration.ini
+Parse Config file:/home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-address/b/venimapping_camera/CTestConfiguration.ini
+   Site: ws01
+   Build name: (empty)
+ Add coverage exclude regular expressions.
+Create new tag: 20261207-2234 - Experimental
+UpdateCTestConfiguration  from :/home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-address/b/venimapping_camera/CTestConfiguration.ini
+Parse Config file:/home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-address/b/venimapping_camera/CTestConfiguration.ini
+Test project /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-address/b/venimapping_camera
+Constructing a list of tests
+Done constructing a list of tests
+Updating test list for fixtures
+Added 0 tests to meet fixture requirements
+Checking test dependency graph...
+Checking test dependency graph end
+test 5
+    Start 5: test_acquisition_controller
+
+5: Test command: /usr/bin/python3 "-u" "/home/labuser/workspace/upstream/ros2-jazzy/install/ament_cmake_test/share/ament_cmake_test/cmake/run_test.py" "/home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-address/b/venimapping_camera/test_results/venimapping_camera/test_acquisition_controller.gtest.xml" "--package-name" "venimapping_camera" "--output-file" "/home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-address/b/venimapping_camera/ament_cmake_gtest/test_acquisition_controller.txt" "--command" "/home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-address/b/venimapping_camera/test_acquisition_controller" "--gtest_output=xml:/home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-address/b/venimapping_camera/test_results/venimapping_camera/test_acquisition_controller.gtest.xml"
+5: Working Directory: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-address/b/venimapping_camera
+5: Test timeout computed to be: 300
+5: -- run_test.py: invoking following command in '/home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-address/b/venimapping_camera':
+5:  - /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-address/b/venimapping_camera/test_acquisition_controller --gtest_output=xml:/home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-address/b/venimapping_camera/test_results/venimapping_camera/test_acquisition_controller.gtest.xml
+5: Running main() from /home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/src/gtest_main.cc
+5: [==========] Running 33 tests from 1 test suite.
+5: [----------] Global test environment set-up.
+5: [----------] 33 tests from Controller
+5: [ RUN      ] Controller.Busy
+5: [       OK ] Controller.Busy (1 ms)
+5: [ RUN      ] Controller.FeedOpenDeadline
+5: [       OK ] Controller.FeedOpenDeadline (501 ms)
+5: [ RUN      ] Controller.ExpiredDuringReadback
+5: [       OK ] Controller.ExpiredDuringReadback (401 ms)
+5: [ RUN      ] Controller.ExpiredBeforeStart
+5: [       OK ] Controller.ExpiredBeforeStart (401 ms)
+5: [ RUN      ] Controller.QueuedBeforeStart
+5: [       OK ] Controller.QueuedBeforeStart (2 ms)
+5: [ RUN      ] Controller.InitFailure
+5: [       OK ] Controller.InitFailure (1 ms)
+5: [ RUN      ] Controller.ShutdownFromInit
+5: [       OK ] Controller.ShutdownFromInit (0 ms)
+5: [ RUN      ] Controller.ShutdownBeforeStart
+5: [       OK ] Controller.ShutdownBeforeStart (1 ms)
+5: [ RUN      ] Controller.StartShutdownOverlap
+5: [       OK ] Controller.StartShutdownOverlap (435 ms)
+5: [ RUN      ] Controller.InitFailureWithShutdown
+5: [       OK ] Controller.InitFailureWithShutdown (2052 ms)
+5: [ RUN      ] Controller.ShutdownFromInitWithWaiter
+5: [       OK ] Controller.ShutdownFromInitWithWaiter (2425 ms)
+5: [ RUN      ] Controller.ShutdownJoinedBeforeStartReads
+5: [       OK ] Controller.ShutdownJoinedBeforeStartReads (433 ms)
+5: [ RUN      ] Controller.Shutdown
+5: [       OK ] Controller.Shutdown (1 ms)
+5: [ RUN      ] Controller.DestroyWithPendingRequest
+5: [       OK ] Controller.DestroyWithPendingRequest (1 ms)
+5: [ RUN      ] Controller.FeedOutlivesController
+5: [       OK ] Controller.FeedOutlivesController (0 ms)
+5: [ RUN      ] Controller.FeedDestroyDuringShutdown
+5: [       OK ] Controller.FeedDestroyDuringShutdown (327 ms)
+5: [ RUN      ] Controller.FeedMoveAssignIntoLive
+5: [       OK ] Controller.FeedMoveAssignIntoLive (0 ms)
+5: [ RUN      ] Controller.StartFailReconciled
+5: [       OK ] Controller.StartFailReconciled (51 ms)
+5: [ RUN      ] Controller.FirstErrorMinus15
+5: [       OK ] Controller.FirstErrorMinus15 (51 ms)
+5: [ RUN      ] Controller.WedgeOnStartTimeout
+5: [       OK ] Controller.WedgeOnStartTimeout (0 ms)
+5: [ RUN      ] Controller.WedgeOnStopFailure
+5: [       OK ] Controller.WedgeOnStopFailure (1 ms)
+5: [ RUN      ] Controller.ColdFeedOrder
+5: [       OK ] Controller.ColdFeedOrder (0 ms)
+5: [ RUN      ] Controller.SelectorBeforeMode
+5: [       OK ] Controller.SelectorBeforeMode (0 ms)
+5: [ RUN      ] Controller.RemoteDeviceModule
+5: [       OK ] Controller.RemoteDeviceModule (0 ms)
+5: [ RUN      ] Controller.KeepsFramesBeforeReply
+5: [       OK ] Controller.KeepsFramesBeforeReply (0 ms)
+5: [ RUN      ] Controller.MatchTimeout
+5: [       OK ] Controller.MatchTimeout (1001 ms)
+5: [ RUN      ] Controller.FormatRefusal
+5: [       OK ] Controller.FormatRefusal (0 ms)
+5: [ RUN      ] Controller.FormatCorrectionBits
+5: [       OK ] Controller.FormatCorrectionBits (1 ms)
+5: [ RUN      ] Controller.WriteNeedsConfirmedStop
+5: [       OK ] Controller.WriteNeedsConfirmedStop (0 ms)
+5: [ RUN      ] Controller.CorrectiveWriteOrder
+5: [       OK ] Controller.CorrectiveWriteOrder (0 ms)
+5: [ RUN      ] Controller.WriteErrorReadbackDecides
+5: [       OK ] Controller.WriteErrorReadbackDecides (0 ms)
+5: [ RUN      ] Controller.ProfileMismatch
+5: [       OK ] Controller.ProfileMismatch (0 ms)
+5: [ RUN      ] Controller.FloatTolerance
+5: [       OK ] Controller.FloatTolerance (0 ms)
+5: [----------] 33 tests from Controller (8104 ms total)
+5: 
+5: [----------] Global test environment tear-down
+5: [==========] 33 tests from 1 test suite ran. (8104 ms total)
+5: [  PASSED  ] 33 tests.
+5: -- run_test.py: return code 0
+5: -- run_test.py: inject classname prefix into gtest result file '/home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-address/b/venimapping_camera/test_results/venimapping_camera/test_acquisition_controller.gtest.xml'
+5: -- run_test.py: verify result file '/home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-address/b/venimapping_camera/test_results/venimapping_camera/test_acquisition_controller.gtest.xml'
+1/2 Test #5: test_acquisition_controller ..........   Passed    8.20 sec
+test 6
+    Start 6: test_acquisition_controller_stress
+
+6: Test command: /usr/bin/python3 "-u" "/home/labuser/workspace/upstream/ros2-jazzy/install/ament_cmake_test/share/ament_cmake_test/cmake/run_test.py" "/home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-address/b/venimapping_camera/test_results/venimapping_camera/test_acquisition_controller_stress.gtest.xml" "--package-name" "venimapping_camera" "--output-file" "/home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-address/b/venimapping_camera/ament_cmake_gtest/test_acquisition_controller_stress.txt" "--command" "/home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-address/b/venimapping_camera/test_acquisition_controller_stress" "--gtest_output=xml:/home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-address/b/venimapping_camera/test_results/venimapping_camera/test_acquisition_controller_stress.gtest.xml"
+6: Working Directory: /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-address/b/venimapping_camera
+6: Test timeout computed to be: 900
+6: -- run_test.py: invoking following command in '/home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-address/b/venimapping_camera':
+6:  - /home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-address/b/venimapping_camera/test_acquisition_controller_stress --gtest_output=xml:/home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-address/b/venimapping_camera/test_results/venimapping_camera/test_acquisition_controller_stress.gtest.xml
+6: Running main() from /home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/src/gtest_main.cc
+6: [==========] Running 19 tests from 1 test suite.
+6: [----------] Global test environment set-up.
+6: [----------] 19 tests from ControllerStress
+6: [ RUN      ] ControllerStress.TakeCloseConcurrent
+6: [       OK ] ControllerStress.TakeCloseConcurrent (111 ms)
+6: [ RUN      ] ControllerStress.ShutdownSweep
+6: [       OK ] ControllerStress.ShutdownSweep (816 ms)
+6: [ RUN      ] ControllerStress.OptionValidation
+6: [       OK ] ControllerStress.OptionValidation (0 ms)
+6: [ RUN      ] ControllerStress.DuplicateAndEmptyStart
+6: [       OK ] ControllerStress.DuplicateAndEmptyStart (0 ms)
+6: [ RUN      ] ControllerStress.EmptyFeedAndBadOptions
+6: [       OK ] ControllerStress.EmptyFeedAndBadOptions (2 ms)
+6: [ RUN      ] ControllerStress.DriverNotFound
+6: [       OK ] ControllerStress.DriverNotFound (2 ms)
+6: [ RUN      ] ControllerStress.CreatedConcurrentShutdown
+6: [       OK ] ControllerStress.CreatedConcurrentShutdown (376 ms)
+6: [ RUN      ] ControllerStress.DestroyDuringPost
+6: [       OK ] ControllerStress.DestroyDuringPost (810 ms)
+6: [ RUN      ] ControllerStress.CloseVsOpenRace
+6: [       OK ] ControllerStress.CloseVsOpenRace (1295 ms)
+6: [ RUN      ] ControllerStress.RecoveryChecksShutdown
+6: [       OK ] ControllerStress.RecoveryChecksShutdown (0 ms)
+6: [ RUN      ] ControllerStress.TriggerSelectorDriverRefusalSkipsMode
+6: [       OK ] ControllerStress.TriggerSelectorDriverRefusalSkipsMode (0 ms)
+6: [ RUN      ] ControllerStress.TriggerSelectorTimeoutContinues
+6: [       OK ] ControllerStress.TriggerSelectorTimeoutContinues (0 ms)
+6: [ RUN      ] ControllerStress.GetImageBusyMessage
+6: [       OK ] ControllerStress.GetImageBusyMessage (0 ms)
+6: [ RUN      ] ControllerStress.WedgeMessageNamesBothErrors
+6: [       OK ] ControllerStress.WedgeMessageNamesBothErrors (0 ms)
+6: [ RUN      ] ControllerStress.ShutdownFalseWedgeStopsStream
+6: [       OK ] ControllerStress.ShutdownFalseWedgeStopsStream (0 ms)
+6: [ RUN      ] ControllerStress.ShutdownDuringReconciliation
+6: [       OK ] ControllerStress.ShutdownDuringReconciliation (201 ms)
+6: [ RUN      ] ControllerStress.ShutdownTrueWedgeKeepsLastError
+6: [       OK ] ControllerStress.ShutdownTrueWedgeKeepsLastError (1 ms)
+6: [ RUN      ] ControllerStress.ColdStartFailureMatrix
+6: [       OK ] ControllerStress.ColdStartFailureMatrix (1066 ms)
+6: [ RUN      ] ControllerStress.RandomizedChaos
+6: [       OK ] ControllerStress.RandomizedChaos (1512 ms)
+6: [----------] 19 tests from ControllerStress (6199 ms total)
+6: 
+6: [----------] Global test environment tear-down
+6: [==========] 19 tests from 1 test suite ran. (6199 ms total)
+6: [  PASSED  ] 19 tests.
+6: -- run_test.py: return code 0
+6: -- run_test.py: inject classname prefix into gtest result file '/home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-address/b/venimapping_camera/test_results/venimapping_camera/test_acquisition_controller_stress.gtest.xml'
+6: -- run_test.py: verify result file '/home/labuser/workspace/projects/venimapping-image-acq-step-5-quality-a-run/sanitize-address/b/venimapping_camera/test_results/venimapping_camera/test_acquisition_controller_stress.gtest.xml'
+2/2 Test #6: test_acquisition_controller_stress ...   Passed    6.47 sec
+
+The following tests passed:
+	test_acquisition_controller
+	test_acquisition_controller_stress
+
+100% tests passed, 0 tests failed out of 2
+
+Label Time Summary:
+gtest    =  14.67 sec*proc (2 tests)
+
+Total Test time (real) =  14.67 sec
+---
+Finished <<< venimapping_camera [14.7s]
+
+Summary: 1 package finished [14.9s]
+[exit 0, 15.06 s]
+
+# check asan: PASS each of the 52 required cases passed under AddressSanitizer, with no report
+
+# check Q15: PASS no driver process before or after the sanitizer runs
+
