@@ -20,7 +20,8 @@ struct SubscriptionHooks {
     std::vector<std::uint64_t> taken;
     bool hold_armed = false;
     bool held = false;
-    bool released = false;
+    std::uint64_t generation = 0;
+    std::uint64_t released_through = 0;
   };
 
   mutable std::mutex mutex;
@@ -87,9 +88,10 @@ class HookedSubscription final : public FrameSubscription {
     record.hold_armed = false;
     record.held = true;
     hooks_->changed.notify_all();
+    const std::uint64_t generation = record.generation;
     // The limit lets the caller go on if a test never releases it.
-    if (!hooks_->changed.wait_for(lock, TestClock::kWaitLimit, [&record] {
-          return record.released;
+    if (!hooks_->changed.wait_for(lock, TestClock::kWaitLimit, [&record, generation] {
+          return record.released_through >= generation;
         })) {
       ADD_FAILURE() << "the take hold on subscription " << index_ << " was not released";
     }
@@ -174,7 +176,7 @@ bool FakeFrameSource::wait_for_take_calls(std::size_t i,
   std::unique_lock lock{hooks_->mutex};
   return hooks_->changed.wait_for(lock, limit, [this, i, n] {
     const auto found = hooks_->records.find(i);
-    return found != hooks_->records.end() && found->second.calls >= n;
+    return found != hooks_->records.end() && found->second.inner && found->second.calls >= n;
   });
 }
 
@@ -192,9 +194,9 @@ void FakeFrameSource::arm_take_hold(std::size_t i)
 {
   const std::lock_guard lock{hooks_->mutex};
   SubscriptionHooks::Record& record = hooks_->records[i];
+  ++record.generation;
   record.hold_armed = true;
   record.held = false;
-  record.released = false;
 }
 
 bool FakeFrameSource::wait_until_take_held(std::size_t i, std::chrono::milliseconds limit) const
@@ -210,7 +212,8 @@ void FakeFrameSource::release_take_hold(std::size_t i)
 {
   {
     const std::lock_guard lock{hooks_->mutex};
-    hooks_->records[i].released = true;
+    SubscriptionHooks::Record& record = hooks_->records[i];
+    record.released_through = record.generation;
   }
   hooks_->changed.notify_all();
 }
@@ -236,14 +239,15 @@ Expected<std::unique_ptr<FrameSubscription>> FakeFrameSource::subscribe(
     return std::unexpected(std::move(subscribed.error()));
   }
   std::shared_ptr<FrameSubscription> inner{std::move(*subscribed)};
-  std::size_t index = 0;
+  std::unique_ptr<FrameSubscription> hooked;
   {
     const std::lock_guard lock{hooks_->mutex};
-    index = hooks_->opened++;
-    hooks_->records[index].inner = inner;
+    const std::size_t index = hooks_->opened;
+    hooked = std::make_unique<HookedSubscription>(hooks_, index, inner);
+    hooks_->records[index].inner = std::move(inner);
+    ++hooks_->opened;
   }
-  std::unique_ptr<FrameSubscription> hooked =
-      std::make_unique<HookedSubscription>(hooks_, index, std::move(inner));
+  hooks_->changed.notify_all();
   return hooked;
 }
 

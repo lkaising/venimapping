@@ -179,7 +179,7 @@ void Gate::pass()
 LimitedThread::LimitedThread(std::function<void()> body)
     : thread_{[this, work = std::move(body)] {
         work();
-        done_.open();
+        done_.set_value_at_thread_exit();
       }}
 {
 }
@@ -196,7 +196,7 @@ LimitedThread::~LimitedThread()
 
 void LimitedThread::join_within(std::chrono::milliseconds limit, std::string_view what)
 {
-  if (!done_.wait_for(limit)) {
+  if (finished_.wait_for(limit) != std::future_status::ready) {
     ADD_FAILURE() << what << " did not return within " << limit.count() << " ms";
     static_cast<void>(std::fflush(stdout));
     static_cast<void>(std::fflush(stderr));
@@ -219,11 +219,11 @@ Rig::Rig(ControllerOptions options)
   source.set_event_sink([this](std::string event) { gateway.note(std::move(event)); });
   source.set_matched_publishers(1);
   auto created = AcquisitionController::create(gateway, source, std::move(options));
-  if (created) {
-    controller = std::move(*created);
-  } else {
+  if (!created) {
     ADD_FAILURE() << "create failed: " << created.error().text();
+    throw std::runtime_error(created.error().text());
   }
+  controller = std::move(*created);
 }
 
 bool Rig::start()

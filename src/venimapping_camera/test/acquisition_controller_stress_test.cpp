@@ -40,6 +40,19 @@ void move_assign(Feed& target, Feed& source)
   target = std::move(source);
 }
 
+template <typename Ready>
+void spin_until(Ready ready, std::string_view what)
+{
+  const auto give_up = SteadyClock::now() + kWaitLimit;
+  for (std::uint32_t misses = 1; !ready(); ++misses) {
+    std::atomic_signal_fence(std::memory_order_seq_cst);
+    if (misses % 1024U == 0U && SteadyClock::now() >= give_up) {
+      ADD_FAILURE() << what << " did not happen within " << kWaitLimit.count() << " ms";
+      std::abort();
+    }
+  }
+}
+
 // --- Concurrent take, close, stats, and shutdown --------------------------------------
 
 constexpr int kTakeCloseRuns = 200;
@@ -427,9 +440,8 @@ TEST(ControllerStress, CreatedConcurrentShutdown)
     ASSERT_NE(rig.controller, nullptr);
     AcquisitionController* const controller = rig.controller.get();
     const std::jthread other{[controller] { controller->shutdown(); }};
-    while (controller->status().state != StreamState::kShutDown) {
-      std::atomic_signal_fence(std::memory_order_seq_cst);
-    }
+    spin_until([controller] { return controller->status().state == StreamState::kShutDown; },
+               "the kShutDown status");
     rig.controller.reset();
   }
 }
@@ -447,9 +459,9 @@ TEST(ControllerStress, DestroyDuringPost)
     AcquisitionController* const controller = rig.controller.get();
     std::optional<Expected<Feed>> result;
     std::jthread caller{[&] { result.emplace(controller->feed_open(FeedOptions{})); }};
-    while (detail::ControllerTestAccess::queued_requests(*controller) != 1U) {
-      std::atomic_signal_fence(std::memory_order_seq_cst);
-    }
+    spin_until(
+        [controller] { return detail::ControllerTestAccess::queued_requests(*controller) == 1U; },
+        "the queued request");
     rig.controller.reset();
     caller.join();
     ASSERT_TRUE(is_code(result, AcquisitionCode::kFeedClosed)) << "run " << run;
@@ -473,10 +485,9 @@ TEST(ControllerStress, CloseVsOpenRace)
     ASSERT_TRUE(first.has_value()) << describe(first);
 
     std::atomic<bool> go{false};
-    std::atomic<bool> done{false};
     std::atomic<std::uint32_t> most_leases{0};
-    std::jthread watcher{[&] {
-      while (!done.load()) {
+    std::jthread watcher{[&](const std::stop_token& stop) {
+      while (!stop.stop_requested()) {
         const std::uint32_t leases = rig.status().leases;
         if (leases > most_leases.load()) {
           most_leases.store(leases);
@@ -493,7 +504,7 @@ TEST(ControllerStress, CloseVsOpenRace)
     go.store(true);
     const auto second = rig.open();
     closer.join();
-    done.store(true);
+    watcher.request_stop();
     watcher.join();
 
     EXPECT_LE(most_leases.load(), 1U) << "run " << run;
@@ -747,12 +758,11 @@ void run_cold_start_failure(const ColdFailure& failure)
                       ScriptedResult::fail(fake_gateway_timeout())});
   ASSERT_TRUE(rig.start());
 
-  std::atomic<bool> done{false};
   std::atomic<int> lease_seen{0};
   std::atomic<int> outage_seen{0};
   std::atomic<int> wedge_seen{0};
-  std::jthread watcher{[&] {
-    while (!done.load()) {
+  std::jthread watcher{[&](const std::stop_token& stop) {
+    while (!stop.stop_requested()) {
       const ControllerStatus status = rig.status();
       lease_seen += status.leases > 0U ? 1 : 0;
       outage_seen += status.state == StreamState::kOutage ? 1 : 0;
@@ -760,7 +770,7 @@ void run_cold_start_failure(const ColdFailure& failure)
     }
   }};
   const auto failed = rig.open();
-  done.store(true);
+  watcher.request_stop();
   watcher.join();
 
   EXPECT_TRUE(failure.failed_as_expected(failed)) << describe(failed);
@@ -1022,6 +1032,8 @@ void run_chaos_round(int index)
   ASSERT_NE(round.rig.controller, nullptr);
   {
     std::vector<std::jthread> users;
+    const std::unique_ptr<std::atomic<bool>, void (*)(std::atomic<bool>*)> stop_users{
+        &round.stop, [](std::atomic<bool>* stop) { stop->store(true); }};
     users.emplace_back([&round, seed] { churn_feeds(round, seed + 1U); });
     users.emplace_back([&round, seed] { churn_feeds(round, seed + 2U); });
     users.emplace_back([&round] { inject_frames(round); });
@@ -1055,10 +1067,6 @@ void run_chaos_round(int index)
     }
     // The users keep calling into the shut-down controller for a short time.
     std::this_thread::sleep_for(20ms);
-    round.stop.store(true);
-    for (std::jthread& user : users) {
-      user.join();
-    }
   }
   // Each thread that used the controller has joined, so it can go away after this.
   EXPECT_EQ(round.state_after_shutdown.load(), 0) << "a status left kShutDown";

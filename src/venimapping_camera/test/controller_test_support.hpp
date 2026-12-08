@@ -11,6 +11,7 @@
 
 #include <gtest/gtest.h>
 
+#include <future>
 #include <thread>
 
 #include "fakes/fake_camera_gateway.hpp"
@@ -152,7 +153,8 @@ class LimitedThread final {
 
  private:
   // Declared before the thread, so it exists when the body ends.
-  Gate done_;
+  std::promise<void> done_;
+  std::future<void> finished_{done_.get_future()};
   std::jthread thread_;
 };
 

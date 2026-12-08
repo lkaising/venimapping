@@ -421,6 +421,7 @@ TEST_F(Controller, DestroyWithPendingRequest)
     // main thread is still polling controller->status().
     if (!start_gate->wait_for(kWaitLimit * 2)) {
       ADD_FAILURE() << "the stream_start gate did not open";
+      std::abort();
     }
   });
   ASSERT_TRUE(rig_.start());
