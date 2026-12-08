@@ -1231,9 +1231,9 @@ enum class AcquisitionCode : std::int32_t {
 | After `open_admission`, before `stream_start` | The caller. The worker sees it before `stream_start` | Calls `close_admission()`, closes the local subscription, and makes no `stream_start` and no `stream_stop` |
 | `stream_start` | The caller | Finishes the call. Then the lease release stops the stream, or the failure recovery runs |
 | Delivery | The worker, in the same locked section as the `kDelivered` transition | Abandons the request instead of a delivery, and destroys the `Feed` |
-| `get_image` only: wait for a frame with `receive_seq > R` | The caller, before each `take` and after each frame that `take` returns | The caller drops a frame that it took after the deadline and destroys its `Feed`, which releases the lease |
+| `get_image` only: wait for a frame with `receive_seq > R` | The caller, before each `take` and after each frame that `take` returns | The caller drops a frame that it took at or after the deadline and destroys its `Feed`, which releases the lease |
 
-1. A `get_image` that returns a frame accepted it at or before its deadline. A frame that `take` returns after the deadline gives `kDeadlinePassed`, also if it is fresh. The caller cannot see when a frame entered its queue, so the acceptance time is the only exact check.
+1. A `get_image` that returns a frame accepted it before its deadline. A frame that `take` returns at or after the deadline gives `kDeadlinePassed`, also if it is fresh. The caller cannot see when a frame entered its queue, so the acceptance time is the only exact check.
 2. The `stream_stop` after a get image delivery is outside the deadline.
 3. A gateway call keeps its own timeout. The request deadline does not shorten it. A check before each call frees the worker within one gateway timeout after the deadline.
 
