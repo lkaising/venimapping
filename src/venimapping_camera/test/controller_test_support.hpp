@@ -116,7 +116,11 @@ class Gate final {
   void open();
   [[nodiscard]] bool wait_for(std::chrono::milliseconds limit);
   void pass(std::chrono::milliseconds limit = kWaitLimit,
-            std::string_view failure = "the start gate did not open");
+            std::string_view failure = "the start gate did not open") {
+    if (!wait_for(limit)) {
+      ADD_FAILURE() << failure;
+    }
+  }
 
  private:
   std::mutex mutex_;

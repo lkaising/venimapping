@@ -148,13 +148,6 @@ bool Gate::wait_for(std::chrono::milliseconds limit)
   return changed_.wait_for(lock, limit, [this] { return open_; });
 }
 
-void Gate::pass(std::chrono::milliseconds limit, std::string_view failure)
-{
-  if (!wait_for(limit)) {
-    ADD_FAILURE() << failure;
-  }
-}
-
 std::shared_ptr<Gate> hold_stream_stop(FakeCameraGateway& gateway)
 {
   auto stop_gate = std::make_shared<Gate>();
