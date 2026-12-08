@@ -3,9 +3,9 @@
 The runner writes this file. Do not edit it by hand.
 
 - Status: running
-- Updated: 2026-12-08T03:10:25-05:00
+- Updated: 2026-12-08T03:23:19-05:00
 - Run base commit: fc18d9ae661
-- Last completed checkpoint: r1-sanitize-1 (this commit)
+- Last completed checkpoint: r2-audit (this commit)
 - Push pending: False
 
 ## Next step
@@ -40,8 +40,8 @@ If the workstation restarted, run this command from the worktree root. The runne
 | r1-recheck-1 | harness | done | 1 | pass | 6a43ab3390 |
 | r1-tidy-gate-1 | harness | done | 1 | pass | 99d3ddf718 |
 | r1-includes-gate-1 | harness | done | 1 | pass | 172a879338 |
-| r1-sanitize-1 | harness | done | 1 | pass |  |
-| r2-audit | gemini | pending | 0 |  |  |
+| r1-sanitize-1 | harness | done | 1 | pass | 50713034e5 |
+| r2-audit | gemini | done | 1 | pass |  |
 | r2-defect | codex | pending | 0 |  |  |
 | r2-defect-verify-1 | harness | pending | 0 |  |  |
 | r2-fix | codex | pending | 0 |  |  |
