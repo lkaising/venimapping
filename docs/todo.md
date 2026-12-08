@@ -63,6 +63,23 @@ Ideas parked for later. None of these are blocking.
   and no error. Before the clang-tidy pass, this case was undefined behavior.
   Consider an assert or an error code that makes the broken invariant visible.
 
+- [ ] **Follow up on step 5 acquisition controller quality findings.**
+  Two non-blocking items remain from the step 5 quality passes.
+  - **Add a regression test for the thread-ID reuse fix (`8bebbdb`).**
+    `ControlBlock::shutdown` and `ControlBlock::on_worker_thread` in
+    `src/acquisition_support/control_block.cpp` check a `thread_local` worker
+    pointer (`active_worker() == this`) alongside `worker_id_`. This guard stops
+    a reused OS thread ID from matching during the unlocked join in
+    `stop_wait_locked`. A reliable regression test needs a production hook that
+    pauses between `owned.join()` and `lock.lock()`. That pause lets a new
+    thread reuse the exited ID before `worker_id_` clears.
+  - **Trim complexity in three step 5 production functions.**
+    These functions are candidates for a later complexity cleanup (cyclomatic
+    complexity in parentheses):
+    - `write_corrections` (15) in `src/acquisition_support/profile_readback.cpp`
+    - `validate` (13) in `src/acquisition_controller.cpp`
+    - `sync_profile` (10) in `src/acquisition_support/stream_session.cpp`
+
 ## Upstream driver
 
 Defects in `vimbax_ros2_driver` at `v1.0.1-beta1` (`296bdf6`) that the camera gateway
