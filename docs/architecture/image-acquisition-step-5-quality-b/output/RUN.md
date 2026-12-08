@@ -3,9 +3,9 @@
 The runner writes this file. Do not edit it by hand.
 
 - Status: running
-- Updated: 2026-12-08T07:23:44-05:00
+- Updated: 2026-12-08T07:28:02-05:00
 - Run base commit: fc18d9ae661
-- Last completed checkpoint: r2-tidy-gate-1 (this commit)
+- Last completed checkpoint: r2-includes-gate-1 (this commit)
 - Push pending: False
 
 ## Next step
@@ -52,7 +52,7 @@ If the workstation restarted, run this command from the worktree root. The runne
 | r2-includes-1 | harness | done | 1 | pass | d38549ca3a |
 | r2-static | claude (personal) | done | 1 |  | fd61eccfac |
 | r2-recheck-1 | harness | done | 1 | pass | ef98a00dc2 |
-| r2-tidy-gate-1 | harness | done | 1 | pass |  |
-| r2-includes-gate-1 | harness | pending | 0 |  |  |
+| r2-tidy-gate-1 | harness | done | 1 | pass | 26f24b19f3 |
+| r2-includes-gate-1 | harness | done | 1 | pass |  |
 | r2-sanitize-1 | harness | pending | 0 |  |  |
 | report | harness | pending | 0 |  |  |
