@@ -34,18 +34,17 @@ using FrameResult = Expected<std::optional<ImageFrame>>;
 
 // Section 11 gives the controller timing checks a tolerance of 50 ms.
 inline constexpr std::chrono::milliseconds kTolerance{50};
-// The default limit of each wait, so a broken case fails and does not hang.
 inline constexpr std::chrono::milliseconds kWaitLimit{2000};
 inline constexpr std::uint32_t kFrameWidth = 8;
 inline constexpr std::uint32_t kFrameHeight = 4;
 
-// --- Options and results ---------------------------------------------------------
-
 [[nodiscard]] ControllerOptions phase1_options();
 
-// The production root binds the gateway thread here. The fake gateway then fails each
-// gateway call that does not come from the worker thread.
+// WorkerInit binds the fake to the controller worker.
 [[nodiscard]] AcquisitionController::WorkerInit bound_init(FakeCameraGateway& gateway);
+
+[[nodiscard]] Expected<void> start_recording_thread(AcquisitionController& controller,
+                                                    std::thread::id& worker);
 
 template <typename Value>
 [[nodiscard]] std::string describe(const Expected<Value>& result)
@@ -79,12 +78,9 @@ template <typename Value>
          result.error().code() == code;
 }
 
-[[nodiscard]] bool is_error(const std::optional<Error>& error, ErrorDomain domain, std::int32_t code);
-
-// --- Call log --------------------------------------------------------------------
-
-// The log without the "source ..." entries of the frame source.
-[[nodiscard]] std::vector<std::string> gateway_only(const std::vector<std::string>& log);
+[[nodiscard]] bool is_error(const std::optional<Error>& error,
+                            ErrorDomain domain,
+                            std::int32_t code);
 
 [[nodiscard]] std::optional<std::size_t> find_entry(const std::vector<std::string>& log,
                                                     std::string_view entry,
@@ -102,11 +98,8 @@ template <typename Value>
 
 [[nodiscard]] std::vector<std::string> joined(std::vector<std::vector<std::string>> parts);
 
-// --- Timing ----------------------------------------------------------------------
-
 void expect_about(SteadyClock::duration elapsed, std::chrono::milliseconds expected);
 
-// Sleeps 1 ms between unsuccessful checks.
 template <typename Ready>
 [[nodiscard]] bool wait_for(Ready ready, std::chrono::milliseconds limit = kWaitLimit)
 {
@@ -120,13 +113,10 @@ template <typename Ready>
   return true;
 }
 
-// --- Threads ---------------------------------------------------------------------
-
 class Gate final {
  public:
   void open();
   [[nodiscard]] bool wait_for(std::chrono::milliseconds limit);
-  // For a thread that must not start its work before the others. Waits up to kWaitLimit.
   void pass();
 
  private:
@@ -135,8 +125,9 @@ class Gate final {
   bool open_ = false;
 };
 
-// Runs one controller call on its own thread. A stuck call cannot be joined, so
-// join_within reports it and stops the process instead of hanging the suite.
+[[nodiscard]] std::shared_ptr<Gate> hold_stream_stop(FakeCameraGateway& gateway);
+
+// join_within aborts if the controller call misses its limit.
 class LimitedThread final {
  public:
   explicit LimitedThread(std::function<void()> body);
@@ -145,8 +136,7 @@ class LimitedThread final {
   LimitedThread(LimitedThread&&) = delete;
   LimitedThread& operator=(const LimitedThread&) = delete;
   LimitedThread& operator=(LimitedThread&&) = delete;
-  // A test that returns early, for example at a failed ASSERT, can leave the body running.
-  // The join then has a limit too, so the suite fails and does not hang.
+  // Bound the join even when a fatal assertion returns early.
   ~LimitedThread();
 
   void join_within(std::chrono::milliseconds limit, std::string_view what);
@@ -158,20 +148,14 @@ class LimitedThread final {
   std::jthread thread_;
 };
 
-// Shows when the worker thread has exited. C++ destroys the thread_local guard when its
-// thread exits, and the thread completion synchronizes with the return of join(), so
-// exited is true before any join of the worker returns. The delay widens the gap between
-// the end of the worker function and the thread exit.
+// The delayed thread_local store finishes before a worker join returns.
 class WorkerExitMark final {
  public:
   // Call inside WorkerInit.
   static void arm(std::atomic<bool>* exited, std::chrono::milliseconds delay);
 };
 
-// --- Rig -------------------------------------------------------------------------
-
-// The fakes, wired so that one log orders source and gateway calls, and one controller
-// over them. The controller is declared last, so it shuts down before the fakes go away.
+// Destroy the controller before its source, gateway and clock.
 struct Rig {
   explicit Rig(ControllerOptions options = phase1_options());
 
@@ -181,7 +165,6 @@ struct Rig {
   Rig& operator=(Rig&&) = delete;
   ~Rig() = default;
 
-  // Starts the controller with bound_init.
   [[nodiscard]] bool start();
   [[nodiscard]] Expected<Feed> open(const FeedOptions& options = FeedOptions{}) const;
   [[nodiscard]] ControllerStatus status() const;

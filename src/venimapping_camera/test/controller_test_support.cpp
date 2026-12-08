@@ -8,16 +8,12 @@
 
 #include "controller_test_support.hpp"
 
+#include <algorithm>
+
 namespace venimapping::camera::test_support {
 
 namespace {
 
-[[nodiscard]] bool is_source_event(std::string_view entry)
-{
-  return entry.starts_with("source ");
-}
-
-// The guard of WorkerExitMark.
 struct ExitGuard {
   ExitGuard() = default;
   ExitGuard(const ExitGuard&) = delete;
@@ -40,20 +36,20 @@ struct ExitGuard {
 
 }  // namespace
 
-// --- Options and results ---------------------------------------------------------
-
 ControllerOptions phase1_options()
 {
-  ControllerOptions options;
-  options.profile.pixel_format = "Mono8";
-  options.profile.width = 1296;
-  options.profile.height = 1032;
-  options.profile.trigger_mode = "Off";
-  options.profile.frame_rate_enable = true;
-  options.profile.frame_rate_hz = 30.0;
-  options.profile.exposure_time_us = 4999.455;
-  options.profile.allowed_formats = {"Mono8"};
-  return options;
+  return ControllerOptions{
+      .profile = {
+          .pixel_format = "Mono8",
+          .width = 1296,
+          .height = 1032,
+          .trigger_mode = "Off",
+          .frame_rate_enable = true,
+          .frame_rate_hz = 30.0,
+          .exposure_time_us = 4999.455,
+          .allowed_formats = {"Mono8"},
+      },
+  };
 }
 
 AcquisitionController::WorkerInit bound_init(FakeCameraGateway& gateway)
@@ -64,22 +60,17 @@ AcquisitionController::WorkerInit bound_init(FakeCameraGateway& gateway)
   };
 }
 
+Expected<void> start_recording_thread(AcquisitionController& controller, std::thread::id& worker)
+{
+  return controller.start([&worker] {
+    worker = std::this_thread::get_id();
+    return Expected<void>{};
+  });
+}
+
 bool is_error(const std::optional<Error>& error, ErrorDomain domain, std::int32_t code)
 {
   return error.has_value() && error->domain() == domain && error->code() == code;
-}
-
-// --- Call log --------------------------------------------------------------------
-
-std::vector<std::string> gateway_only(const std::vector<std::string>& log)
-{
-  std::vector<std::string> calls;
-  for (const std::string& entry : log) {
-    if (!is_source_event(entry)) {
-      calls.push_back(entry);
-    }
-  }
-  return calls;
 }
 
 std::optional<std::size_t> find_entry(const std::vector<std::string>& log,
@@ -96,13 +87,7 @@ std::optional<std::size_t> find_entry(const std::vector<std::string>& log,
 
 std::size_t count_entry(const std::vector<std::string>& log, std::string_view entry)
 {
-  std::size_t count = 0;
-  for (const std::string& item : log) {
-    if (item == entry) {
-      ++count;
-    }
-  }
-  return count;
+  return static_cast<std::size_t>(std::ranges::count(log, entry));
 }
 
 std::vector<std::string> entries_between(const std::vector<std::string>& log,
@@ -134,14 +119,10 @@ std::vector<std::string> joined(std::vector<std::vector<std::string>> parts)
 {
   std::vector<std::string> all;
   for (auto& part : parts) {
-    for (auto& entry : part) {
-      all.push_back(std::move(entry));
-    }
+    std::ranges::move(part, std::back_inserter(all));
   }
   return all;
 }
-
-// --- Timing ----------------------------------------------------------------------
 
 void expect_about(SteadyClock::duration elapsed, std::chrono::milliseconds expected)
 {
@@ -151,8 +132,6 @@ void expect_about(SteadyClock::duration elapsed, std::chrono::milliseconds expec
   EXPECT_LE(measured.count(), (expected + kTolerance).count())
       << "expected about " << expected.count() << " ms";
 }
-
-// --- Threads ---------------------------------------------------------------------
 
 void Gate::open()
 {
@@ -176,6 +155,17 @@ void Gate::pass()
   }
 }
 
+std::shared_ptr<Gate> hold_stream_stop(FakeCameraGateway& gateway)
+{
+  auto stop_gate = std::make_shared<Gate>();
+  gateway.on_stream_stop([stop_gate] {
+    if (!stop_gate->wait_for(kWaitLimit)) {
+      ADD_FAILURE() << "the stream_stop gate did not open";
+    }
+  });
+  return stop_gate;
+}
+
 LimitedThread::LimitedThread(std::function<void()> body)
     : thread_{[this, work = std::move(body)] {
         work();
@@ -186,8 +176,7 @@ LimitedThread::LimitedThread(std::function<void()> body)
 
 LimitedThread::~LimitedThread()
 {
-  // Longer than any controller call in these tests: the 5 s default feed_open deadline and
-  // the 2 s wait limit.
+  // Allow the 5 s feed deadline and the 2 s gate wait during unwinding.
   constexpr std::chrono::milliseconds kAbandonedJoinLimit{10000};
   if (thread_.joinable()) {
     join_within(kAbandonedJoinLimit, "a thread that the test did not join");
@@ -211,8 +200,6 @@ void WorkerExitMark::arm(std::atomic<bool>* exited, std::chrono::milliseconds de
   guard.exited = exited;
   guard.delay = delay;
 }
-
-// --- Rig -------------------------------------------------------------------------
 
 Rig::Rig(ControllerOptions options)
 {
@@ -251,7 +238,9 @@ ControllerStatus Rig::status() const
 
 std::vector<std::string> Rig::gateway_calls() const
 {
-  return gateway_only(gateway.calls());
+  auto calls = gateway.calls();
+  std::erase_if(calls, [](const auto& entry) { return entry.starts_with("source "); });
+  return calls;
 }
 
 }  // namespace venimapping::camera::test_support

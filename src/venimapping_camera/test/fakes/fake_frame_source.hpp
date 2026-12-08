@@ -15,11 +15,9 @@
 
 namespace venimapping::camera::fakes {
 
-// The hook state that each subscription decorator shares with the fake, so the
-// decorator and its stats stay valid after the fake is gone.
+// Decorators share the hook records and can outlive the source.
 struct SubscriptionHooks;
 
-// Holds a real FrameFanout, so the fake and the adapter share one admission code path.
 class FakeFrameSource final : public FrameSource {
  public:
   // The clock must outlive the fake.
@@ -31,8 +29,7 @@ class FakeFrameSource final : public FrameSource {
   FakeFrameSource& operator=(const FakeFrameSource&) = delete;
   FakeFrameSource& operator=(FakeFrameSource&&) = delete;
 
-  // Without a stamp: clock.advance(1 ms), then stamp with clock.realtime_ns(). The stamp
-  // is then above each boundary read before the call, so the frame is not discarded.
+  // Advance the default stamp by 1 ms to clear the last admission boundary.
   void inject(std::uint32_t width,
               std::uint32_t height,
               std::optional<std::int64_t> host_stamp_ns = std::nullopt);
@@ -41,8 +38,7 @@ class FakeFrameSource final : public FrameSource {
   // Stats of subscription i, also after it closed. Zeros for a subscription not opened.
   [[nodiscard]] FrameSubscriptionStats subscription_stats(std::size_t i) const;
 
-  // Take hooks on subscription i, in the order of subscribe calls. Each call counts when
-  // it starts, before a hold.
+  // Pulls count on entry, before a hold.
   [[nodiscard]] bool wait_for_take_calls(std::size_t i,
                                          std::size_t n,
                                          std::chrono::milliseconds limit) const;
@@ -55,11 +51,8 @@ class FakeFrameSource final : public FrameSource {
   // Runs after the forward of open_admission, on the calling thread.
   void on_open_admission(std::function<void(EpochStart)> callback);
 
-  // Each FrameSource call sends one event, for example "source open_admission 8". A test
-  // sends the events to the gateway log, so one log orders source and gateway calls.
   void set_event_sink(std::function<void(std::string)> sink);
 
-  // Forward to FrameFanout. matched_publishers returns the set value.
   [[nodiscard]] Expected<std::unique_ptr<FrameSubscription>> subscribe(
       const SubscribeOptions& options) override;
   [[nodiscard]] std::size_t matched_publishers() const override;

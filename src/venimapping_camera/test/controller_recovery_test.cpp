@@ -13,18 +13,10 @@ namespace {
 
 using namespace std::chrono_literals;
 
-// A start that fails with a driver code, then a reconciliation stop that succeeds. The
-// stop runs before feed_open returns.
 void expect_start_fail_reconciled(Rig& rig, std::int32_t code)
 {
-  // The reconciliation stop waits for this gate. A controller that answers before the stop
-  // ends returns while the gate is still closed.
-  const auto stop_gate = std::make_shared<Gate>();
-  rig.gateway.on_stream_stop([stop_gate] {
-    if (!stop_gate->wait_for(kWaitLimit)) {
-      ADD_FAILURE() << "the stream_stop gate did not open";
-    }
-  });
+  // Hold reconciliation until the caller has had time to return incorrectly.
+  const auto stop_gate = hold_stream_stop(rig.gateway);
   rig.gateway.script(GatewayMethod::kStreamStart, {ScriptedResult::fail(fake_driver_error(code))});
   ASSERT_TRUE(rig.start());
 
@@ -48,8 +40,7 @@ void expect_start_fail_reconciled(Rig& rig, std::int32_t code)
   EXPECT_EQ(status.state, StreamState::kIdle);
   EXPECT_EQ(status.leases, 0U);
 
-  // The worker is serial, so the next feed runs after the failed request has ended. The
-  // failed request held no lease, so no release closes admission a second time.
+  // The next subscribe bounds the failed request's cleanup log.
   const auto next = rig.open();
   ASSERT_TRUE(next.has_value()) << describe(next);
   const auto log = rig.gateway.calls();

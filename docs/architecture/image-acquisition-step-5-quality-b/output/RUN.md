@@ -3,9 +3,9 @@
 The runner writes this file. Do not edit it by hand.
 
 - Status: running
-- Updated: 2026-12-08T02:36:28-05:00
+- Updated: 2026-12-08T02:55:13-05:00
 - Run base commit: fc18d9ae661
-- Last completed checkpoint: r1-defect-verify-1 (this commit)
+- Last completed checkpoint: r1-fix (this commit)
 - Push pending: False
 
 ## Next step
@@ -31,8 +31,8 @@ If the workstation restarted, run this command from the worktree root. The runne
 | baseline-includes | harness | done | 1 | pass | d482d319db |
 | r1-audit | codex | done | 1 | pass | 2d8869f407 |
 | r1-defect | claude (personal) | done | 1 | pass | 48185f1564 |
-| r1-defect-verify-1 | harness | done | 1 | pass |  |
-| r1-fix | claude (personal) | pending | 0 |  |  |
+| r1-defect-verify-1 | harness | done | 1 | pass | 2820bd906a |
+| r1-fix | claude (personal) | done | 1 | pass |  |
 | r1-check-1 | harness | pending | 0 |  |  |
 | r1-tidy-1 | harness | pending | 0 |  |  |
 | r1-includes-1 | harness | pending | 0 |  |  |

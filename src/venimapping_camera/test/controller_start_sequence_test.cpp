@@ -45,7 +45,6 @@ TEST_F(Controller, ColdFeedOrder)
 
 TEST_F(Controller, SelectorBeforeMode)
 {
-  // A correction makes a second readback, so the rule covers both TriggerMode reads.
   rig_.gateway.set_float("ExposureTime", 5000.0);
   ASSERT_TRUE(rig_.start());
   const auto feed = rig_.open();
@@ -130,7 +129,7 @@ TEST_F(Controller, FormatRefusal)
   const auto feed = rig_.open();
 
   ASSERT_TRUE(is_code(feed, AcquisitionCode::kFormatNotStreamable)) << describe(feed);
-  EXPECT_NE(feed.error().text().find("Mono10"), std::string::npos) << feed.error().text();
+  EXPECT_TRUE(feed.error().text().contains("Mono10")) << feed.error().text();
   const auto calls = rig_.gateway_calls();
   EXPECT_EQ(count_entry(calls, "enum_set PixelFormat Mono8"), 1U);
   EXPECT_EQ(count_entry(calls, "stream_start"), 0U);
@@ -139,7 +138,6 @@ TEST_F(Controller, FormatRefusal)
 TEST_F(Controller, FormatCorrectionBits)
 {
   rig_.gateway.set_enum("PixelFormat", "Mono12");
-  rig_.gateway.set_stream_state(FakeStreamState::kStopped);
   ASSERT_TRUE(rig_.start());
   auto feed = rig_.open();
   ASSERT_TRUE(feed.has_value()) << describe(feed);
@@ -163,7 +161,6 @@ TEST_F(Controller, FormatCorrectionBits)
 
 TEST_F(Controller, WriteNeedsConfirmedStop)
 {
-  // A new controller does not know the driver state, so its stop is not confirmed.
   rig_.gateway.set_float("ExposureTime", 5000.0);
   ASSERT_TRUE(rig_.start());
   const auto feed = rig_.open();
@@ -175,10 +172,9 @@ TEST_F(Controller, WriteNeedsConfirmedStop)
   ASSERT_TRUE(stop.has_value());
   ASSERT_TRUE(write.has_value());
   EXPECT_LT(*stop, *write);
-  // The selector write of the readback is the only write that may come before the stop.
   for (std::size_t i = 0; i < *stop; ++i) {
     const bool corrective =
-        calls[i].find("_set ") != std::string::npos && calls[i] != "enum_set TriggerSelector FrameStart";
+        calls[i].contains("_set ") && calls[i] != "enum_set TriggerSelector FrameStart";
     EXPECT_FALSE(corrective) << "write before the stop: " << calls[i];
   }
 }
@@ -211,7 +207,6 @@ TEST_F(Controller, WriteErrorReadbackDecides)
   const auto feed = rig_.open();
 
   ASSERT_TRUE(feed.has_value()) << describe(feed);
-  // The second readback, and not the setter result, lets the start go on.
   EXPECT_EQ(rig_.gateway_calls(),
             joined({readback_calls(),
                     {"stream_stop", "float_set ExposureTime 4999.455"},
@@ -236,7 +231,7 @@ TEST_F(Controller, ProfileMismatch)
   const auto feed = rig_.open();
 
   ASSERT_TRUE(is_code(feed, AcquisitionCode::kProfileMismatch)) << describe(feed);
-  EXPECT_NE(feed.error().text().find("ExposureTime"), std::string::npos) << feed.error().text();
+  EXPECT_TRUE(feed.error().text().contains("ExposureTime")) << feed.error().text();
   EXPECT_EQ(count_entry(rig_.gateway_calls(), "stream_start"), 0U);
 }
 

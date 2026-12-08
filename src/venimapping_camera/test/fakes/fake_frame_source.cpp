@@ -24,8 +24,8 @@ struct SubscriptionHooks {
     std::uint64_t released_through = 0;
   };
 
-  mutable std::mutex mutex;
-  mutable std::condition_variable changed;
+  std::mutex mutex;
+  std::condition_variable changed;
   // A std::map keeps each Record at one address, so a held call can wait on its reference.
   std::map<std::size_t, Record> records;
   std::size_t opened = 0;
@@ -37,7 +37,6 @@ namespace {
 
 using FrameResult = Expected<std::optional<ImageFrame>>;
 
-// Counts, holds, and records each pull, then forwards it to the fan-out subscription.
 class HookedSubscription final : public FrameSubscription {
  public:
   HookedSubscription(std::shared_ptr<SubscriptionHooks> hooks,
@@ -58,17 +57,13 @@ class HookedSubscription final : public FrameSubscription {
   [[nodiscard]] FrameResult take(std::chrono::milliseconds timeout) override
   {
     before_pull();
-    FrameResult result = inner_->take(timeout);
-    after_pull(result);
-    return result;
+    return record_pull(inner_->take(timeout));
   }
 
   [[nodiscard]] FrameResult try_take() override
   {
     before_pull();
-    FrameResult result = inner_->try_take();
-    after_pull(result);
-    return result;
+    return record_pull(inner_->try_take());
   }
 
   void close() noexcept override { inner_->close(); }
@@ -89,7 +84,6 @@ class HookedSubscription final : public FrameSubscription {
     record.held = true;
     hooks_->changed.notify_all();
     const std::uint64_t generation = record.generation;
-    // The limit lets the caller go on if a test never releases it.
     if (!hooks_->changed.wait_for(lock, TestClock::kWaitLimit, [&record, generation] {
           return record.released_through >= generation;
         })) {
@@ -97,14 +91,14 @@ class HookedSubscription final : public FrameSubscription {
     }
   }
 
-  void after_pull(const FrameResult& result)
+  [[nodiscard]] FrameResult record_pull(FrameResult result)
   {
-    if (!result.has_value() || !result->has_value()) {
-      return;
+    if (result.has_value() && result->has_value()) {
+      const std::uint64_t seq = (*result)->receive_seq();
+      const std::lock_guard lock{hooks_->mutex};
+      hooks_->records[index_].taken.push_back(seq);
     }
-    const std::uint64_t seq = (*result)->receive_seq();
-    const std::lock_guard lock{hooks_->mutex};
-    hooks_->records[index_].taken.push_back(seq);
+    return result;
   }
 
   std::shared_ptr<SubscriptionHooks> hooks_;
@@ -163,10 +157,7 @@ FrameSubscriptionStats FakeFrameSource::subscription_stats(std::size_t i) const
       inner = found->second.inner;
     }
   }
-  if (!inner) {
-    return FrameSubscriptionStats{};
-  }
-  return inner->stats();
+  return inner ? inner->stats() : FrameSubscriptionStats{};
 }
 
 bool FakeFrameSource::wait_for_take_calls(std::size_t i,
@@ -275,8 +266,7 @@ EpochStart FakeFrameSource::open_admission(std::uint8_t significant_bits)
 void FakeFrameSource::close_admission() noexcept
 {
   fanout_.close_admission();
-  // emit() can throw, for example std::bad_alloc in the event log. The port declares
-  // close_admission() noexcept, so a throw here would end the process.
+  // Logging must not throw through the noexcept source port.
   try {
     emit("source close_admission");
   } catch (...) {

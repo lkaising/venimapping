@@ -30,7 +30,6 @@ inline constexpr std::int32_t kGatewayResponseTimeout = 2;
 [[nodiscard]] Error fake_driver_error(std::int32_t code);
 [[nodiscard]] Error fake_gateway_timeout();
 
-// One value per CameraGateway method.
 enum class GatewayMethod : std::uint8_t {
   kConnectionStatus,
   kCameraStatus,
@@ -64,8 +63,7 @@ enum class GatewayMethod : std::uint8_t {
   kFeatureRawInfoGet,
 };
 
-// The driver stream states. Start and stop return -15 in kStarting and kStopping, and
-// no service resets those states.
+// Transitional states refuse start and stop with -15 unless a scripted error hides the refusal.
 enum class FakeStreamState : std::uint8_t {
   kStopped,
   kActive,
@@ -73,52 +71,30 @@ enum class FakeStreamState : std::uint8_t {
   kStopping,
 };
 
-// The value types that a CameraGateway method returns, other than the info structs.
 using ScriptedValue = std::variant<bool, std::int64_t, double, std::string>;
 
-// The result of one scripted call. apply says whether a setter changes the feature map
-// and whether a stream call changes the stream state, because a timed-out call can apply.
-// The camera rules still apply: a locked feature, a read-only rate, and a transitional
-// stream state turn a scripted success into the camera error.
+// A timeout can apply a change. Camera write locks still take precedence over scripted success.
 struct ScriptedResult {
   std::optional<Error> error;
   bool apply = false;
-  // The return value of a successful getter or connection_status().
   std::optional<ScriptedValue> value;
 
-  // The call fails and changes nothing.
   [[nodiscard]] static ScriptedResult fail(Error failure)
   {
-    ScriptedResult result;
-    result.error = std::move(failure);
-    return result;
+    return {.error = std::move(failure), .apply = false, .value = {}};
   }
-  // The call fails, but the camera applied it.
   [[nodiscard]] static ScriptedResult fail_applied(Error failure)
   {
-    ScriptedResult result;
-    result.error = std::move(failure);
-    result.apply = true;
-    return result;
+    return {.error = std::move(failure), .apply = true, .value = {}};
   }
-  // The call succeeds and the camera applies it, as with no script. A test uses it to let
-  // one call through before a scripted failure of the same method.
   [[nodiscard]] static ScriptedResult ok()
   {
-    ScriptedResult result;
-    result.apply = true;
-    return result;
+    return {.error = {}, .apply = true, .value = {}};
   }
-  // The call succeeds and changes nothing. A void method that the fake does not model
-  // succeeds too.
   [[nodiscard]] static ScriptedResult ignore() { return ScriptedResult{}; }
-  // The call succeeds and returns returned, for example false from connection_status().
-  // The type must match the return type of the method.
   [[nodiscard]] static ScriptedResult returns(ScriptedValue returned)
   {
-    ScriptedResult result;
-    result.value = std::move(returned);
-    return result;
+    return {.error = {}, .apply = false, .value = std::move(returned)};
   }
 };
 
@@ -127,10 +103,8 @@ inline constexpr bool kScriptable =
     std::is_same_v<Value, bool> || std::is_same_v<Value, std::int64_t> ||
     std::is_same_v<Value, double> || std::is_same_v<Value, std::string>;
 
-// Fails the test, because the script for method returns a value of another type.
-void report_scripted_type(std::string_view method);
+void report_script_type_mismatch(std::string_view method);
 
-// The scripted return value, or nothing when the script gives none.
 template <typename Value>
 [[nodiscard]] std::optional<Value> scripted_value(const std::optional<ScriptedResult>& scripted,
                                                   std::string_view method)
@@ -142,12 +116,10 @@ template <typename Value>
   if (const auto* value = std::get_if<Value>(&*scripted->value)) {
     return *value;
   }
-  report_scripted_type(method);
+  report_script_type_mismatch(method);
   return std::nullopt;
 }
 
-// The result of a method that the fake does not model. Without a script it is an error, so
-// an unexpected call shows in the result. A script supplies the result.
 template <typename Value>
 [[nodiscard]] Expected<Value> not_modeled(const std::optional<ScriptedResult>& scripted,
                                           std::string_view method)
@@ -161,17 +133,17 @@ template <typename Value>
     }
   } else if constexpr (kScriptable<Value>) {
     if (auto value = scripted_value<Value>(scripted, method)) {
-      return *value;
+      return *std::move(value);
     }
   }
   return std::unexpected(Error::from_driver(
       kVmbErrorInternalFault, std::format("the fake gateway does not model {}", method)));
 }
 
-// Starts with the phase 1 profile values, the stream stopped, and TriggerSelector on
-// AcquisitionStart, so a TriggerMode read without a selector write reads the wrong entry.
-// Each feature call must use FeatureModule::kRemoteDevice, and camera_status() fails the
-// test. Each call adds its log entry when it starts, before any delay.
+template <typename Value>
+using FeatureMap = std::map<std::string, Value, std::less<>>;
+
+// AcquisitionStart exposes a missing FrameStart write. Log calls before their delay.
 class FakeCameraGateway final : public CameraGateway {
  public:
   FakeCameraGateway();
@@ -182,27 +154,21 @@ class FakeCameraGateway final : public CameraGateway {
   FakeCameraGateway& operator=(const FakeCameraGateway&) = delete;
   FakeCameraGateway& operator=(FakeCameraGateway&&) = delete;
 
-  // --- Script ---
-  // The next results of one method, in order, for any feature.
   void script(GatewayMethod method, std::vector<ScriptedResult> results);
   // The next results of one method for one feature. These come before the method results.
-  void script(GatewayMethod method, const std::string& feature, std::vector<ScriptedResult> results);
-  // The next call of the method blocks for duration.
+  void script(
+      GatewayMethod method,
+      const std::string& feature,
+      std::vector<ScriptedResult> results);
   void delay(GatewayMethod method, std::chrono::milliseconds duration);
   void delay(GatewayMethod method, const std::string& feature, std::chrono::milliseconds duration);
-  // Runs inside each stream_start after the delay and before the result, so a test can
-  // inject frames before the reply, as the camera does.
+  // Both callbacks run after the delay and before the stream reply.
   void on_stream_start(std::function<void()> callback);
-  // Runs inside each stream_stop after the delay and before the result, so a test can hold
-  // a stop at a known point.
   void on_stream_stop(std::function<void()> callback);
 
-  // --- Thread ---
-  // Binds the calling thread, as the VimbaX gateway does. After the bind, a CameraGateway
-  // call from another thread fails the test.
+  // After binding, gateway calls must come from the worker.
   void bind_to_current_thread();
 
-  // --- State ---
   void set_stream_state(FakeStreamState state);
   [[nodiscard]] FakeStreamState stream_state() const;
   void set_enum(const std::string& name, std::string value);
@@ -210,26 +176,18 @@ class FakeCameraGateway final : public CameraGateway {
   void set_float(const std::string& name, double value);
   void set_bool(const std::string& name, bool value);
   [[nodiscard]] std::optional<double> float_value(const std::string& name) const;
-  // The TriggerMode entry of selector, also when selector is not the current selector.
   [[nodiscard]] std::optional<std::string> trigger_mode(const std::string& selector) const;
 
-  // --- Log ---
-  // For example "enum_set TriggerSelector FrameStart".
   [[nodiscard]] std::vector<std::string> calls() const;
-  // The thread of each entry of calls(), in the same order.
   [[nodiscard]] std::vector<std::thread::id> call_threads() const;
-  // The module of each feature call, in call order.
   [[nodiscard]] std::vector<FeatureModule> feature_modules() const;
   // Adds an entry that is not a gateway call, so one log orders source and gateway calls.
   void note(std::string entry);
-  // True when calls() holds entry, false at the limit.
   [[nodiscard]] bool wait_for_call(const std::string& entry, std::chrono::milliseconds limit) const;
-  // True when calls() holds entry count times or more, false at the limit.
   [[nodiscard]] bool wait_for_call_count(const std::string& entry,
                                          std::size_t count,
                                          std::chrono::milliseconds limit) const;
 
-  // --- CameraGateway, modeled ---
   [[nodiscard]] Expected<bool> connection_status() override;
   [[nodiscard]] Expected<CameraStatus> camera_status() override;
   [[nodiscard]] Expected<void> stream_start() override;
@@ -255,27 +213,32 @@ class FakeCameraGateway final : public CameraGateway {
                                                 const std::string& value,
                                                 FeatureModule feature_module) override;
 
-  // --- CameraGateway, not modeled. The controller makes none of these calls ---
   [[nodiscard]] Expected<void> settings_save(const std::string& filename) override
   {
-    return unmodeled<void>(GatewayMethod::kSettingsSave, "settings_save", {}, std::nullopt, filename);
+    return unmodeled<void>(
+        GatewayMethod::kSettingsSave, "settings_save", {}, std::nullopt, filename);
   }
   [[nodiscard]] Expected<void> settings_load(const std::string& filename) override
   {
-    return unmodeled<void>(GatewayMethod::kSettingsLoad, "settings_load", {}, std::nullopt, filename);
+    return unmodeled<void>(
+        GatewayMethod::kSettingsLoad, "settings_load", {}, std::nullopt, filename);
   }
   [[nodiscard]] Expected<FeatureList> feature_list_get(FeatureModule feature_module) override
   {
-    return unmodeled<FeatureList>(GatewayMethod::kFeatureListGet, "feature_list_get", {}, feature_module);
+    return unmodeled<FeatureList>(
+        GatewayMethod::kFeatureListGet, "feature_list_get", {}, feature_module);
   }
-  [[nodiscard]] Expected<FeatureInfoList> feature_info_list_get(const FeatureList& feature_list,
-                                                                FeatureModule feature_module) override
+  [[nodiscard]] Expected<FeatureInfoList> feature_info_list_get(
+      const FeatureList& feature_list,
+      FeatureModule feature_module) override
   {
-    return unmodeled<FeatureInfoList>(GatewayMethod::kFeatureInfoListGet, "feature_info_list_get", {},
-                                      feature_module, std::to_string(feature_list.names.size()));
+    return unmodeled<FeatureInfoList>(GatewayMethod::kFeatureInfoListGet,
+                                      "feature_info_list_get", {}, feature_module,
+                                      std::to_string(feature_list.names.size()));
   }
-  [[nodiscard]] Expected<FeatureAccessMode> feature_access_mode_get(const std::string& feature_name,
-                                                                    FeatureModule feature_module) override
+  [[nodiscard]] Expected<FeatureAccessMode> feature_access_mode_get(
+      const std::string& feature_name,
+      FeatureModule feature_module) override
   {
     return unmodeled<FeatureAccessMode>(GatewayMethod::kFeatureAccessModeGet, "access_mode_get",
                                         feature_name, feature_module);
@@ -283,11 +246,12 @@ class FakeCameraGateway final : public CameraGateway {
   [[nodiscard]] Expected<FeatureIntInfo> feature_int_info_get(const std::string& feature_name,
                                                               FeatureModule feature_module) override
   {
-    return unmodeled<FeatureIntInfo>(GatewayMethod::kFeatureIntInfoGet, "int_info_get", feature_name,
-                                     feature_module);
+    return unmodeled<FeatureIntInfo>(GatewayMethod::kFeatureIntInfoGet, "int_info_get",
+                                     feature_name, feature_module);
   }
-  [[nodiscard]] Expected<FeatureFloatInfo> feature_float_info_get(const std::string& feature_name,
-                                                                  FeatureModule feature_module) override
+  [[nodiscard]] Expected<FeatureFloatInfo> feature_float_info_get(
+      const std::string& feature_name,
+      FeatureModule feature_module) override
   {
     return unmodeled<FeatureFloatInfo>(GatewayMethod::kFeatureFloatInfoGet, "float_info_get",
                                        feature_name, feature_module);
@@ -302,31 +266,35 @@ class FakeCameraGateway final : public CameraGateway {
                                                   const std::string& value,
                                                   FeatureModule feature_module) override
   {
-    return unmodeled<void>(GatewayMethod::kFeatureStringSet, "string_set", feature_name, feature_module,
-                           value);
+    return unmodeled<void>(GatewayMethod::kFeatureStringSet, "string_set", feature_name,
+                           feature_module, value);
   }
-  [[nodiscard]] Expected<std::int64_t> feature_string_info_get(const std::string& feature_name,
-                                                               FeatureModule feature_module) override
+  [[nodiscard]] Expected<std::int64_t> feature_string_info_get(
+      const std::string& feature_name,
+      FeatureModule feature_module) override
   {
     return unmodeled<std::int64_t>(GatewayMethod::kFeatureStringInfoGet, "string_info_get",
                                    feature_name, feature_module);
   }
-  [[nodiscard]] Expected<FeatureEnumInfo> feature_enum_info_get(const std::string& feature_name,
-                                                                FeatureModule feature_module) override
+  [[nodiscard]] Expected<FeatureEnumInfo> feature_enum_info_get(
+      const std::string& feature_name,
+      FeatureModule feature_module) override
   {
     return unmodeled<FeatureEnumInfo>(GatewayMethod::kFeatureEnumInfoGet, "enum_info_get",
                                       feature_name, feature_module);
   }
-  [[nodiscard]] Expected<std::int64_t> feature_enum_as_int_get(const std::string& feature_name,
-                                                               const std::string& option,
-                                                               FeatureModule feature_module) override
+  [[nodiscard]] Expected<std::int64_t> feature_enum_as_int_get(
+      const std::string& feature_name,
+      const std::string& option,
+      FeatureModule feature_module) override
   {
     return unmodeled<std::int64_t>(GatewayMethod::kFeatureEnumAsIntGet, "enum_as_int_get",
                                    feature_name, feature_module, option);
   }
-  [[nodiscard]] Expected<std::string> feature_enum_as_string_get(const std::string& feature_name,
-                                                                 std::int64_t value,
-                                                                 FeatureModule feature_module) override
+  [[nodiscard]] Expected<std::string> feature_enum_as_string_get(
+      const std::string& feature_name,
+      std::int64_t value,
+      FeatureModule feature_module) override
   {
     return unmodeled<std::string>(GatewayMethod::kFeatureEnumAsStringGet, "enum_as_string_get",
                                   feature_name, feature_module, std::to_string(value));
@@ -396,7 +364,6 @@ class FakeCameraGateway final : public CameraGateway {
                                            const Value& value,
                                            FeatureModule module,
                                            const Store& store);
-  // Logs a call that the fake does not model, as "verb feature detail".
   [[nodiscard]] std::optional<ScriptedResult> begin_unmodeled(GatewayMethod method,
                                                               std::string_view verb,
                                                               const std::string& feature,
@@ -421,16 +388,15 @@ class FakeCameraGateway final : public CameraGateway {
   std::map<CallKey, std::chrono::milliseconds> delays_;
   std::function<void()> on_stream_start_;
   std::function<void()> on_stream_stop_;
-  // Empty until bind_to_current_thread().
   std::thread::id bound_thread_;
 
   FakeStreamState stream_state_ = FakeStreamState::kStopped;
-  std::map<std::string, std::string, std::less<>> enums_;
+  FeatureMap<std::string> enums_;
   // TriggerMode has one value per TriggerSelector, as on the camera.
-  std::map<std::string, std::string, std::less<>> trigger_modes_;
-  std::map<std::string, std::int64_t, std::less<>> ints_;
-  std::map<std::string, double, std::less<>> floats_;
-  std::map<std::string, bool, std::less<>> bools_;
+  FeatureMap<std::string> trigger_modes_;
+  FeatureMap<std::int64_t> ints_;
+  FeatureMap<double> floats_;
+  FeatureMap<bool> bools_;
 };
 
 }  // namespace venimapping::camera::fakes
