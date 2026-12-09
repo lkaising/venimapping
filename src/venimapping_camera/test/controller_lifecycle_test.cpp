@@ -403,6 +403,26 @@ TEST_F(Controller, Shutdown)
   EXPECT_TRUE(is_code(rig_.open(), AcquisitionCode::kFeedClosed));
 }
 
+TEST_F(Controller, ShutdownWakesGetImage)
+{
+  constexpr std::chrono::milliseconds kImageDeadline{5000};
+  ASSERT_TRUE(rig_.start());
+  const auto feed = rig_.open();
+  ASSERT_TRUE(feed.has_value()) << describe(feed);
+  ImageCaller image{rig_, GetImageOptions{.deadline = kImageDeadline}};
+  ASSERT_TRUE(rig_.source.wait_for_take_calls(1, 1, 1000ms)) << "the get_image did not take";
+
+  LimitedThread stopper{[this] { rig_.controller->shutdown(); }};
+  image.join_within(kWaitLimit, "the get_image during shutdown");
+  stopper.join_within(kWaitLimit, "shutdown");
+
+  ASSERT_TRUE(image.result().has_value());
+  EXPECT_TRUE(is_code(*image.result(), AcquisitionCode::kFeedClosed)) << describe(*image.result());
+  EXPECT_LT(image.elapsed(), kImageDeadline) << "the get_image waited for its deadline";
+  EXPECT_TRUE(is_code(rig_.get_image(), AcquisitionCode::kFeedClosed));
+  EXPECT_EQ(rig_.status().state, StreamState::kShutDown);
+}
+
 TEST_F(Controller, DestroyWithPendingRequest)
 {
   const auto start_gate = std::make_shared<Gate>();
@@ -506,6 +526,34 @@ TEST_F(Controller, FeedMoveAssignIntoLive)
   stopper.join_within(kWaitLimit, "shutdown");
   EXPECT_TRUE(is_code(feed_b->try_take(), AcquisitionCode::kFeedClosed));
   EXPECT_TRUE(is_code(feed_a->try_take(), AcquisitionCode::kFeedClosed));
+}
+
+TEST_F(Controller, FeedCloseThenDestroy)
+{
+  constexpr std::chrono::milliseconds kNoStopWindow{300};
+  ASSERT_TRUE(rig_.start());
+  auto opened = rig_.open();
+  ASSERT_TRUE(opened.has_value()) << describe(opened);
+  std::optional<Feed> feed{std::move(*opened)};
+  ImageCaller image{rig_, GetImageOptions{.deadline = 5000ms}};
+  ASSERT_TRUE(rig_.source.wait_for_take_calls(1, 1, 1000ms)) << "the get_image did not take";
+
+  feed->close();
+  feed.reset();
+  ASSERT_TRUE(wait_for([this] { return rig_.status().leases == 1U; }));
+  std::this_thread::sleep_for(kNoStopWindow);
+  EXPECT_EQ(rig_.status().leases, 1U) << "the destructor released the get_image lease";
+  EXPECT_EQ(count_entry(rig_.gateway_calls(), "stream_stop"), 0U);
+
+  rig_.source.inject(kFrameWidth, kFrameHeight);
+  const std::uint64_t injected = rig_.source.stats().frames_received;
+  image.join_within(kWaitLimit, "the get_image");
+  ASSERT_TRUE(image.result().has_value());
+  ASSERT_TRUE(image.result()->has_value()) << describe(*image.result());
+  EXPECT_EQ(image_seq(image.result()), injected);
+
+  ASSERT_TRUE(rig_.gateway.wait_for_call("stream_stop", kWaitLimit));
+  EXPECT_TRUE(wait_for([this] { return rig_.status().leases == 0U; }));
 }
 
 }  // namespace

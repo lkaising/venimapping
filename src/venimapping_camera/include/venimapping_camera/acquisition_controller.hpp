@@ -48,6 +48,12 @@ struct FeedOptions {
   std::chrono::milliseconds deadline{5000};
 };
 
+struct GetImageOptions {
+  // Covers the queue wait, the start sequence, and frame acceptance, not the later
+  // stream_stop (design sections 8 and 9).
+  std::chrono::milliseconds deadline{2000};
+};
+
 enum class StreamState : std::uint8_t {
   kIdle,
   kStreaming,
@@ -122,6 +128,10 @@ class AcquisitionController final {
 
   // Any thread. See design sections 8 and 9 for deadlines and refusals.
   [[nodiscard]] Expected<Feed> feed_open(const FeedOptions& options);
+
+  // Any thread. Returns a frame received after the request and accepted before the
+  // deadline, else kDeadlinePassed (design sections 8 and 9).
+  [[nodiscard]] Expected<ImageFrame> get_image(const GetImageOptions& options);
 
   // Any thread (design section 8).
   [[nodiscard]] ControllerStatus status() const;

@@ -302,9 +302,24 @@ TEST(ControllerStress, EmptyFeedAndBadOptions)
 
   EXPECT_TRUE(is_code(rig.open(FeedOptions{.deadline = 0ms}), AcquisitionCode::kDeadlinePassed));
   EXPECT_TRUE(is_code(rig.open(FeedOptions{.deadline = -5ms}), AcquisitionCode::kDeadlinePassed));
+  for (const std::chrono::milliseconds deadline : {0ms, -5ms}) {
+    const auto image = rig.get_image(GetImageOptions{.deadline = deadline});
+    EXPECT_TRUE(is_code(image, AcquisitionCode::kDeadlinePassed))
+        << deadline.count() << " ms: " << describe(image);
+  }
   // The data plane refuses a capacity outside 1 to 4.
   EXPECT_TRUE(is_code(rig.open(FeedOptions{.capacity = 0}), AcquisitionCode::kInvalidArgument));
   EXPECT_TRUE(is_code(rig.open(FeedOptions{.capacity = 5}), AcquisitionCode::kInvalidArgument));
+  // The serial worker took the expired requests before it answered the capacity refusals.
+  EXPECT_EQ(rig.source.subscriptions_opened(), opened_before);
+  EXPECT_EQ(count_entry(rig.gateway_calls(), "stream_start"), 1U);
+
+  rig.controller->shutdown();
+  for (const std::chrono::milliseconds deadline : {GetImageOptions{}.deadline, 0ms, -5ms}) {
+    const auto image = rig.get_image(GetImageOptions{.deadline = deadline});
+    EXPECT_TRUE(is_code(image, AcquisitionCode::kFeedClosed))
+        << deadline.count() << " ms after shutdown: " << describe(image);
+  }
   EXPECT_EQ(rig.source.subscriptions_opened(), opened_before);
   EXPECT_EQ(count_entry(rig.gateway_calls(), "stream_start"), 1U);
 }
@@ -767,9 +782,20 @@ struct ChaosRound {
   // Set after a shutdown() call returned. A later call must then see a closed controller.
   std::atomic<bool> shut_down{false};
   std::atomic<int> state_after_shutdown{0};
-  std::atomic<int> leases_over_one{0};
+  // One feed and one get image can each hold a lease.
+  std::atomic<int> leases_over_two{0};
+  // Live feed slots across both churn threads. A slot leaves the count before its close, so
+  // the count never runs ahead of the leases that the controller holds.
+  std::atomic<int> live_feeds{0};
+  std::atomic<int> feeds_over_one{0};
   std::atomic<int> open_after_shutdown{0};
   std::atomic<int> take_after_shutdown{0};
+  std::atomic<int> image_after_shutdown{0};
+};
+
+struct FeedSlot {
+  std::optional<Feed> feed;
+  bool live = false;
 };
 
 [[nodiscard]] int pick(std::mt19937& random, int low, int high)
@@ -777,8 +803,16 @@ struct ChaosRound {
   return std::uniform_int_distribution<int>{low, high}(random);
 }
 
+// Call before the slot closes its Feed, so a new grant cannot be counted first.
+void leave_live_count(ChaosRound& round, FeedSlot& slot)
+{
+  if (std::exchange(slot.live, false)) {
+    --round.live_feeds;
+  }
+}
+
 void open_chaos_feed(ChaosRound& round,
-                     std::optional<Feed>& slot,
+                     FeedSlot& slot,
                      std::mt19937& random,
                      bool closed_before)
 {
@@ -797,19 +831,33 @@ void open_chaos_feed(ChaosRound& round,
     ++round.open_after_shutdown;
   }
   if (opened) {
-    slot = std::move(*opened);
+    if (round.live_feeds.fetch_add(1) + 1 > 1) {
+      ++round.feeds_over_one;
+    }
+    leave_live_count(round, slot);
+    slot.feed = std::move(*opened);
+    slot.live = true;
   }
 }
 
-// Each Feed stays on its consumer thread to preserve its pull binding.
+void chaos_get_image(ChaosRound& round, std::mt19937& random, bool closed_before)
+{
+  const GetImageOptions options{.deadline = std::chrono::milliseconds{pick(random, -1, 60)}};
+  const auto image = round.rig.controller->get_image(options);
+  if (closed_before && !is_code(image, AcquisitionCode::kFeedClosed)) {
+    ++round.image_after_shutdown;
+  }
+}
+
+// Each Feed and each get_image stays on its consumer thread to preserve its pull binding.
 void churn_feeds(const std::stop_token& stop, ChaosRound& round, std::uint32_t seed)
 {
   std::mt19937 random{seed};
-  std::array<std::optional<Feed>, 2> feeds;
+  std::array<FeedSlot, 2> feeds;
   while (!stop.stop_requested()) {
     const bool closed_before = round.shut_down.load();
-    std::optional<Feed>& slot = feeds.at(static_cast<std::size_t>(pick(random, 0, 1)));
-    const int operation = pick(random, 0, 7);
+    FeedSlot& slot = feeds.at(static_cast<std::size_t>(pick(random, 0, 1)));
+    const int operation = pick(random, 0, 8);
     switch (operation) {
       case 0:
       case 1:
@@ -817,30 +865,38 @@ void churn_feeds(const std::stop_token& stop, ChaosRound& round, std::uint32_t s
         break;
       case 2:
       case 3:
-        if (slot) {
+        if (slot.feed) {
           const auto taken = operation == 2
-                                 ? slot->take(std::chrono::milliseconds{pick(random, 0, 10)})
-                                 : slot->try_take();
+                                 ? slot.feed->take(std::chrono::milliseconds{pick(random, 0, 10)})
+                                 : slot.feed->try_take();
           if (closed_before && !is_code(taken, AcquisitionCode::kFeedClosed)) {
             ++round.take_after_shutdown;
           }
         }
         break;
       case 4:
-        if (slot) {
-          static_cast<void>(slot->stats());
+        if (slot.feed) {
+          static_cast<void>(slot.feed->stats());
         }
         break;
       case 5:
-        if (slot) {
-          slot->close();
+        if (slot.feed) {
+          leave_live_count(round, slot);
+          slot.feed->close();
         }
         break;
       case 6:
-        feeds.at(0) = std::move(feeds.at(1));
+        // The move assignment closes the Feed in slot 0 first.
+        leave_live_count(round, feeds.at(0));
+        feeds.at(0).feed = std::move(feeds.at(1).feed);
+        feeds.at(0).live = std::exchange(feeds.at(1).live, false);
+        break;
+      case 7:
+        chaos_get_image(round, random, closed_before);
         break;
       default:
-        slot.reset();
+        leave_live_count(round, slot);
+        slot.feed.reset();
         break;
     }
   }
@@ -931,8 +987,8 @@ void watch_status(const std::stop_token& stop, ChaosRound& round)
     if (shut_down_seen && status.state != StreamState::kShutDown) {
       ++round.state_after_shutdown;
     }
-    if (status.leases > 1U) {
-      ++round.leases_over_one;
+    if (status.leases > 2U) {
+      ++round.leases_over_two;
     }
     shut_down_seen = shut_down_seen || status.state == StreamState::kShutDown;
     std::this_thread::yield();
@@ -977,9 +1033,11 @@ void run_chaos_round(int index)
   }
   // Each thread that used the controller has joined, so it can go away after this.
   EXPECT_EQ(round.state_after_shutdown.load(), 0) << "a status left kShutDown";
-  EXPECT_EQ(round.leases_over_one.load(), 0) << "a status showed more than one lease";
+  EXPECT_EQ(round.leases_over_two.load(), 0) << "a status showed more than two leases";
+  EXPECT_EQ(round.feeds_over_one.load(), 0) << "two feeds were open at once";
   EXPECT_EQ(round.open_after_shutdown.load(), 0) << "a feed_open after shutdown did not fail";
   EXPECT_EQ(round.take_after_shutdown.load(), 0) << "a take after shutdown did not fail";
+  EXPECT_EQ(round.image_after_shutdown.load(), 0) << "a get_image after shutdown did not fail";
   const ControllerStatus status = round.rig.status();
   EXPECT_EQ(status.state, StreamState::kShutDown);
   EXPECT_EQ(status.leases, 0U);
@@ -990,6 +1048,90 @@ TEST(ControllerStress, RandomizedChaos)
   for (int index = 0; index < kChaosRounds; ++index) {
     SCOPED_TRACE(std::format("round {}", index));
     ASSERT_NO_FATAL_FAILURE(run_chaos_round(index));
+  }
+}
+
+constexpr int kImageRaceRuns = 120;
+// Long enough that the second get_image queues behind the start of the first.
+constexpr std::chrono::milliseconds kImageRaceStart{20};
+// Far beyond the join limit, so only the shutdown can end a call in time.
+constexpr std::chrono::milliseconds kImageRaceDeadline{5000};
+
+struct ImageRaceCall {
+  std::atomic<bool> returned{false};
+  std::optional<Expected<ImageFrame>> result;
+};
+
+void run_get_image_shutdown_destroy(int run)
+{
+  // Even runs race a request that the worker still runs, odd runs a caller inside take.
+  const bool pending = run % 2 == 0;
+  // Half of the runs overlap a shutdown() on another thread with the destructor.
+  const bool explicit_shutdown = (run / 2) % 2 == 0;
+  Rig rig;
+  if (pending) {
+    rig.gateway.delay(GatewayMethod::kStreamStart, kImageRaceStart);
+  }
+  ASSERT_TRUE(rig.start());
+  std::optional<Expected<Feed>> warm;
+  if (!pending) {
+    warm.emplace(rig.open());
+    ASSERT_TRUE(warm->has_value()) << describe(*warm);
+  }
+  AcquisitionController* const controller = rig.controller.get();
+  ImageRaceCall first;
+  ImageRaceCall second;
+  const auto call = [controller](ImageRaceCall& target) {
+    target.result.emplace(controller->get_image(GetImageOptions{.deadline = kImageRaceDeadline}));
+    target.returned.store(true);
+  };
+
+  LimitedThread first_caller{[&] { call(first); }};
+  if (pending) {
+    ASSERT_TRUE(rig.gateway.wait_for_call("stream_start", kWaitLimit));
+  } else {
+    // The warm feed is subscription 0, so the get_image takes on subscription 1.
+    ASSERT_TRUE(rig.source.wait_for_take_calls(1, 1, kWaitLimit));
+  }
+  LimitedThread second_caller{[&] { call(second); }};
+  // A queued or returned second call no longer needs the controller object to begin.
+  spin_until(
+      [&] {
+        return second.returned.load() ||
+               detail::ControllerTestAccess::queued_requests(*controller) > 0U;
+      },
+      "the second get_image");
+  spin((run % 50) * 40);
+
+  std::optional<LimitedThread> stopper;
+  if (explicit_shutdown) {
+    stopper.emplace([controller] { controller->shutdown(); });
+    // kShutDown shows that shutdown() has pinned the control block, so destruction may overlap.
+    spin_until([controller] { return controller->status().state == StreamState::kShutDown; },
+               "the kShutDown status");
+  }
+  LimitedThread destroyer{[&rig] { rig.controller.reset(); }};
+  destroyer.join_within(kWaitLimit, "the controller destructor");
+  first_caller.join_within(kWaitLimit, "the first get_image");
+  second_caller.join_within(kWaitLimit, "the second get_image");
+  if (stopper) {
+    stopper->join_within(kWaitLimit, "shutdown");
+  }
+
+  // No frame arrives, so shutdown is the only way for the first call to end in time.
+  ASSERT_TRUE(first.result.has_value());
+  EXPECT_TRUE(is_code(*first.result, AcquisitionCode::kFeedClosed)) << describe(*first.result);
+  ASSERT_TRUE(second.result.has_value());
+  EXPECT_TRUE(is_code(*second.result, AcquisitionCode::kFeedClosed) ||
+              is_code(*second.result, AcquisitionCode::kRequestBusy))
+      << describe(*second.result);
+}
+
+TEST(ControllerStress, GetImageShutdownDestroyRace)
+{
+  for (int run = 0; run < kImageRaceRuns; ++run) {
+    SCOPED_TRACE(std::format("run {}", run));
+    ASSERT_NO_FATAL_FAILURE(run_get_image_shutdown_destroy(run));
   }
 }
 

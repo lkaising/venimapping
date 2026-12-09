@@ -216,6 +216,11 @@ Expected<Feed> Rig::open(const FeedOptions& options) const
   return controller->feed_open(options);
 }
 
+Expected<ImageFrame> Rig::get_image(const GetImageOptions& options) const
+{
+  return controller->get_image(options);
+}
+
 ControllerStatus Rig::status() const
 {
   return controller->status();
@@ -226,6 +231,41 @@ std::vector<std::string> Rig::gateway_calls() const
   auto calls = gateway.calls();
   std::erase_if(calls, [](const auto& entry) { return entry.starts_with("source "); });
   return calls;
+}
+
+ImageCaller::ImageCaller(const Rig& rig, GetImageOptions options)
+    : began_{SteadyClock::now()},
+      thread_{[this, controller = rig.controller.get(), options] {
+        auto result = controller->get_image(options);
+        returned_ = SteadyClock::now();
+        result_.emplace(std::move(result));
+      }}
+{
+}
+
+void ImageCaller::join_within(std::chrono::milliseconds limit, std::string_view what)
+{
+  thread_.join_within(limit, what);
+}
+
+const std::optional<Expected<ImageFrame>>& ImageCaller::result() const
+{
+  return result_;
+}
+
+SteadyClock::time_point ImageCaller::began() const
+{
+  return began_;
+}
+
+SteadyClock::duration ImageCaller::elapsed() const
+{
+  return returned_ - began_;
+}
+
+std::uint64_t image_seq(const std::optional<Expected<ImageFrame>>& result)
+{
+  return result.has_value() && result->has_value() ? (*result)->receive_seq() : 0U;
 }
 
 }  // namespace venimapping::camera::test_support

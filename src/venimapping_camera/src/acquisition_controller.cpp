@@ -88,6 +88,44 @@ using SteadyClock = std::chrono::steady_clock;
   return std::nullopt;
 }
 
+[[nodiscard]] Error deadline_passed_error()
+{
+  return acquisition_error(AcquisitionCode::kDeadlinePassed,
+                           "the get image deadline passed before a fresh frame was accepted");
+}
+
+// Runs on the caller thread with only the Feed, so a controller destroyed meanwhile is safe.
+// The steady clock at acceptance decides, because a frame carries no queue entry time.
+[[nodiscard]] Expected<ImageFrame> take_fresh(Feed& feed,
+                                              std::uint64_t cutoff,
+                                              SteadyClock::time_point deadline)
+{
+  while (true) {
+    const auto now = SteadyClock::now();
+    if (now >= deadline) {
+      return std::unexpected(deadline_passed_error());
+    }
+    // ceil keeps the wait at 1 ms or more, so take never acts as try_take here.
+    auto taken = feed.take(std::chrono::ceil<std::chrono::milliseconds>(deadline - now));
+    if (!taken) {
+      return std::unexpected(std::move(taken.error()));
+    }
+    std::optional<ImageFrame>& frame = *taken;
+    if (!frame.has_value()) {
+      continue;
+    }
+    const auto accepted_at = SteadyClock::now();
+    if (accepted_at >= deadline) {
+      return std::unexpected(deadline_passed_error());
+    }
+    // A frame at or below R took its sequence before the request and pushed after the link.
+    if (frame->receive_seq() <= cutoff) {
+      continue;
+    }
+    return std::move(*frame);
+  }
+}
+
 }  // namespace
 
 struct AcquisitionController::Impl {
@@ -97,11 +135,9 @@ struct AcquisitionController::Impl {
   {
   }
 
-  [[nodiscard]] Expected<Feed> open(LeaseKind kind,
-                                    std::size_t capacity,
-                                    std::chrono::milliseconds timeout) const
+  // Touches no Impl member after post_request(), so a caller may wait across destruction.
+  [[nodiscard]] Expected<Feed> post_and_wait(const std::shared_ptr<RequestState>& request) const
   {
-    auto request = std::make_shared<RequestState>(kind, capacity, deadline_after(timeout));
     bool posted = false;
     {
       // Pin ControlBlock across post_request() only; drop before wait().
@@ -165,7 +201,22 @@ void AcquisitionController::shutdown() noexcept
 
 Expected<Feed> AcquisitionController::feed_open(const FeedOptions& options)
 {
-  return impl_->open(LeaseKind::kFeed, options.capacity, options.deadline);
+  return impl_->post_and_wait(std::make_shared<RequestState>(
+      LeaseKind::kFeed, options.capacity, deadline_after(options.deadline)));
+}
+
+Expected<ImageFrame> AcquisitionController::get_image(const GetImageOptions& options)
+{
+  // One deadline for the worker request and the take loop (design section 8).
+  const auto deadline = deadline_after(options.deadline);
+  const auto request = std::make_shared<RequestState>(LeaseKind::kGetImage, 1, deadline);
+  auto delivered = impl_->post_and_wait(request);
+  if (!delivered) {
+    return std::unexpected(std::move(delivered.error()));
+  }
+  // The local Feed closes its subscription and posts the release before each return.
+  Feed feed{std::move(*delivered)};
+  return take_fresh(feed, request->cutoff(), deadline);
 }
 
 ControllerStatus AcquisitionController::status() const

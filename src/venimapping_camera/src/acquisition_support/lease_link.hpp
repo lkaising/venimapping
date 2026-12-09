@@ -48,6 +48,10 @@ struct RequestState {
   void deliver(Expected<Feed> value);
   void complete(Error error);
   [[nodiscard]] CheckPoint check_deadline();
+  // The worker records R before subscribe, so a get image skips frames in flight at the
+  // request (design section 8, "Get image").
+  void record_cutoff(std::uint64_t frames_received);
+  [[nodiscard]] std::uint64_t cutoff();
 
   const LeaseKind kind;
   const std::size_t capacity;
@@ -58,6 +62,7 @@ struct RequestState {
   // Guarded by mutex.
   RequestOutcome outcome = RequestOutcome::kPending;
   std::optional<Expected<Feed>> result;
+  std::uint64_t receive_cutoff = 0;
 };
 
 [[nodiscard]] CheckPoint check_point(RequestState* request, bool stop_requested);
