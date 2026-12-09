@@ -1120,7 +1120,7 @@ In `kStalled`:
 
 A stream with no user:
 
-1. The worker reads `frames_received` as its baseline at worker start, on every entry to `kIdle` (whether the stop is confirmed or not), and after each confirmed stop in `kIdle`. Without re-reading on unconfirmed `kIdle` entry, a no-user stop that fails with -3 repeats on every tick.
+1. The worker reads `frames_received` as its baseline at worker start and on every entry to `kIdle` (confirmed or not). It also re-reads the baseline after each confirmed stop in `kIdle` and on `kIdle -> kIdle` after a no-user stop fails with -3. Without this refresh, a -3 failure repeats on every tick.
 2. The no-user check runs only in `kIdle`. It never runs in `kWedged`, during a linger, or while a lease exists.
 3. On each tick in `kIdle`, the worker compares `frames_received` with the baseline. If it rose, the stop is no longer confirmed.
 4. A rise means that a stream runs with no user, for example after a reconnect. The worker calls `stream_stop()`.
@@ -1764,7 +1764,7 @@ Step 5 proves that the caller took N, skipped it, and made a second `take` befor
 
 `Controller.FrameAfterDeadlineRejected` steps:
 
-1. Open a feed on a local 5 Hz `Rig` (with fake `AcquisitionFrameRate` set to 5.0 before `start`, giving a 1000 ms silence threshold above the 350 ms wait and no corrective write), so the stream is warm. The feed is subscription 0.
+1. Open a feed on a local 5 Hz `Rig`, so the stream is warm. Set fake `AcquisitionFrameRate` to 5.0 before `start` for a 1000 ms silence threshold above the 350 ms wait and no corrective write. The feed is subscription 0.
 2. Call `arm_take_hold(1)`. The hold applies to subscription 1 when it opens.
 3. Call `get_image` with a 300 ms deadline on a second thread.
 4. Call `wait_until_take_held(1, 1000 ms)`. It must return true. The caller has started its first `take`.
@@ -1887,7 +1887,7 @@ Why the order is exact:
 
 A `start` with no row for a successful `init` in `kStopped` fails step 9. A result other than `kFeedClosed` fails it, and success on a shut-down controller also fails it. If `start` does not return by the step 9 limit, the test reports the failure and aborts, because the stuck thread cannot be joined.
 
-`[A]` The four lifecycle overlap tests run 20 times in sanitizer builds and at a reduced count (for example 2 or 3) in plain builds. With the short runtime deadline in `FeedOpenDeadline` and gate-based synchronization, the step 5 and step 6 controller suite finishes in under 9 s in plain builds. This keeps headroom under the step 7 exit gate of less than 30 s, which applies to the plain main run and the 5 plain repeat runs. Sanitizer runtimes are recorded for information only. A separate ROS-free target `test_acquisition_controller_stress` adds concurrency, regression, and fixed-seed chaos checks under ThreadSanitizer (`detect_deadlocks=1`) and AddressSanitizer, targeting under 20 s in plain builds.
+`[A]` The four lifecycle overlap tests run 20 times in sanitizer builds and at a reduced count (for example 2 or 3) in plain builds. With the short deadline in `FeedOpenDeadline` and gate-based synchronization, the step 5 and step 6 controller suite finishes in about 9 s in plain builds. That leaves headroom under the step 7 exit gate of less than 30 s. The gate applies to the plain main run and the 5 plain repeat runs. The report records sanitizer runtimes for information only. A separate ROS-free target `test_acquisition_controller_stress` adds concurrency, regression, and fixed-seed chaos checks under ThreadSanitizer (`detect_deadlocks=1`) and AddressSanitizer, targeting under 20 s in plain builds.
 
 ### Tier 2: adapter with ROS, no driver
 
@@ -2357,13 +2357,13 @@ Files:
 
 - `include/venimapping_camera/acquisition_controller.hpp`: comment-only edit on `ControllerOptions::linger` (no non-comment diff)
 - `src/acquisition_controller.cpp`: accept `options.linger >= 0 ms`, reject negative linger with `kInvalidArgument`, and pass `options.linger` to `StreamSession`
-- `src/acquisition_support/stream_session.hpp`, `.cpp` (and optional sibling `src/acquisition_support/stream_recovery.cpp`): worker-only and mutex-free. Implements absolute deadlines for the 100 ms tick, 250 ms poll, linger expiry, and reconnect fallback, the silence threshold, `kOutage`, `kConnectionUnknown`, `kStalled`, and `kFaulted`, the state rules for new requests, the reconnect path, the wedge poll and one confirmation stop for each change signal, the stop of a stream with no user, and linger with linger-silence handling
-- `CMakeLists.txt`: only add `src/acquisition_support/stream_recovery.cpp` to `add_library(venimapping_camera_acquisition ...)` if that file is created. Otherwise leave it unchanged
+- `src/acquisition_support/stream_session.hpp`, `.cpp` (and optional sibling `src/acquisition_support/stream_recovery.cpp`): worker-only and mutex-free. Implements absolute deadlines for the 100 ms tick, 250 ms poll, linger expiry, and reconnect fallback. Adds the silence threshold, `kOutage`, `kConnectionUnknown`, `kStalled`, `kFaulted`, and new-request state rules. Also adds the reconnect path, wedge poll and confirmation stop, no-user stop, and linger with linger-silence handling
+- `CMakeLists.txt`: add `src/acquisition_support/stream_recovery.cpp` to `add_library(venimapping_camera_acquisition ...)` only if you create that file. Otherwise leave it unchanged
 - `test/controller_recovery_test.cpp`: the 16 new step 7 `Controller.*` cases
 - `test/controller_leases_deadlines_test.cpp`: silence-threshold adjustments for `FrameAfterDeadlineRejected` and `ExpiredInQueue` only
 - `test/controller_lifecycle_test.cpp`: silence-threshold adjustment for `FeedCloseThenDestroy` only
 - `test/controller_test_support.hpp`, `.cpp`: shared helpers for step 7 cases, if needed
-- `test/acquisition_controller_stress_test.cpp`: update `OptionValidation` (reject `-1 ms`, accept positive linger), extend `RandomizedChaos` (linger on alternate rounds and `connection_status` results in the fault injector), and add `ControllerStress.SilenceThresholdScaling` and `ControllerStress.RecoveryLingerShutdownRace`
+- `test/acquisition_controller_stress_test.cpp`: update `OptionValidation` (reject `-1 ms`, accept positive linger) and extend `RandomizedChaos` (linger on alternate rounds and `connection_status` faults). Add `ControllerStress.SilenceThresholdScaling` and `ControllerStress.RecoveryLingerShutdownRace`
 
 The test fakes under `test/fakes/` stay read-only.
 
@@ -2372,7 +2372,7 @@ Exit check:
 1. These 16 cases pass: `StartFailClearsQueue`, `ConsumerDuringFailingStart`, `NoUserStopFails`, `WedgeCleared`, `WedgePollErrorKeepsWedge`, `WedgeConfirmMinus3`, `SilenceToOutage`, `ConnectionUnknown`, `RequestDuringOutage`, `ReconnectNewEpoch`, `ReconnectProfileChanged`, `ReconnectNoRestart`, `Stall`, `FaultedRetry`, `NoUserStreamStopped`, and `Linger`.
 2. All 43 step 5 and step 6 design cases and the 28 earlier cases still pass (59 exact `Controller.*` cases in `test_acquisition_controller`).
 3. `test_acquisition_controller_stress` passes all 22 required `ControllerStress.*` cases, including updated `OptionValidation`, updated `RandomizedChaos`, `ControllerStress.SilenceThresholdScaling`, and `ControllerStress.RecoveryLingerShutdownRace`.
-4. `test_acquisition_controller` runs in less than 30 s in the plain main `colcon test` run and in each of the 5 plain repeat runs. Sanitizer runtimes are recorded for information only.
+4. `test_acquisition_controller` runs in less than 30 s in the plain main `colcon test` run and in each of the 5 plain repeat runs. The report records sanitizer runtimes for information only.
 5. Both `test_acquisition_controller` and `test_acquisition_controller_stress` pass 5x repeats, ThreadSanitizer, and AddressSanitizer.
 6. `scripts/tidy.sh check` and `scripts/audit-includes.sh` pass with zero findings.
 
