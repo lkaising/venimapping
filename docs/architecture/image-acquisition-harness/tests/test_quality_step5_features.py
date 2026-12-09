@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import subprocess
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -1060,7 +1061,13 @@ def test_helper_aware_counts_on_all_52_real_step5_cases() -> None:
         "src/venimapping_camera/test/controller_test_support.hpp",
         "src/venimapping_camera/test/controller_test_support.cpp",
     ]
-    texts = {rel: (ROOT / rel).read_text() for rel in [*test_files, *support_files]}
+    # Pin to the Step 5 completion commit so later steps adding cases do not break this test.
+    texts = {
+        rel: subprocess.check_output(
+            ["git", "show", f"156f9de:{rel}"], cwd=ROOT, text=True
+        )
+        for rel in [*test_files, *support_files]
+    }
     counts = checks.helper_aware_assertion_counts(texts, support_files=support_files)
 
     controller_cases = [k for k in counts if k.startswith("Controller.")]

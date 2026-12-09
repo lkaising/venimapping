@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import subprocess
 import sys
 from pathlib import Path
 
@@ -154,9 +155,25 @@ def test_step6_prompts_are_blind_and_forbid_web_search():
 def test_step6_chaos_get_image_check():
     _, checks_mod, _ = load_step6()
     repo_root = ARCH.parents[1]
-    real_stress = (repo_root / checks_mod.STRESS_TEST).read_text()
-    real_support_hpp = (repo_root / checks_mod.TEST_SUPPORT_HPP).read_text()
-    real_support_cpp = (repo_root / checks_mod.TEST_SUPPORT_CPP).read_text()
+
+    def show_step5(rel: str) -> str:
+        return subprocess.check_output(
+            ["git", "show", f"156f9de:{rel}"], cwd=repo_root, text=True
+        )
+
+    real_stress = show_step5(checks_mod.STRESS_TEST)
+    real_support_hpp = show_step5(checks_mod.TEST_SUPPORT_HPP)
+    real_support_cpp = show_step5(checks_mod.TEST_SUPPORT_CPP)
+
+    # Merged Step 6 working tree calls get_image inside RandomizedChaos.
+    assert (
+        checks_mod.chaos_get_image_problems(
+            (repo_root / checks_mod.STRESS_TEST).read_text(),
+            (repo_root / checks_mod.TEST_SUPPORT_HPP).read_text(),
+            (repo_root / checks_mod.TEST_SUPPORT_CPP).read_text(),
+        )
+        == []
+    )
 
     # Step 5 stress file has no get_image call in RandomizedChaos.
     assert checks_mod.chaos_get_image_problems(
