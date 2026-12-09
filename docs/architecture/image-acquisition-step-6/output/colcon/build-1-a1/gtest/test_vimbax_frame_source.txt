@@ -1,0 +1,35 @@
+-- run_test.py: invoking following command in '/home/labuser/workspace/projects/venimapping-image-acq-step-6/build/venimapping_camera':
+ - /home/labuser/workspace/projects/venimapping-image-acq-step-6/build/venimapping_camera/test_vimbax_frame_source --gtest_output=xml:/home/labuser/workspace/projects/venimapping-image-acq-step-6/build/venimapping_camera/test_results/venimapping_camera/test_vimbax_frame_source.gtest.xml
+
+Running main() from /home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/src/gtest_main.cc
+[==========] Running 9 tests from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 9 tests from Adapter
+[ RUN      ] Adapter.TopicName
+[       OK ] Adapter.TopicName (12 ms)
+[ RUN      ] Adapter.EmptyNamespace
+[       OK ] Adapter.EmptyNamespace (3 ms)
+[ RUN      ] Adapter.QosMatches
+[       OK ] Adapter.QosMatches (4 ms)
+[ RUN      ] Adapter.QosIsBestEffort
+[       OK ] Adapter.QosIsBestEffort (4 ms)
+[ RUN      ] Adapter.Conversion
+[       OK ] Adapter.Conversion (4 ms)
+[ RUN      ] Adapter.SequenceAcrossDiscards
+[       OK ] Adapter.SequenceAcrossDiscards (20 ms)
+[ RUN      ] Adapter.StampBasis
+[       OK ] Adapter.StampBasis (14 ms)
+[ RUN      ] Adapter.NoPixelCopy
+[       OK ] Adapter.NoPixelCopy (14 ms)
+[ RUN      ] Adapter.TransportLostPresent
+[       OK ] Adapter.TransportLostPresent (4 ms)
+[----------] 9 tests from Adapter (82 ms total)
+
+[----------] Global test environment tear-down
+[==========] 9 tests from 1 test suite ran. (82 ms total)
+[  PASSED  ] 9 tests.
+
+
+-- run_test.py: return code 0
+-- run_test.py: inject classname prefix into gtest result file '/home/labuser/workspace/projects/venimapping-image-acq-step-6/build/venimapping_camera/test_results/venimapping_camera/test_vimbax_frame_source.gtest.xml'
+-- run_test.py: verify result file '/home/labuser/workspace/projects/venimapping-image-acq-step-6/build/venimapping_camera/test_results/venimapping_camera/test_vimbax_frame_source.gtest.xml'
