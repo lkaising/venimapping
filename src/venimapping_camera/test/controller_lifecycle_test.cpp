@@ -539,8 +539,10 @@ TEST_F(Controller, FeedCloseThenDestroy)
   ASSERT_TRUE(rig_.source.wait_for_take_calls(1, 1, 1000ms)) << "the get_image did not take";
 
   feed->close();
-  feed.reset();
+  // The worker clears the pending release before the destructor runs, so a second
+  // release from the destructor cannot merge into the first wake.
   ASSERT_TRUE(wait_for([this] { return rig_.status().leases == 1U; }));
+  feed.reset();
   std::this_thread::sleep_for(kNoStopWindow);
   EXPECT_EQ(rig_.status().leases, 1U) << "the destructor released the get_image lease";
   EXPECT_EQ(count_entry(rig_.gateway_calls(), "stream_stop"), 0U);

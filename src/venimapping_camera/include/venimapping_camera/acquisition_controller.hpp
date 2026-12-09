@@ -129,8 +129,9 @@ class AcquisitionController final {
   // Any thread. See design sections 8 and 9 for deadlines and refusals.
   [[nodiscard]] Expected<Feed> feed_open(const FeedOptions& options);
 
-  // Any thread. Returns a frame received after the request and accepted before the
-  // deadline, else kDeadlinePassed (design sections 8 and 9).
+  // Any thread. A returned frame came after the request and was accepted before the
+  // deadline. Expiry gives kDeadlinePassed. Refusals, shutdown, and stream errors give
+  // the other codes of design section 9.
   [[nodiscard]] Expected<ImageFrame> get_image(const GetImageOptions& options);
 
   // Any thread (design section 8).

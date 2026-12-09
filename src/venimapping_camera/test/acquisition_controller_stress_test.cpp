@@ -298,6 +298,10 @@ TEST(ControllerStress, EmptyFeedAndBadOptions)
 
   live.close();
   ASSERT_TRUE(wait_for([&rig] { return rig.status().leases == 0U; }));
+  // The data plane refuses a capacity outside 1 to 4. The serial worker answers this
+  // refusal after the stop of the last release, so the log is complete here.
+  EXPECT_TRUE(is_code(rig.open(FeedOptions{.capacity = 0}), AcquisitionCode::kInvalidArgument));
+  const auto log_before = rig.gateway.calls();
   const std::size_t opened_before = rig.source.subscriptions_opened();
 
   EXPECT_TRUE(is_code(rig.open(FeedOptions{.deadline = 0ms}), AcquisitionCode::kDeadlinePassed));
@@ -307,10 +311,12 @@ TEST(ControllerStress, EmptyFeedAndBadOptions)
     EXPECT_TRUE(is_code(image, AcquisitionCode::kDeadlinePassed))
         << deadline.count() << " ms: " << describe(image);
   }
-  // The data plane refuses a capacity outside 1 to 4.
-  EXPECT_TRUE(is_code(rig.open(FeedOptions{.capacity = 0}), AcquisitionCode::kInvalidArgument));
   EXPECT_TRUE(is_code(rig.open(FeedOptions{.capacity = 5}), AcquisitionCode::kInvalidArgument));
-  // The serial worker took the expired requests before it answered the capacity refusals.
+  // The serial worker took the expired requests before it answered this refusal. Only the
+  // refused subscribe follows the earlier log.
+  auto expected_log = log_before;
+  expected_log.emplace_back("source subscribe 5");
+  EXPECT_EQ(rig.gateway.calls(), expected_log) << "an expired request caused a call";
   EXPECT_EQ(rig.source.subscriptions_opened(), opened_before);
   EXPECT_EQ(count_entry(rig.gateway_calls(), "stream_start"), 1U);
 
@@ -776,6 +782,8 @@ constexpr std::uint32_t kChaosSeed = 20261207;
 constexpr int kChaosRounds = 8;
 // Wall time of the churn in one round. No check reads a time.
 constexpr std::chrono::milliseconds kChaosChurn{150};
+// A round takes about 250 ms. The limit allows a slow sanitizer build.
+constexpr std::chrono::milliseconds kChaosRoundLimit{20000};
 
 struct ChaosRound {
   Rig rig;
@@ -791,6 +799,11 @@ struct ChaosRound {
   std::atomic<int> open_after_shutdown{0};
   std::atomic<int> take_after_shutdown{0};
   std::atomic<int> image_after_shutdown{0};
+  // A get image lease ends before its call returns, and the worker reads the next R after
+  // that release. So two results with one receive_seq show two get image leases at once.
+  std::mutex image_mutex;
+  std::vector<std::uint64_t> image_seqs;
+  std::atomic<int> images_over_one{0};
 };
 
 struct FeedSlot {
@@ -846,6 +859,14 @@ void chaos_get_image(ChaosRound& round, std::mt19937& random, bool closed_before
   const auto image = round.rig.controller->get_image(options);
   if (closed_before && !is_code(image, AcquisitionCode::kFeedClosed)) {
     ++round.image_after_shutdown;
+  }
+  if (image) {
+    const std::uint64_t seq = image->receive_seq();
+    const std::lock_guard lock{round.image_mutex};
+    if (std::ranges::find(round.image_seqs, seq) != round.image_seqs.end()) {
+      ++round.images_over_one;
+    }
+    round.image_seqs.push_back(seq);
   }
 }
 
@@ -1028,6 +1049,9 @@ void run_chaos_round(int index)
     stoppers.emplace_back(stop_after, 0ms);
     stop_after(0ms);
     stoppers.clear();
+    // The churn threads can miss the time after shutdown, so each round makes this call.
+    const auto late_image = round.rig.controller->get_image(GetImageOptions{});
+    EXPECT_TRUE(is_code(late_image, AcquisitionCode::kFeedClosed)) << describe(late_image);
     // The users keep calling into the shut-down controller for a short time.
     std::this_thread::sleep_for(20ms);
   }
@@ -1038,6 +1062,7 @@ void run_chaos_round(int index)
   EXPECT_EQ(round.open_after_shutdown.load(), 0) << "a feed_open after shutdown did not fail";
   EXPECT_EQ(round.take_after_shutdown.load(), 0) << "a take after shutdown did not fail";
   EXPECT_EQ(round.image_after_shutdown.load(), 0) << "a get_image after shutdown did not fail";
+  EXPECT_EQ(round.images_over_one.load(), 0) << "two get_image calls returned one frame";
   const ControllerStatus status = round.rig.status();
   EXPECT_EQ(status.state, StreamState::kShutDown);
   EXPECT_EQ(status.leases, 0U);
@@ -1046,14 +1071,17 @@ void run_chaos_round(int index)
 TEST(ControllerStress, RandomizedChaos)
 {
   for (int index = 0; index < kChaosRounds; ++index) {
-    SCOPED_TRACE(std::format("round {}", index));
-    ASSERT_NO_FATAL_FAILURE(run_chaos_round(index));
+    // A stuck call fails the round at this join limit, and does not hang the test.
+    LimitedThread round_thread{[index] {
+      SCOPED_TRACE(std::format("round {}", index));
+      run_chaos_round(index);
+    }};
+    round_thread.join_within(kChaosRoundLimit, "the chaos round");
+    ASSERT_FALSE(HasFatalFailure()) << "round " << index;
   }
 }
 
 constexpr int kImageRaceRuns = 120;
-// Long enough that the second get_image queues behind the start of the first.
-constexpr std::chrono::milliseconds kImageRaceStart{20};
 // Far beyond the join limit, so only the shutdown can end a call in time.
 constexpr std::chrono::milliseconds kImageRaceDeadline{5000};
 
@@ -1069,8 +1097,12 @@ void run_get_image_shutdown_destroy(int run)
   // Half of the runs overlap a shutdown() on another thread with the destructor.
   const bool explicit_shutdown = (run / 2) % 2 == 0;
   Rig rig;
+  // The first request stays in stream_start until the teardown has begun, so both
+  // requests are still with the worker when the teardown starts.
+  const auto start_gate = std::make_shared<Gate>();
   if (pending) {
-    rig.gateway.delay(GatewayMethod::kStreamStart, kImageRaceStart);
+    rig.gateway.on_stream_start(
+        [start_gate] { start_gate->pass(kWaitLimit, "the stream_start gate did not open"); });
   }
   ASSERT_TRUE(rig.start());
   std::optional<Expected<Feed>> warm;
@@ -1094,13 +1126,20 @@ void run_get_image_shutdown_destroy(int run)
     ASSERT_TRUE(rig.source.wait_for_take_calls(1, 1, kWaitLimit));
   }
   LimitedThread second_caller{[&] { call(second); }};
-  // A queued or returned second call no longer needs the controller object to begin.
-  spin_until(
-      [&] {
-        return second.returned.load() ||
-               detail::ControllerTestAccess::queued_requests(*controller) > 0U;
-      },
-      "the second get_image");
+  if (pending) {
+    // The worker waits in stream_start, so the second request stays in the queue.
+    spin_until(
+        [controller] { return detail::ControllerTestAccess::queued_requests(*controller) == 1U; },
+        "the queued second get_image");
+  } else {
+    // A queued or returned second call no longer needs the controller object to begin.
+    spin_until(
+        [&] {
+          return second.returned.load() ||
+                 detail::ControllerTestAccess::queued_requests(*controller) > 0U;
+        },
+        "the second get_image");
+  }
   spin((run % 50) * 40);
 
   std::optional<LimitedThread> stopper;
@@ -1110,7 +1149,16 @@ void run_get_image_shutdown_destroy(int run)
     spin_until([controller] { return controller->status().state == StreamState::kShutDown; },
                "the kShutDown status");
   }
-  LimitedThread destroyer{[&rig] { rig.controller.reset(); }};
+  std::atomic<bool> tearing_down{false};
+  LimitedThread destroyer{[&rig, &tearing_down] {
+    tearing_down.store(true);
+    rig.controller.reset();
+  }};
+  if (pending) {
+    spin_until([&tearing_down] { return tearing_down.load(); }, "the teardown start");
+    spin((run % 50) * 40);
+    start_gate->open();
+  }
   destroyer.join_within(kWaitLimit, "the controller destructor");
   first_caller.join_within(kWaitLimit, "the first get_image");
   second_caller.join_within(kWaitLimit, "the second get_image");
@@ -1122,9 +1170,15 @@ void run_get_image_shutdown_destroy(int run)
   ASSERT_TRUE(first.result.has_value());
   EXPECT_TRUE(is_code(*first.result, AcquisitionCode::kFeedClosed)) << describe(*first.result);
   ASSERT_TRUE(second.result.has_value());
-  EXPECT_TRUE(is_code(*second.result, AcquisitionCode::kFeedClosed) ||
-              is_code(*second.result, AcquisitionCode::kRequestBusy))
-      << describe(*second.result);
+  // With kShutDown seen before the gate opened, the queued second request cannot meet a lease.
+  if (pending && explicit_shutdown) {
+    EXPECT_TRUE(is_code(*second.result, AcquisitionCode::kFeedClosed))
+        << describe(*second.result);
+  } else {
+    EXPECT_TRUE(is_code(*second.result, AcquisitionCode::kFeedClosed) ||
+                is_code(*second.result, AcquisitionCode::kRequestBusy))
+        << describe(*second.result);
+  }
 }
 
 TEST(ControllerStress, GetImageShutdownDestroyRace)
