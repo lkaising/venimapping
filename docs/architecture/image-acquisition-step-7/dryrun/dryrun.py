@@ -368,6 +368,13 @@ def units_scenario(root: Path, c: Checks) -> None:
         "  std::chrono::milliseconds linger{10};",
         1,
     )
+    spliced_edit = base_header.replace(
+        "  // Step 5 accepts only zero linger (design sections 8 and 13).\n"
+        "  std::chrono::milliseconds linger{0};",
+        "  // Step 7 comment \\\n"
+        "  std::chrono::milliseconds linger{0};",
+        1,
+    )
     c.check(
         checks.header_comment_only_problems(base_header, comment_edit) == [],
         "units: comment-only header edit passes header-scope",
@@ -375,6 +382,10 @@ def units_scenario(root: Path, c: Checks) -> None:
     c.check(
         bool(checks.header_comment_only_problems(base_header, code_edit)),
         "units: non-comment header edit fails header-scope",
+    )
+    c.check(
+        bool(checks.header_comment_only_problems(base_header, spliced_edit)),
+        "units: line-spliced // comment deleting code fails header-scope",
     )
 
     good_xml = root / "good.xml"

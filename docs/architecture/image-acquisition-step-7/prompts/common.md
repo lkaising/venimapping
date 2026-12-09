@@ -14,11 +14,11 @@ The design is the specification. Read these design sections before you work:
 3. Section 11, "Testing": "Fakes" and "Tier 1: `AcquisitionController`",
    including the numbered steps for `Controller.ConsumerDuringFailingStart` and
    `Controller.FrameAfterDeadlineRejected`.
-4. Section 8, "Control plane": "Public interface", "Controller threads",
-   "Requests and deadlines", "Lifecycle and shutdown", "Stream states and new
-   requests", "Leases and the stream lifecycle", "Start sequence",
-   "Configuration order and readback", "Start and stop failure recovery", and
-   "Silence, outage, and reconnect".
+4. Section 8, "Control plane": read "Public interface", "Controller threads",
+   "Requests and deadlines", "Lifecycle and shutdown", and "Stream states and
+   new requests". Also read "Leases and the stream lifecycle", "Start
+   sequence", "Configuration order and readback", "Start and stop failure
+   recovery", and "Silence, outage, and reconnect".
 5. Section 9, "Error vocabulary": "Error values" and "Caller pattern".
 6. Section 7, "Data plane": "Admission and loss reporting".
 7. Section 14, "Deferred scope", and section 15, "L6. Cold get image latency
@@ -38,10 +38,11 @@ In scope:
    `include/venimapping_camera/acquisition_controller.hpp`.
 3. `linger >= 0 ms` validation in `src/acquisition_controller.cpp` and passing
    `options.linger` to `StreamSession`.
-4. Worker-only, mutex-free implementation in `StreamSession` of absolute
-   deadlines, the 100 ms tick, silence detection, linger and linger-silence
-   handling, `kOutage`, `kConnectionUnknown`, `kStalled`, `kFaulted` retry,
-   reconnect, `kWedged` polling and confirmation stop, and no-user stream stop.
+4. Worker-only, mutex-free implementation in `StreamSession`. Add absolute
+   deadlines, the 100 ms tick, silence detection, and linger with
+   linger-silence handling. Also add `kOutage`, `kConnectionUnknown`,
+   `kStalled`, `kFaulted` retry, reconnect, `kWedged` polling and confirmation
+   stop, and no-user stream stop.
 5. The 16 new `Controller.*` cases in `test/controller_recovery_test.cpp` (59
    exact cases in `test_acquisition_controller`) and silence-threshold
    adjustments to `FrameAfterDeadlineRejected`, `ExpiredInQueue`, and

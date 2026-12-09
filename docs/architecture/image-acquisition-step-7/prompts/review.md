@@ -27,35 +27,38 @@ Check these items:
       lock-free `LeaseLink`).
 2. Worker loop and amendments 3a to 3f:
    1. Amendment 3a: `idle_frames_baseline_` re-reads `frames_received` at
-      worker start, at EVERY entry to `kIdle` (confirmed or not, including a
-      no-user stop failing with -3), and after confirmed stops in `kIdle`.
+      worker start, at EVERY entry to `kIdle`, and after confirmed stops in
+      `kIdle`. This includes unconfirmed `kIdle` entry and a `kIdle -> kIdle`
+      transition after a no-user stop fails with -3.
    2. Amendment 3b: no-user check runs ONLY in `kIdle`, never in `kWedged`,
       during linger, or with leases.
    3. Amendment 3c: silence checks run ONLY in `kStreaming` (including linger),
       never in `kStalled`, `kFaulted`, `kOutage`, `kConnectionUnknown`, or
       `kWedged`.
    4. Amendment 3d: after reconnect step 4 calls `open_admission`, the
-      `connection_status` poll stops while waiting for the first frame or the
-      step-6 fallback, and resumes only after step-3 readback failure or step-4
-      match failure. First-frame promotion checks
-      `frames_admitted > admitted_at_open_` (recorded right before
-      `open_admission`). Reconnect step 5 reuses the first readback without a
-      duplicate readback.
+      `connection_status` poll stops while waiting for the first frame or
+      step-6 fallback. Polling resumes only after step-3 readback failure or
+      step-4 match failure. First-frame promotion checks
+      `frames_admitted > admitted_at_open_` (read right before
+      `open_admission`) and runs before step-6 fallback fires. Reconnect step 5
+      reuses the first readback without a duplicate readback.
    5. Amendment 3e: tick, poll, linger, and fallback use absolute deadlines.
       The worker waits until the earliest active deadline. Request and release
       wakes do not push the tick back. Releases and requests run BEFORE tick
-      and timer work in each loop iteration.
+      and timer work in each loop. After `handle_request()`, pending releases
+      (such as an abandoned `Feed` in `FeedOpenDeadline` or `DeadlinePassed`)
+      drain before tick and timer work.
    6. Amendment 3f: linger starts only on last release from `kStreaming`.
       Silence during linger calls `close_admission()`, cancels linger, calls
       `connection_status()`, stops only on `true` (with failure recovery), and
       enters `kIdle` unconfirmed otherwise.
 3. Recovery paths (`kStalled`, `kWedged`, `kFaulted`, shutdown):
    1. After the `kStalled` stop/start cycle succeeds, state stays `kStalled`
-      until a frame is admitted (`frames_admitted > admitted_at_open_`).
-   2. First `kWedged` poll is scheduled at `now + 250 ms` (not immediately).
-      Each change signal makes exactly one confirmation `stream_stop()` that
-      never enters `kOutage` on -3, never runs reconciliation stop, and never
-      overwrites `last_error`.
+      until a frame enters admission (`frames_admitted > admitted_at_open_`).
+   2. The worker schedules the first `kWedged` poll at `now + 250 ms` (not on
+      entry). Each change signal makes exactly one confirmation
+      `stream_stop()` that never enters `kOutage` on -3, never runs
+      reconciliation stop, and never overwrites `last_error`.
    3. Recovery failures at readback or steps 4 to 6 enter the right state
       (step 3 poll state for reconnect readback, `kFaulted` otherwise) and
       record `last_error`.
@@ -68,13 +71,14 @@ Check these items:
       `start()`. `ExpiredInQueue` injects one frame in `on_stream_start`. Each
       has a one-line comment explaining the silence-threshold reason.
    2. All 16 step 7 cases exist in `test/controller_recovery_test.cpp` with
-      exact names and follow section 11, including all 8 numbered steps of
-      `ConsumerDuringFailingStart` (with a self-disarming `on_stream_start`),
-      counted scripting synced on `connection_status` count in
-      `RequestDuringOutage`, and old-stamp discard in `ReconnectNewEpoch`.
-   3. No design-specified duration (`Stall` 1 s, `WedgePollErrorKeepsWedge`
-      1 s, `Linger` 500 ms, the 300 ms windows) was shortened, and the 50 ms
-      tolerance (`kTolerance`) was not loosened.
+      exact names and follow section 11. Check all 8 numbered steps of
+      `ConsumerDuringFailingStart` with a self-disarming `on_stream_start`.
+      Check counted scripting synced on `connection_status` count in
+      `RequestDuringOutage`, and check old-stamp discard in
+      `ReconnectNewEpoch`.
+   3. The tests keep every design-specified duration (`Stall` 1 s,
+      `WedgePollErrorKeepsWedge` 1 s, `Linger` 500 ms, and the 300 ms windows).
+      The tests also keep the 50 ms timing tolerance (`kTolerance`).
    4. For each step 7 case, ask: would this test fail if the code had the fault
       in its "Guards against" column? A test that would still pass is a finding.
 5. Stress tests (22 required `ControllerStress.*` cases):
@@ -86,12 +90,11 @@ Check these items:
       fixed run counts and bounded waits.
    4. `RandomizedChaos` adds linger on alternate rounds and `connection_status`
       faults, keeps `get_image` and all invariants, and has no frame pauses of
-      250 ms or more. (Hitting no-user stop on idle ticks is expected.)
+      250 ms or more. Hitting no-user stop on idle ticks is expected behavior.
 6. Scope and static rules:
-   1. No edit outside the 12 writable files. Fakes and `installed_consumer` are
-      untouched. `CMakeLists.txt` is unchanged unless optional
-      `stream_recovery.cpp` was created and added to
-      `venimapping_camera_acquisition`.
+   1. No edit outside the 12 writable files. Fakes and `installed_consumer`
+      stay untouched. `CMakeLists.txt` changes only if Claude created optional
+      `stream_recovery.cpp` and added it to `venimapping_camera_acquisition`.
    2. Every wait in a test has a bounded timeout. No test detects a sanitizer
       to skip a case or relax its checks or limits. No `NOLINT`, no warning
       pragmas, no `DISABLED_`, no `GTEST_SKIP`.

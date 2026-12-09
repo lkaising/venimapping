@@ -63,16 +63,23 @@ Follow these strict file guards:
    3. Wait with `control_->wait_until(earliest)` where `earliest` is the
       minimum of the tick deadline and all active timer deadlines.
    4. Do not push the tick deadline back when a request or release wakes the
-      worker. Advance the tick deadline only when `now >= next_tick_`.
-   5. In each loop iteration, check `wake.stop` first. Then process releases,
-      then handle `wake.request`, BEFORE tick and timer work. Check
-      `control_->stop_requested()` before running tick and timer work.
+      worker. Advance `next_tick_` past `now` only when `now >= next_tick_`.
+      Never run a burst of catch-up ticks after a slow gateway call.
+   5. In each loop iteration, check `wake.stop` first. Next, process releases.
+      Then handle `wake.request`. After `handle_request()`, drain
+      `process_releases()` again before tick and timer work. An abandoned
+      `Feed` delivery posts its release during `handle_request()`, so running
+      silence checks before that drain breaks `FeedOpenDeadline` and
+      `DeadlinePassed`. Check `control_->stop_requested()` before tick and
+      timer work.
 3. No-user stream stop (`kIdle` only):
    1. Read `idle_frames_baseline_ = frames_.stats().frames_received` at worker
-      start (`serve()` entry), on EVERY entry to `kIdle` (whether
-      `stop_confirmed_` is true or false), and after each confirmed stop in
-      `kIdle`. Without re-reading on unconfirmed `kIdle` entry, a no-user stop
-      that fails with -3 repeats on every tick.
+      start (`serve()` entry). Re-read it on EVERY entry to `kIdle`, whether
+      `stop_confirmed_` is true or false, and after each confirmed stop in
+      `kIdle`. Also re-read it on a `kIdle -> kIdle` transition after a
+      no-user stop fails with -3. Do not early-return on `next == state_`
+      before refreshing the baseline. Without this refresh, a -3 failure
+      repeats on every tick.
    2. Run the no-user check ONLY in `kIdle`. Never run it in `kWedged`, during
       a linger, or while a lease exists.
    3. On a tick in `kIdle`, if `frames_.stats().frames_received` rose above the
@@ -102,17 +109,18 @@ Follow these strict file guards:
    3. A new request during a linger attaches in `kStreaming` and cancels the
       linger deadline.
    4. At the linger deadline with no lease, cancel the linger and run the
-      normal last-release stop (`close_admission()`, `stream_stop()` if
-      unconfirmed, `kIdle` on success, failure recovery on error).
-   5. If silence fires during a linger with no lease: call `close_admission()`,
+      normal last-release stop. That stop calls `close_admission()`, calls
+      `stream_stop()` if unconfirmed, enters `kIdle` on success, and runs
+      failure recovery on error.
+   5. If silence fires during a linger with no lease, call `close_admission()`,
       cancel the linger, and call `connection_status()`. On `true`, call
       `stream_stop()` (running failure recovery on failure) and enter `kIdle`
       on success. On any other result (`false`, -3, or error), enter `kIdle`
       with `stop_confirmed_ = false` and make no `stream_stop()` call.
 6. `kStalled` cycle and promotion:
-   1. In `kStalled`, admission was closed before `connection_status()`. Call
-      `stream_stop()`. On failure, run `recover_from_stream_failure`. On
-      success, set `stop_confirmed_ = true`.
+   1. Admission closes before `connection_status()` returns `true`. In
+      `kStalled`, call `stream_stop()`. On failure, run
+      `recover_from_stream_failure`. On success, set `stop_confirmed_ = true`.
    2. Run the start sequence with `request = nullptr`. Read
       `admitted_at_open_ = frames_.stats().frames_admitted` right before
       `open_admission`.
@@ -143,19 +151,21 @@ Follow these strict file guards:
       epoch, STOP the `connection_status()` poll, and set the step-6 fallback
       deadline to `admission_opened_at_ + threshold`.
    6. Step 5 (a value differs in step 2): continue the start sequence from that
-      first readback without a duplicate readback (confirmed stop if needed,
-      corrective writes, second readback, format and mismatch checks, match
-      wait, `open_admission`, `stream_start`). Cancel poll and fallback. On
-      success, set `kStreaming`. On second readback error, follow step 3. On
-      steps 4 to 6 failure, enter `kFaulted`. On stream error, run failure
-      recovery.
+      first readback without a duplicate readback. Run the confirmed stop if
+      needed, corrective writes, second readback, format and mismatch checks,
+      match wait, `open_admission`, and `stream_start`. Cancel poll and
+      fallback. On success, set `kStreaming`. On second readback error, follow
+      step 3. On steps 4 to 6 failure, enter `kFaulted`. On stream error, run
+      failure recovery.
    7. Step 7 (first frame after step 4): while waiting in `kOutage` or
-      `kConnectionUnknown` with admission open, if
-      `frames_.stats().frames_admitted > admitted_at_open_`, cancel the
-      fallback and set `kStreaming`.
-   8. Step 6 (fallback deadline expires before any admitted frame): cancel
-      fallback, call `close_admission()`, and run the full start sequence once.
-      On success, set `kStreaming` (step 8: silence runs again from the new
+      `kConnectionUnknown` with admission open, check
+      `frames_.stats().frames_admitted > admitted_at_open_`. If true, cancel
+      the fallback and set `kStreaming`.
+   8. Step 6 (fallback deadline expires): check step 7
+      (`frames_.stats().frames_admitted > admitted_at_open_`) FIRST before
+      firing fallback. If no frame arrived, cancel fallback, call
+      `close_admission()`, and run the full start sequence once. On success,
+      set `kStreaming` (step 8: silence runs again from the new
       `open_admission` time). Handle readback, steps 4 to 6, and stream errors
       as in step 5.
 8. `kWedged` poll and confirmation stop:
@@ -197,11 +207,11 @@ All files under `test/fakes/` stay read-only. Follow these exact behaviors of
 4. `on_stream_start` and `on_stream_stop` are persistent until replaced.
    `Controller.ConsumerDuringFailingStart` MUST use a self-disarming callback
    so it fires on the failing stall `stream_start` only.
-5. `Controller.RequestDuringOutage` MUST use counted scripting: script exactly
-   `k` non-`true` `connection_status` results and synchronize on
-   `gateway.wait_for_call_count("connection_status", ...)` so the script does
-   not drain early during the first 500 ms run and does not delay the second
-   run's 200 ms reconnect.
+5. `Controller.RequestDuringOutage` MUST use counted scripting. Script exactly
+   `k` non-`true` `connection_status` results and sync on
+   `gateway.wait_for_call_count("connection_status", ...)`. This keeps the
+   script from draining during the first 500 ms run and prevents delay in the
+   second run's 200 ms reconnect.
 6. `FakeFrameSource::inject(w, h)` without a stamp advances `TestClock` by
    1 ms. To test old-stamp discard in `ReconnectNewEpoch`, save
    `clock.realtime_ns()` before reconnect's `open_admission` and pass it as
@@ -210,11 +220,12 @@ All files under `test/fakes/` stay read-only. Follow these exact behaviors of
 ## Adjusted step 5 and step 6 tests
 
 Add a one-line comment in each adjusted test explaining the silence-threshold
-reason:
+reason. Keep `TEST_F(Controller, ...)` on all three tests (GoogleTest forbids
+mixing `TEST` and `TEST_F` in the `Controller` suite):
 
 1. `test/controller_leases_deadlines_test.cpp`:
    1. `Controller.FrameAfterDeadlineRejected`: use a local `Rig` with
-      `frame_rate_hz = 5.0` (1000 ms silence threshold) and call
+      `frame_rate_hz = 5.0` (1000 ms silence threshold). Call
       `rig.gateway.set_float("AcquisitionFrameRate", 5.0)` before `rig.start()`
       so no corrective write or `stream_stop` appears. Keep all 8 numbered
       steps intact.
@@ -222,7 +233,7 @@ reason:
       silence does not fire right after the 1 s `stream_start` block.
 2. `test/controller_lifecycle_test.cpp`:
    1. `Controller.FeedCloseThenDestroy`: use a local `Rig` with
-      `frame_rate_hz = 5.0` (1000 ms silence threshold) and call
+      `frame_rate_hz = 5.0` (1000 ms silence threshold). Call
       `rig.gateway.set_float("AcquisitionFrameRate", 5.0)` before `rig.start()`
       so no corrective write or `stream_stop` appears. Keep the 300 ms no-stop
       window intact.
@@ -254,14 +265,14 @@ reason:
 2. In `test/acquisition_controller_stress_test.cpp`, keep all 20 existing cases
    passing (with updates below) and add 2 new required cases (22 total):
    1. Update `ControllerStress.OptionValidation`: replace the rejected `1ms`
-      linger case with `-1ms` rejected with `kInvalidArgument`, and verify that
-      a positive linger is accepted by `AcquisitionController::create`.
+      linger case with `-1ms` rejected with `kInvalidArgument`. Verify that
+      `AcquisitionController::create` accepts a positive linger.
    2. Update `ControllerStress.RandomizedChaos`: enable positive linger on
       alternate rounds and add `connection_status` results (`false`, -3,
       timeout, `true`) to `inject_faults`. Do not add frame pauses of 250 ms or
-      more (rounds are 150 ms). Note that chaos now hits the no-user stop on
-      every idle tick because `inject_frames` runs every 1 ms. That is expected
-      behavior. Keep `get_image` and all existing invariants intact.
+      more (rounds are 150 ms). Chaos now hits the no-user stop on every idle
+      tick because `inject_frames` runs every 1 ms. That is expected behavior.
+      Keep `get_image` and all existing invariants intact.
    3. Add `ControllerStress.SilenceThresholdScaling`: verify the
       `max(250 ms, 5 x frame period)` silence threshold across multiple frame
       rates (setting matching fake `AcquisitionFrameRate` before `start()`)

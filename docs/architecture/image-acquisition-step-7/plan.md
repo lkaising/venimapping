@@ -27,7 +27,7 @@ Logan made these decisions for step 7.
    mutex-free. All fakes under `test/fakes/` and `test/installed_consumer/` stay
    read-only.
 2. Step 5 and step 6 test adjustments: three existing cases adjust for the live
-   250 ms silence threshold, each with a one-line comment stating the reason.
+   250 ms silence threshold. Each gets a one-line comment explaining the reason.
    `FrameAfterDeadlineRejected` and `FeedCloseThenDestroy` use a local 5 Hz
    `Rig` and call `gateway.set_float("AcquisitionFrameRate", 5.0)` before
    `start()` so no corrective write or `stream_stop` appears. `ExpiredInQueue`
@@ -52,10 +52,10 @@ Logan made these decisions for step 7.
    targeting total stress runtime under 20 s in plain builds.
 5. Runtime gate and verification: `controller-runtime` enforces `< 30.0 s` on
    `test_acquisition_controller.gtest.xml` in the plain main run and all 5 plain
-   repeat runs. Sanitizer runtimes are recorded in the report for information
-   only. Prompts forbid shortening design-specified durations or loosening the
-   50 ms tolerance to pass the gate. Both controller targets (59 exact design
-   cases and 22 required stress cases) run 5x repeats, ThreadSanitizer, and
+   repeat runs. The report records sanitizer runtimes for information only.
+   Prompts forbid shortening design-specified durations or loosening the 50 ms
+   tolerance to pass the gate. Both controller targets (59 exact design cases
+   and 22 required stress cases) run 5x repeats, ThreadSanitizer, and
    AddressSanitizer, plus zero-finding `tidy.sh` and `audit-includes.sh` gates.
 6. Tools and timeouts: Claude (`claude-opus-5-5`, rotating `personal` and
    `work`), Codex (`gpt-6.2-astra`, reasoning effort `high`), and Gemini
@@ -127,9 +127,9 @@ baseline -> implement -> build -> review-codex -> review-claude -> review-gemini
 | fix | Claude (`claude-opus-5-5`) | next account in cycle |
 | repair | Claude, Codex, Gemini cycle over the run | next account in cycle for a Claude repair |
 
-No Claude kind is pinned to an account. With no repair, `agents.pick_account`
-assigns implement to `personal`, `review-claude` to `work`, and `fix` to
-`personal`.
+The step pins no Claude kind to an account. With no repair,
+`agents.pick_account` assigns implement to `personal`, `review-claude` to
+`work`, and `fix` to `personal`.
 
 Each review is blind. Its prompt names only its own files and forbids opening
 any other review file or `fixes.md`.
@@ -193,11 +193,11 @@ Any write outside this list stops the run before import. All files under
 ## Dry run
 
 `dryrun/dryrun.py` tests the real runner in a throwaway repository populated
-from commit `75996ec` with fake `claude`, `codex`, `gemini` (`agy`), `colcon`,
-`cmake`, `tidy`, and `includes` tools. It verifies unit checks, the 12-stage
-success path, all 3 blind reviewers, optional `stream_recovery.cpp` plus CMake
-enforcement, comment-only header enforcement, plain `< 30 s` runtime gate
-(main and repeat) plus non-gated sanitizer timing, multi-target repeats and
-sanitizers, static-gate repair cascades back through `build` and `sanitize`,
-3-tool repair cycling, quota handling (including Gemini `usage`), forbidden
-edits, and non-repairable stops.
+from commit `75996ec`. It uses fake `claude`, `codex`, `gemini` (`agy`),
+`colcon`, `cmake`, `tidy`, and `includes` tools. It verifies unit checks, the
+12-stage success path, all 3 blind reviewers, optional `stream_recovery.cpp`,
+and CMake and header-scope guards. It also verifies the plain `< 30 s` runtime
+gate (main and repeat), non-gated sanitizer timing, and multi-target repeats
+and sanitizers. Finally, it checks static-gate repair cascades, 3-tool repair
+cycling, quota handling (including Gemini `usage`), forbidden edits, and
+non-repairable stops.

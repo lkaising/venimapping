@@ -234,6 +234,13 @@ def test_step7_prompts_decisions_and_blindness():
         assert "50 ms" in doc
         assert "kTolerance" in doc
 
+    # Critical worker-loop and state-machine trap guards.
+    review_flat = " ".join(review.split())
+    assert "FeedOpenDeadline" in implement_flat and "DeadlinePassed" in implement_flat
+    assert "kIdle -> kIdle" in implement_flat and "kIdle -> kIdle" in review_flat
+    assert "TEST_F(Controller, ...)" in implement_flat
+    assert "before firing fallback" in implement_flat or "before step-6 fallback" in review_flat
+
     # Blind review checks.
     for other in ("review-codex", "review-claude", "review-gemini"):
         assert other not in review
@@ -315,6 +322,24 @@ def test_step7_header_comment_only_rule():
         1,
     )
     assert checks_mod.header_comment_only_problems(base, bad_field) != []
+
+    # C++ line-spliced // comment deleting a code line must fail (LF and CRLF).
+    bad_splice_lf = base.replace(
+        "  // Step 5 accepts only zero linger (design sections 8 and 13).\n"
+        "  std::chrono::milliseconds linger{0};",
+        "  // Step 7 comment \\\n"
+        "  std::chrono::milliseconds linger{0};",
+        1,
+    )
+    bad_splice_crlf = base.replace(
+        "  // Step 5 accepts only zero linger (design sections 8 and 13).\n"
+        "  std::chrono::milliseconds linger{0};",
+        "  // Step 7 comment \\\r\n"
+        "  std::chrono::milliseconds linger{0};",
+        1,
+    )
+    assert checks_mod.header_comment_only_problems(base, bad_splice_lf) != []
+    assert checks_mod.header_comment_only_problems(base, bad_splice_crlf) != []
 
 
 def test_step7_cmake_optional_recovery_rule():

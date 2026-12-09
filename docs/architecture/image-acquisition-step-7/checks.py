@@ -432,10 +432,10 @@ def describe(warnings: list[dict], limit: int = 8) -> str:
 
 
 def strip_cpp_comments(text: str) -> str:
-    """Removes C++ // and /* */ comments while preserving string and char
-    literals intact."""
+    """Removes C++ // (including phase-2 backslash-newline continuations) and
+    /* */ comments while preserving string and char literals intact."""
     pattern = re.compile(
-        r"(?P<comment>//[^\n]*|/\*.*?\*/)"
+        r"(?P<comment>//(?:\\\r?\n|[^\n])*|/\*.*?\*/)"
         r'|(?P<literal>"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\')',
         re.DOTALL,
     )

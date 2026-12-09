@@ -30,8 +30,8 @@ The repairable check ids are:
 1. `build`: `colcon build` failed. Read compiler errors in `commands.log`.
 2. `test`: `colcon test` or `colcon test-result` failed.
 3. `controller-cases`: a required `Controller.*` case is missing, skipped,
-   disabled, or failed, or `test_acquisition_controller` has an extra case
-   outside the 59 design cases of steps 5, 6, and 7.
+   disabled, or failed. This also fails if `test_acquisition_controller` has an
+   extra case outside the 59 design cases.
 4. `stress-cases`: a required `ControllerStress.*` case is missing, skipped,
    disabled, or failed, or an extra stress case failed.
 5. `earlier-cases`: a case of steps 2 to 4 failed.
@@ -46,8 +46,8 @@ The repairable check ids are:
    `install/setup.bash`, or had an undefined symbol.
 10. `cmake`: `CMakeLists.txt` changed beyond adding optional
     `src/acquisition_support/stream_recovery.cpp` to
-    `venimapping_camera_acquisition`, or `stream_recovery.cpp` exists without
-    being added there.
+    `venimapping_camera_acquisition`. This also fails if `stream_recovery.cpp`
+    exists without an entry in that target.
 11. `header-scope`: `acquisition_controller.hpp` has a non-comment change vs
     the run base.
 12. `suppression`: a writable file contains `NOLINT`, a warning pragma,
@@ -72,10 +72,11 @@ Do these steps:
 4. Do not contradict the design. Do not remove, skip, weaken, or disable any
    required case. Do not hide or suppress a compiler, clang-tidy, or sanitizer
    finding.
-5. Do not shorten design-specified durations (`Controller.Stall` 1 s,
+5. Never shorten design-specified durations (`Controller.Stall` 1 s,
    `Controller.WedgePollErrorKeepsWedge` 1 s, `Controller.Linger` 500 ms, or
-   the 300 ms windows) or loosen the 50 ms timing tolerance (`kTolerance`) to
-   pass `controller-runtime`. Fix gratuitous waits or test stalls instead.
+   the 300 ms windows) to pass `controller-runtime`. Never loosen the 50 ms
+   timing tolerance (`kTolerance`). Fix gratuitous waits or test stalls
+   instead.
 6. Keep `acquisition_controller.hpp` comment-only and keep `CMakeLists.txt`
    restricted to optional `stream_recovery.cpp`.
 7. Write C++23 that builds cleanly under GCC 13 (`-Wall -Wextra -Wpedantic`),

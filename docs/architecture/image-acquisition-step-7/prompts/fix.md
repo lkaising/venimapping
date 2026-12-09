@@ -26,12 +26,12 @@ the matching ids. If two findings conflict, choose the one that matches the
 design, reject the other, and cite the design section.
 
 Do not remove, skip, weaken, or disable any required case. Do not change any
-step 5 or step 6 signature. Do not shorten design-specified durations
+step 5 or step 6 signature. Never shorten design-specified durations
 (`Controller.Stall` 1 s, `Controller.WedgePollErrorKeepsWedge` 1 s,
-`Controller.Linger` 500 ms, or the 300 ms windows) or loosen the 50 ms timing
-tolerance (`kTolerance`) to pass the `< 30 s` controller runtime gate. Keep
-`acquisition_controller.hpp` comment-only and keep `CMakeLists.txt` restricted
-to optional `stream_recovery.cpp`.
+`Controller.Linger` 500 ms, or the 300 ms windows) to pass the `< 30 s`
+controller runtime gate. Never loosen the 50 ms timing tolerance (`kTolerance`)
+either. Keep `acquisition_controller.hpp` comment-only and keep `CMakeLists.txt`
+restricted to optional `stream_recovery.cpp`.
 
 Write C++23 that compiles cleanly with GCC 13 under `-Wall -Wextra -Wpedantic`,
 passes `clang-tidy-20`, and keeps zero removable `#include` directives. The
