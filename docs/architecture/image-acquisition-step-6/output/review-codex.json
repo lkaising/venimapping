@@ -1,0 +1,70 @@
+{
+  "findings": [
+    {
+      "id": "x1",
+      "severity": "major",
+      "file": "src/venimapping_camera/test/acquisition_controller_stress_test.cpp",
+      "summary": "RandomizedChaos accepts two image leases when no feed is open."
+    },
+    {
+      "id": "x2",
+      "severity": "major",
+      "file": "src/venimapping_camera/test/controller_leases_deadlines_test.cpp",
+      "summary": "FrameAfterDeadlineRejected can inject its frame before the caller's deadline."
+    },
+    {
+      "id": "x3",
+      "severity": "major",
+      "file": "src/venimapping_camera/test/controller_leases_deadlines_test.cpp",
+      "summary": "ExpiredDuringMatch can pass with match polls after 310 ms."
+    },
+    {
+      "id": "x4",
+      "severity": "major",
+      "file": "src/venimapping_camera/test/controller_leases_deadlines_test.cpp",
+      "summary": "DeadlinePassed can hang on the missing deadline it must detect."
+    },
+    {
+      "id": "x5",
+      "severity": "major",
+      "file": "src/venimapping_camera/test/acquisition_controller_stress_test.cpp",
+      "summary": "A stuck image caller can block RandomizedChaos teardown indefinitely."
+    },
+    {
+      "id": "x6",
+      "severity": "minor",
+      "file": "src/venimapping_camera/test/acquisition_controller_stress_test.cpp",
+      "summary": "The cold destruction race can pass after both requests have left the worker queue."
+    },
+    {
+      "id": "x7",
+      "severity": "minor",
+      "file": "src/venimapping_camera/test/controller_lifecycle_test.cpp",
+      "summary": "FeedCloseThenDestroy can miss a destructor that posts a second release."
+    },
+    {
+      "id": "x8",
+      "severity": "minor",
+      "file": "src/venimapping_camera/test/controller_leases_deadlines_test.cpp",
+      "summary": "StopOutsideDeadline can reject a caller that returned before the stop ended."
+    },
+    {
+      "id": "x9",
+      "severity": "minor",
+      "file": "src/venimapping_camera/test/acquisition_controller_stress_test.cpp",
+      "summary": "The shutdown check in RandomizedChaos passes even if no image call starts after shutdown."
+    },
+    {
+      "id": "x10",
+      "severity": "minor",
+      "file": "src/venimapping_camera/test/acquisition_controller_stress_test.cpp",
+      "summary": "EmptyFeedAndBadOptions can miss gateway calls from requests with nonpositive deadlines."
+    },
+    {
+      "id": "x11",
+      "severity": "minor",
+      "file": "src/venimapping_camera/include/venimapping_camera/acquisition_controller.hpp",
+      "summary": "The public contract tells callers that every unsuccessful get_image returns kDeadlinePassed."
+    }
+  ]
+}
