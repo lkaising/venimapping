@@ -58,6 +58,7 @@ class StreamSession final {
   void run_shutdown_steps();
   void stop_for_shutdown();
   std::optional<Error> run_reconciliation_stop();
+  // Shared by feed_open and get image, so both kinds keep one attach and start rule.
   void handle_request(RequestState& request);
   void answer(RequestState& request, Expected<Feed> value) const;
   [[nodiscard]] std::optional<Error> refuse(const RequestState& request) const;

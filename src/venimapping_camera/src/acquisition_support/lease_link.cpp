@@ -91,6 +91,18 @@ CheckPoint RequestState::check_deadline()
   return CheckPoint::kExpired;
 }
 
+void RequestState::record_cutoff(std::uint64_t frames_received)
+{
+  const std::lock_guard lock{mutex};
+  receive_cutoff = frames_received;
+}
+
+std::uint64_t RequestState::cutoff()
+{
+  const std::lock_guard lock{mutex};
+  return receive_cutoff;
+}
+
 CheckPoint check_point(RequestState* request, bool stop_requested)
 {
   if (stop_requested) {

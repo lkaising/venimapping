@@ -1,0 +1,11 @@
+{"findings": [
+  {"id": "c1", "severity": "minor",
+   "file": "src/venimapping_camera/test/acquisition_controller_stress_test.cpp",
+   "summary": "ControllerStress.RandomizedChaos never checks for a single get_image lease, so two concurrent get_image leases with no live feed pass; a sound check is to fail when two successful get_image calls return the same receive_seq."},
+  {"id": "c2", "severity": "minor",
+   "file": "src/venimapping_camera/test/controller_leases_deadlines_test.cpp",
+   "summary": "Controller.WarmFreshness makes only one get_image call after frame A, so a get image queue that is made at the first call and kept after it still passes the test."},
+  {"id": "c3", "severity": "minor",
+   "file": "src/venimapping_camera/test/controller_leases_deadlines_test.cpp",
+   "summary": "Controller.DeadlinePassed calls get_image on the test thread with no bound, so with its guarded fault (no deadline) the test hangs in take instead of failing with a message."}
+]}

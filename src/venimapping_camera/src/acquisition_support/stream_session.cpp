@@ -168,6 +168,10 @@ void StreamSession::handle_request(RequestState& request)
     return;
   }
 
+  if (request.kind == LeaseKind::kGetImage) {
+    // A callback can take its sequence before this read and push after the queue link.
+    request.record_cutoff(frames_.stats().frames_received);
+  }
   auto subscribed = frames_.subscribe(SubscribeOptions{.capacity = request.capacity});
   if (!subscribed) {
     answer(request, std::unexpected(std::move(subscribed.error())));
@@ -183,11 +187,13 @@ void StreamSession::handle_request(RequestState& request)
     fail_request(request, std::move(ready.error()));
     return;
   }
+  // The link joins the set before delivery, so an abandoned Feed posts a release it can match.
   leases_.push_back(std::move(link));
   control_->publish_state_and_leases(state_, static_cast<std::uint32_t>(leases_.size()));
   answer(request, std::move(*feed));
 }
 
+// An undelivered Feed in value is destroyed on return, outside RequestState::mutex.
 void StreamSession::answer(RequestState& request, Expected<Feed> value) const
 {
   if (control_->stop_requested()) {

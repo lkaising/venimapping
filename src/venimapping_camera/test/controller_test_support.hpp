@@ -169,6 +169,8 @@ struct Rig {
 
   [[nodiscard]] bool start();
   [[nodiscard]] Expected<Feed> open(const FeedOptions& options = FeedOptions{}) const;
+  [[nodiscard]] Expected<ImageFrame> get_image(
+      const GetImageOptions& options = GetImageOptions{}) const;
   [[nodiscard]] ControllerStatus status() const;
   [[nodiscard]] std::vector<std::string> gateway_calls() const;
 
@@ -177,6 +179,35 @@ struct Rig {
   FakeFrameSource source{clock};
   std::unique_ptr<AcquisitionController> controller;
 };
+
+// Runs one get_image on its own thread, so the test can drive frames and shutdown meanwhile.
+// Destroy it before the controller.
+class ImageCaller final {
+ public:
+  ImageCaller(const Rig& rig, GetImageOptions options);
+
+  ImageCaller(const ImageCaller&) = delete;
+  ImageCaller(ImageCaller&&) = delete;
+  ImageCaller& operator=(const ImageCaller&) = delete;
+  ImageCaller& operator=(ImageCaller&&) = delete;
+  ~ImageCaller() = default;
+
+  void join_within(std::chrono::milliseconds limit, std::string_view what);
+  // Valid after join_within.
+  [[nodiscard]] const std::optional<Expected<ImageFrame>>& result() const;
+  [[nodiscard]] SteadyClock::time_point began() const;
+  [[nodiscard]] SteadyClock::duration elapsed() const;
+
+ private:
+  SteadyClock::time_point began_;
+  SteadyClock::time_point returned_;
+  std::optional<Expected<ImageFrame>> result_;
+  // Declared last, so the fields exist when the body runs.
+  LimitedThread thread_;
+};
+
+// The receive_seq of a get_image result, or 0 for an error.
+[[nodiscard]] std::uint64_t image_seq(const std::optional<Expected<ImageFrame>>& result);
 
 class Controller : public ::testing::Test {
  protected:

@@ -138,7 +138,7 @@ install(TARGETS venimapping_camera_acquisition
   RUNTIME DESTINATION bin)
 
 if(BUILD_TESTING)
-  # Sanitizers slow both suites. Keep stress cases separate from the 33 design cases.
+  # Sanitizers slow both suites. Keep stress cases separate from the design cases.
   ament_add_gtest(test_acquisition_controller
     test/controller_start_sequence_test.cpp
     test/controller_leases_deadlines_test.cpp

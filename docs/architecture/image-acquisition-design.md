@@ -1001,16 +1001,16 @@ On the caller thread:
 
 The take loop:
 
-1. Read the steady clock. If the deadline has passed, return `kDeadlinePassed`. Make no `take` call.
-2. Call `take(deadline - now)`. The timeout is more than 0, so the call can wait.
+1. Read the steady clock. If `now >= deadline`, return `kDeadlinePassed`. Make no `take` call.
+2. Call `take(ceil<milliseconds>(deadline - now))`. The timeout is at least 1 ms, so the call can wait.
 3. If `take` returns `kFeedClosed`, return `kFeedClosed`. If it returns empty, go to step 1.
-4. If `take` returns a frame, read the steady clock again. If the deadline has passed, drop the frame and return `kDeadlinePassed`.
+4. If `take` returns a frame, read the steady clock again. If `now >= deadline`, drop the frame and return `kDeadlinePassed`.
 5. If the frame has `receive_seq <= R`, skip it and go to step 1.
 6. Else return the frame.
 
 Deadline at frame acceptance:
 
-1. The acceptance check in step 4 decides the result. A call that accepts a frame accepted it at or before the deadline. A call that reaches step 4 after the deadline returns `kDeadlinePassed`.
+1. The acceptance check in step 4 decides the result. A call that accepts a frame accepted it before the deadline (`now < deadline`). A call that reaches step 4 at or after the deadline (`now >= deadline`) returns `kDeadlinePassed`.
 2. The check is exact only at acceptance, because a consumer cannot see when a frame entered its queue (input 12).
 3. The cost is one dropped frame when a frame arrives just before the deadline and the caller wakes just after it. The window is the wake-up time of the caller thread.
 4. The caller can retry. A warm retry gets a new frame within about one frame period, 33 ms at 30 Hz.
@@ -1231,9 +1231,9 @@ enum class AcquisitionCode : std::int32_t {
 | After `open_admission`, before `stream_start` | The caller. The worker sees it before `stream_start` | Calls `close_admission()`, closes the local subscription, and makes no `stream_start` and no `stream_stop` |
 | `stream_start` | The caller | Finishes the call. Then the lease release stops the stream, or the failure recovery runs |
 | Delivery | The worker, in the same locked section as the `kDelivered` transition | Abandons the request instead of a delivery, and destroys the `Feed` |
-| `get_image` only: wait for a frame with `receive_seq > R` | The caller, before each `take` and after each frame that `take` returns | The caller drops a frame that it took after the deadline and destroys its `Feed`, which releases the lease |
+| `get_image` only: wait for a frame with `receive_seq > R` | The caller, before each `take` and after each frame that `take` returns | The caller drops a frame that it took at or after the deadline and destroys its `Feed`, which releases the lease |
 
-1. A `get_image` that returns a frame accepted it at or before its deadline. A frame that `take` returns after the deadline gives `kDeadlinePassed`, also if it is fresh. The caller cannot see when a frame entered its queue, so the acceptance time is the only exact check.
+1. A `get_image` that returns a frame accepted it before its deadline. A frame that `take` returns at or after the deadline gives `kDeadlinePassed`, also if it is fresh. The caller cannot see when a frame entered its queue, so the acceptance time is the only exact check.
 2. The `stream_stop` after a get image delivery is outside the deadline.
 3. A gateway call keeps its own timeout. The request deadline does not shorten it. A check before each call frees the worker within one gateway timeout after the deadline.
 
@@ -2048,7 +2048,7 @@ src/
 │   └── test/
 │       └── test_camera_config.py               new 1   configuration test without a camera
 └── venimapping_camera/
-    ├── CMakeLists.txt                          mod 2-5, 8
+    ├── CMakeLists.txt                          mod 2-6, 8
     ├── package.xml                             mod 4   depend sensor_msgs
     ├── include/venimapping_camera/
     │   ├── types/error.hpp                     mod 2   kAcquisition, from_acquisition
@@ -2069,8 +2069,8 @@ src/
     │       ├── control_block.cpp               new 5   lifecycle transitions, stop wait, queue and status operations
     │       ├── stream_session.hpp              new 5-7 worker-only stream engine declaration
     │       ├── stream_session.cpp              new 5-7 start sequence, leases, recovery, shutdown steps
-    │       ├── lease_link.hpp                  new 5   RequestState and lock-free LeaseLink with weak_ptr
-    │       ├── lease_link.cpp                  new 5   RequestState wait/deliver/complete and LeaseLink release
+    │       ├── lease_link.hpp                  new 5-6 RequestState with R cutoff and lock-free LeaseLink with weak_ptr
+    │       ├── lease_link.cpp                  new 5-6 RequestState wait/deliver/complete and LeaseLink release
     │       ├── controller_test_access.hpp      new 5   private test seam: set_before_init_wait and queued_requests
     │       ├── profile_readback.hpp            new 5   readback, comparison, corrective writes
     │       ├── profile_readback.cpp            new 5   eight readback calls, five write groups
@@ -2089,12 +2089,12 @@ src/
         ├── image_frame_test.cpp                new 3
         ├── frame_fanout_test.cpp               new 3
         ├── vimbax_frame_source_test.cpp        new 4
-        ├── controller_test_support.hpp, .cpp   new 5   Rig, Gate, LimitedThread, WorkerExitMark, log helpers
+        ├── controller_test_support.hpp, .cpp   new 5-6 Rig, Gate, LimitedThread, WorkerExitMark, log helpers
         ├── controller_start_sequence_test.cpp  new 5   start sequence and profile cases
         ├── controller_leases_deadlines_test.cpp new 5-6 lease, get_image, and deadline cases
         ├── controller_recovery_test.cpp        new 5,7 failure recovery, silence, outage, and wedge cases
         ├── controller_lifecycle_test.cpp       new 5-6 lifecycle, shutdown, and Feed ownership cases
-        └── acquisition_controller_stress_test.cpp new 5 separate stress, regression, and chaos target
+        └── acquisition_controller_stress_test.cpp new 5-6 separate stress, regression, and chaos target
 ```
 
 ### Files
@@ -2117,7 +2117,7 @@ Paths in `venimapping_camera` are relative to `src/venimapping_camera/`. The bri
 | `src/acquisition_controller.cpp` | New | 5, 6 | Option validation, `AcquisitionController` public methods, `Feed` methods and move rules, `ControllerTestAccess` definitions, and thin `Impl` owning `ControlBlock` and `StreamSession`. Step 6 adds the `get_image` caller take loop here |
 | `src/acquisition_support/control_block.hpp`, `.cpp` | New | 5 | Private. `ControlBlock`: lifecycle 5-state machine, join owner and `kStopped` transition, stop wait, `start` table, request queue with stop request, and `ControllerStatus` mirror |
 | `src/acquisition_support/stream_session.hpp`, `.cpp` | New | 5, 6, 7 | Private. Worker-only stream engine (no mutexes): request dispatch, lease set, start sequence helpers, failure recovery, shutdown steps, step 6 `get_image` attach, and step 7 tick, silence, outage, reconnect, wedge confirmation, and linger |
-| `src/acquisition_support/lease_link.hpp`, `.cpp` | New | 5 | Private. `RequestState` with its outcome mutex and deadline helpers, and lock-free `LeaseLink` with `weak_ptr<FrameSubscription>`, atomic `released` flag, and shared `ControlBlock` pointer |
+| `src/acquisition_support/lease_link.hpp`, `.cpp` | New | 5, 6 | Private. `RequestState` with its outcome mutex, deadline helpers, and step 6 `R` cutoff. Lock-free `LeaseLink` with `weak_ptr<FrameSubscription>`, atomic `released` flag, and shared `ControlBlock` pointer |
 | `src/acquisition_support/controller_test_access.hpp` | New | 5 | Private test seam. `ControllerTestAccess::set_before_init_wait` and `ControllerTestAccess::queued_requests` |
 | `src/acquisition_support/profile_readback.hpp`, `.cpp` | New | 5 | Readback, comparison, and corrective writes in the order of section 8, each with `FeatureModule::kRemoteDevice` and a check callback before each call |
 | `src/acquisition_support/stream_formats.hpp` | New | 5 | Driver gate formats that this camera offers, `Mono8` and `Mono12`, and their `significant_bits` |
@@ -2129,14 +2129,14 @@ Paths in `venimapping_camera` are relative to `src/venimapping_camera/`. The bri
 | `test/image_frame_test.cpp` | New | 3 | Layout checks, shared ownership, lifetime |
 | `test/frame_fanout_test.cpp` | New | 3 | Sequence, admission, epoch, queue, close, hold, duration, and thread rules |
 | `test/vimbax_frame_source_test.cpp` | New | 4 | Adapter over a RELIABLE test publisher, with no driver. One intra-process case for the pixel address |
-| `test/controller_test_support.hpp`, `.cpp` | New | 5 | Shared controller test support: `Rig`, `Gate`, `LimitedThread`, `WorkerExitMark`, and log and timing helpers |
+| `test/controller_test_support.hpp`, `.cpp` | New | 5, 6 | Shared controller test support: `Rig`, `Gate`, `LimitedThread`, `WorkerExitMark`, and log and timing helpers |
 | `test/controller_start_sequence_test.cpp` | New | 5 | Start sequence and configuration cases of `test_acquisition_controller` |
 | `test/controller_leases_deadlines_test.cpp` | New | 5, 6 | Lease, `get_image`, and deadline cases of `test_acquisition_controller` |
 | `test/controller_recovery_test.cpp` | New | 5, 7 | Failure recovery, silence, outage, reconnect, stall, and wedge cases of `test_acquisition_controller` |
 | `test/controller_lifecycle_test.cpp` | New | 5, 6 | Lifecycle, shutdown, and `Feed` ownership cases of `test_acquisition_controller` |
-| `test/acquisition_controller_stress_test.cpp` | New | 5 | Separate ROS-free target `test_acquisition_controller_stress`: concurrency, regression, uncovered-path, and fixed-seed chaos cases |
+| `test/acquisition_controller_stress_test.cpp` | New | 5, 6 | Separate ROS-free target `test_acquisition_controller_stress`: concurrency, regression, uncovered-path, and fixed-seed chaos cases. Step 6 adds `get_image` to `RandomizedChaos` and a repeated `get_image` shutdown/destroy race case |
 | `test/installed_consumer/CMakeLists.txt`, `main.cpp` | New | 5 | A separate project that finds the installed package and links `venimapping_camera::venimapping_camera_acquisition` |
-| `CMakeLists.txt` | Change | 2 to 5, 8 | See "CMake layout" |
+| `CMakeLists.txt` | Change | 2 to 6, 8 | See "CMake layout". Step 6 removes the fixed count from the controller test comment |
 
 The init wait of the bring-up rig check is one shell command in section 10. It adds no file.
 
@@ -2329,14 +2329,22 @@ Check 4 fails if no `install(TARGETS ...)` call names the acquisition target, be
 Files:
 
 - `include/venimapping_camera/acquisition_controller.hpp`: `GetImageOptions` and `get_image`
-- `src/acquisition_controller.cpp`: `get_image`, the caller-side take loop with the deadline check before each `take` and at frame acceptance, and the skip of frames with `receive_seq <= R`
+- `src/acquisition_controller.cpp`: `get_image`, the caller-side take loop with `now >= deadline` before each `take` and at frame acceptance, and the skip of frames with `receive_seq <= R`
 - `src/acquisition_support/stream_session.hpp`, `.cpp` and `lease_link.hpp`, `.cpp`: worker `kGetImage` attach, `R` cutoff on `RequestState`, and release of an undelivered `Feed`
-- `test/controller_leases_deadlines_test.cpp` and `test/controller_lifecycle_test.cpp`: new cases
+- `test/controller_leases_deadlines_test.cpp` and `test/controller_lifecycle_test.cpp`: new design cases and the `get_image` check in `Busy`
+- `test/controller_test_support.hpp`, `.cpp`: shared helpers for step 6 cases, if needed
+- `test/acquisition_controller_stress_test.cpp`: `get_image` in `RandomizedChaos` and a repeated `get_image` shutdown/destroy race case
+- `CMakeLists.txt`: remove the fixed count from the `"33 design cases"` comment only
+
+The test fakes under `test/fakes/` stay read-only.
 
 Exit check:
 
 1. These cases pass: `LeaseCount`, `Busy` for get image, `WarmFreshness`, `InFlightFrameSkipped`, `FrameAfterDeadlineRejected`, `DeadlinePassed`, `ExpiredInQueue`, `ExpiredDuringMatch`, `StopOutsideDeadline`, `ShutdownWakesGetImage`, and `FeedCloseThenDestroy`.
-2. All step 5 cases still pass.
+2. All step 5 design cases and earlier suites still pass.
+3. `test_acquisition_controller_stress` passes with `get_image` in `RandomizedChaos` and `ControllerStress.GetImageShutdownDestroyRace`.
+4. Both `test_acquisition_controller` and `test_acquisition_controller_stress` pass 5x repeats, ThreadSanitizer, and AddressSanitizer.
+5. `scripts/tidy.sh check` and `scripts/audit-includes.sh` pass with zero findings.
 
 ### Step 7. Silence, outage, and wedge recovery
 

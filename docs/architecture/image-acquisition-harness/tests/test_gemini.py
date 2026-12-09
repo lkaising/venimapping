@@ -218,3 +218,29 @@ def test_a_quality_round_can_use_gemini_for_each_role():
     for part in ("audit", "defect", "fix", "static", "fix-repair", "static-repair"):
         kind = step.kinds[f"r1-{part}"]
         assert kind["tool"] == "gemini" and "account" not in kind
+
+
+def test_render_run_md_lists_gemini_only_when_state_has_it(monkeypatch):
+    monkeypatch.setattr("core.runner.now", lambda: 1000.0)
+    for kinds, want_gemini in (({"a": {"tool": "codex"}}, False), ({"a": WRITER}, True)):
+        run = make_runner(kinds)
+        run.step = SimpleNamespace(
+            name="Test",
+            kinds=kinds,
+            pipeline=["a"],
+            repairs={},
+            scope="test",
+            out="out",
+        )
+        run.command = "python3 core/run.py step"
+        run.state = run_state.new("a" * 40, kinds, ["a"], {})
+        rendered = run.render_run_md()
+        if want_gemini:
+            assert "- gemini: available" in rendered
+            run.state["tools"]["gemini"]["paused_until"] = 2000.0
+            run.state["tools"]["gemini"]["reason"] = "quota on a"
+            paused = run.render_run_md()
+            assert "- gemini: paused until " in paused
+            assert "quota on a" in paused
+        else:
+            assert "- gemini:" not in rendered
