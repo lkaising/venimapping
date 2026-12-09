@@ -1,0 +1,16 @@
+{
+  "findings": [
+    {
+      "id": "g1",
+      "severity": "minor",
+      "file": "src/venimapping_camera/test/controller_leases_deadlines_test.cpp",
+      "summary": "Controller.FrameAfterDeadlineRejected sleeps relative to thread construction instead of take entry, so a 50 ms thread start delay can accept frame M."
+    },
+    {
+      "id": "g2",
+      "severity": "minor",
+      "file": "src/venimapping_camera/test/controller_lifecycle_test.cpp",
+      "summary": "Controller.FeedCloseThenDestroy calls feed->close() and feed.reset() back to back, so a second destructor release can coalesce into release_pending_."
+    }
+  ]
+}
