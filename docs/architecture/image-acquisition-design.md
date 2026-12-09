@@ -663,7 +663,7 @@ class AcquisitionController final {
 The controller adds no thread beyond the worker. The worker runs the request queue, all gateway calls, all `FrameSource` calls, the 100 ms tick, and the shutdown steps. It never calls `take` or `try_take`, never joins its own thread, and never waits for `kStopped`. The caller of `feed_open` or `get_image` posts a request and waits on its request state until the deadline. In `get_image`, the caller also runs `take` on the get image subscription. It makes no gateway call and no `FrameSource` call. `Feed::close`, `status`, `start`, and `shutdown` run on any thread and make no gateway call.
 
 1. The worker is the only gateway caller. Every stream and feature call is therefore serial. A second start or a feature write cannot race a stop.
-2. The worker waits on one condition variable with a timeout to the next tick. A request wakes it at once.
+2. The worker waits on one condition variable until the earliest active deadline among the next tick, poll, linger expiry, or reconnect fallback time. Each timer uses an absolute steady-clock deadline, so a request or release wake does not push the tick back. In each loop iteration, the worker processes releases and requests before tick and timer work.
 3. `shutdown()` waits for the worker to exit. The worker finishes its pending gateway call first, so the wait is bounded by about three gateway timeouts: the pending call, the stop, and one reconciliation stop.
 4. `[A]` Each in-process gateway call takes a few milliseconds (P10). The CLI value in "Measured camera behavior" includes process start and discovery, so it does not apply. The feed probe records the in-process value.
 
@@ -882,11 +882,12 @@ The worker keeps one more fact besides the state: whether the stop is confirmed.
 Each open `Feed` and each outstanding `get_image` holds one lease. The worker keeps the set of links. A feed and a get image share one stream, so a close of one must not stop the other. For that reason the last release stops the stream, and a close does not always stop it.
 
 1. When a request arrives in `kIdle` or `kFaulted`, the worker runs the start sequence before it adds the link to the set.
-2. When the set becomes empty and `linger` is 0, the worker calls `close_admission()`. If the stop is not confirmed, it then calls `stream_stop()`. A failed stop goes to the failure recovery. On success, the state becomes `kIdle`.
-3. If `linger` is more than 0, the worker keeps the stream and admission open for that time. A new lease in that time attaches. At the end, step 2 runs.
-4. Last release in `kOutage` or `kConnectionUnknown`: the worker calls `close_admission()`, stops the poll, and enters `kIdle`. It makes no stream call, because the camera may be unreachable. The stop stays unconfirmed. The no-user check catches a later driver restart.
-5. Last release in `kFaulted`: step 2 runs. If the stop is already confirmed, the worker makes no gateway call. The state becomes `kIdle`.
-6. Last release in `kWedged`: no gateway call. The state stays `kWedged`.
+2. `AcquisitionController::create` accepts `options.linger >= 0 ms` and rejects a negative linger with `kInvalidArgument`. The worker clamps `now + linger` against `steady_clock::time_point::max()`.
+3. When the set becomes empty and `linger` is 0, the worker calls `close_admission()`. If the stop is not confirmed, it then calls `stream_stop()`. A failed stop goes to the failure recovery. On success, the state becomes `kIdle`.
+4. If `linger` is more than 0 and the state is `kStreaming`, the worker keeps the stream and admission open until the absolute linger deadline. A new lease in that time attaches and cancels the linger. At the deadline, step 3 runs. Last release from `kFaulted`, `kStalled`, `kOutage`, `kConnectionUnknown`, or `kWedged` starts no linger.
+5. Last release in `kOutage` or `kConnectionUnknown`: the worker calls `close_admission()`, stops the poll and any reconnect fallback, and enters `kIdle`. It makes no stream call, because the camera may be unreachable. The stop stays unconfirmed. The no-user check catches a later driver restart.
+6. Last release in `kFaulted`: step 3 runs. If the stop is already confirmed, the worker makes no gateway call. The state becomes `kIdle`.
+7. Last release in `kWedged`: no gateway call. The state stays `kWedged`.
 
 `feed_open(options)` on the worker:
 
@@ -1068,7 +1069,7 @@ In `kWedged`:
 1. Admission is closed. Open feeds stay open, and `take` returns empty.
 2. Each lease request returns `kStreamWedged` with no gateway call.
 3. The error text tells the operator to restart the driver process. The project does not restart it.
-4. The worker calls `connection_status()` every 250 ms, with or without leases.
+4. The worker calls `connection_status()` every 250 ms, with or without leases, starting 250 ms after entry to `kWedged`. The no-user check never runs in `kWedged`.
 5. A change signal is a poll result other than `true`, followed by `true`. The result other than `true` can be `false`, -3, or a gateway error.
 6. At each change signal, the worker makes exactly one confirmation `stream_stop()`. This stop is not part of the failure recovery. It causes no reconciliation stop, no outage state, and no second stop.
 7. If the confirmation stop succeeds, the driver stream is stopped on the current camera object. The worker clears `kWedged`, and the stop is confirmed.
@@ -1083,12 +1084,13 @@ A driver reconnect alone does not clear `kWedged`. A disconnect while the driver
 
 ### Silence, outage, and reconnect
 
-This subsection runs while a lease exists, or a linger runs, and the stream is in free run. The worker checks silence on a tick. A consumer does not check the connection. A consumer does not call the gateway, and a reconnect restarts the stream with no project call, so a consumer cannot tell silence from a restart.
+This subsection runs only in `kStreaming` (including a linger with no lease). Silence checks never run in `kStalled`, `kFaulted`, `kOutage`, `kConnectionUnknown`, or `kWedged`. The worker checks silence on a tick. A consumer does not check the connection. A consumer does not call the gateway, and a reconnect restarts the stream with no project call, so a consumer cannot tell silence from a restart.
 
-1. On each 100 ms tick, the worker reads `frames.stats().last_admitted`. The silence start is the later of that time and the steady time of the last `open_admission` call.
+1. On each 100 ms tick in `kStreaming`, the worker reads `frames.stats().last_admitted`. The silence start is the later of that time and the steady time of the last `open_admission` call.
 2. The threshold is `max(250 ms, 5 x frame period)`. The frame period is `1 / profile.frame_rate_hz`. At 30 Hz, five periods are 167 ms, so the threshold is 250 ms.
 3. `[F]` At 30 Hz, the longest measured interval was 34 ms. At 69.7 Hz, it was 16 ms (see "Measured camera behavior"). A 250 ms gap is therefore not normal jitter. A floor of 500 ms is not needed.
-4. At the threshold, the worker calls `close_admission()`, which clears the queues. It then calls `connection_status()`.
+4. At the threshold with active leases, the worker calls `close_admission()`, which clears the queues. It then calls `connection_status()`.
+5. At the threshold during a linger with no active lease, the worker calls `close_admission()`, cancels the linger, and calls `connection_status()`. If the result is `true`, the worker calls `stream_stop()` (running failure recovery on failure) and enters `kIdle` on success. On any other result, the worker enters `kIdle` with the stop unconfirmed and makes no `stream_stop()` call.
 
 | `connection_status()` result | New state | Worker action |
 |---|---|---|
@@ -1103,26 +1105,27 @@ When the poll returns `true`, the reconnect path runs. The stop is not confirmed
 1. `[F]` The driver reopens the camera, loads `settings_file`, and then restarts a stream that was active or starting at the disconnect (`driver:vimbax_camera/src/vimbax_camera_node.cpp:556-568`, `:390-400`, `:551`). The driver ignores the restart result.
 2. The worker reads back the profile. Admission stays closed.
 3. If a read fails with -3, the state becomes `kOutage`. If it fails another way, the state becomes `kConnectionUnknown`. The poll continues.
-4. If all values match, the worker keeps the driver restart. It runs the match wait, then calls `open_admission(significant_bits)` with the bit depth of the `PixelFormat` that it read. The source admits only frames with `host_stamp_ns` greater than the new boundary. If the match wait fails, the worker records `kSubscriptionNotMatched` in `status().last_error` and stays in the poll state. The next `true` poll runs this path again.
-5. If a value differs, the worker runs the start sequence. Its step 2.1 makes the confirmed stop before any write. A failed stop goes to the failure recovery.
-6. If no frame is admitted within one more threshold after step 4, the worker calls `close_admission()` and runs the start sequence one time. That sequence reads back, waits for the match, opens a new epoch, and calls `stream_start`. A failure goes to the failure recovery, or to `kFaulted` for steps 4 to 6 of the sequence.
-7. On the first admitted frame, the state becomes `kStreaming`.
-8. If silence continues after step 6, the silence rule runs again from the new `open_admission` time.
+4. If all values match, the worker keeps the driver restart. It runs the match wait, then records `frames_admitted` and calls `open_admission(significant_bits)` with the bit depth of the `PixelFormat` that it read. The source admits only frames with `host_stamp_ns` greater than the new boundary. After `open_admission`, the worker stops the `connection_status()` poll while waiting for the first admitted frame or the step 6 fallback deadline. If the match wait fails, the worker records `kSubscriptionNotMatched` in `status().last_error`, stays in the poll state, and resumes the poll.
+5. If a value differs, the worker continues the start sequence from that first readback without a duplicate readback. Step 2.1 makes the confirmed stop before any write. A failed stop goes to the failure recovery.
+6. If no frame is admitted within one more threshold after step 4, the worker calls `close_admission()` and runs the start sequence one time. That sequence reads back, waits for the match, opens a new epoch, and calls `stream_start`. A failure goes to the failure recovery, to step 3 on a readback error, or to `kFaulted` for steps 4 to 6 of the sequence.
+7. On the first admitted frame (`frames_admitted` above the count recorded at `open_admission`), the state becomes `kStreaming`.
+8. If silence continues after step 6 succeeds, the silence rule runs again in `kStreaming` from the new `open_admission` time.
 
 In `kStalled`:
 
 1. The worker calls `close_admission()` and `stream_stop()`. A failed stop goes to the failure recovery. A successful stop is confirmed.
-2. The worker runs the start sequence. A failure goes to the failure recovery, or to `kFaulted`.
-3. If silence continues for one more threshold, the state stays `kStalled`. The worker makes no more calls.
-4. An admitted frame returns the state to `kStreaming`. Admission is open after the cycle, so a late frame still counts.
+2. The worker runs the start sequence and records `frames_admitted` at `open_admission`. A failure goes to the failure recovery, or to `kFaulted`. On success, the state stays `kStalled` until a frame is admitted.
+3. Because silence checks run only in `kStreaming`, continued silence in `kStalled` triggers no more calls.
+4. An admitted frame (`frames_admitted` above the count recorded at `open_admission`) returns the state to `kStreaming`. Admission is open after the cycle, so a late frame still counts.
 
 A stream with no user:
 
-1. Before the first confirmed stop, the baseline is the `frames_received` value when the worker starts. After each confirmed stop, the worker reads `frames_received` as the new baseline.
-2. On each tick with no lease and no linger, the worker compares `frames_received` with the baseline. If it rose, the stop is no longer confirmed.
-3. A rise means that a stream runs with no user, for example after a reconnect. The worker calls `stream_stop()`.
-4. If that stop fails or times out, the failure recovery runs. It can end in `kWedged`.
-5. This check needs no gateway call while the camera is idle.
+1. The worker reads `frames_received` as its baseline at worker start, on every entry to `kIdle` (whether the stop is confirmed or not), and after each confirmed stop in `kIdle`. Without re-reading on unconfirmed `kIdle` entry, a no-user stop that fails with -3 repeats on every tick.
+2. The no-user check runs only in `kIdle`. It never runs in `kWedged`, during a linger, or while a lease exists.
+3. On each tick in `kIdle`, the worker compares `frames_received` with the baseline. If it rose, the stop is no longer confirmed.
+4. A rise means that a stream runs with no user, for example after a reconnect. The worker calls `stream_stop()`.
+5. If that stop fails or times out, the failure recovery runs. It can end in `kIdle` (re-reading the baseline) or `kWedged`.
+6. This check needs no gateway call while the camera is idle.
 
 New epochs come only from `open_admission` calls. The worker calls it in the start sequence and in reconnect step 4. No stamp rule starts an epoch.
 
@@ -1742,7 +1745,7 @@ Leases, get image, and deadlines:
 | `Controller.InFlightFrameSkipped` | 6 | See the steps below the table | A get image that returns a frame with `receive_seq <= R`. The callback of that frame took its sequence before the worker read `R`, and it was still in flight when the queue linked. The queue accepts the push, and the controller must skip the frame. |
 | `Controller.FrameAfterDeadlineRejected` | 6 | See the steps below the table | A caller that accepts a fresh frame that `take` returns after the deadline. |
 | `Controller.DeadlinePassed` | 6 | `stream_start` blocks 3 s. `get_image` returns `kDeadlinePassed` at 2000 ms. Later, the worker calls `stream_stop`, and the lease count is 0. | A get image with no deadline. |
-| `Controller.ExpiredInQueue` | 6 | A `feed_open` holds the worker, because `stream_start` blocks 1 s. A `get_image` with a 300 ms deadline returns `kDeadlinePassed` at 300 ms. After the worker takes it, `subscriptions_opened` does not rise, and the log has no new call. | A worker that runs a request that has already expired. |
+| `Controller.ExpiredInQueue` | 6 | A `feed_open` holds the worker, because `stream_start` blocks 1 s. `on_stream_start` injects one frame before the reply so the 250 ms silence threshold does not fire right after the 1 s block. A `get_image` with a 300 ms deadline returns `kDeadlinePassed` at 300 ms. After the worker takes it, `subscriptions_opened` does not rise, and the log has no new call. | A worker that runs a request that has already expired. |
 | `Controller.ExpiredDuringMatch` | 6 | Matched publishers 0. `get_image` with a 300 ms deadline returns `kDeadlinePassed` at 300 ms. The worker makes no more match polls after 310 ms. No `open_admission`, no `stream_start`. Lease count 0. | A match wait that checks the deadline only after a gateway call. |
 | `Controller.StopOutsideDeadline` | 6 | `stream_stop` blocks 500 ms. A cold `get_image` returns before the stop ends. | A cold get image that waits for the stop of at least 100 ms. |
 
@@ -1761,7 +1764,7 @@ Step 5 proves that the caller took N, skipped it, and made a second `take` befor
 
 `Controller.FrameAfterDeadlineRejected` steps:
 
-1. Open a feed, so the stream is warm. The feed is subscription 0.
+1. Open a feed on a local 5 Hz `Rig` (with fake `AcquisitionFrameRate` set to 5.0 before `start`, giving a 1000 ms silence threshold above the 350 ms wait and no corrective write), so the stream is warm. The feed is subscription 0.
 2. Call `arm_take_hold(1)`. The hold applies to subscription 1 when it opens.
 3. Call `get_image` with a 300 ms deadline on a second thread.
 4. Call `wait_until_take_held(1, 1000 ms)`. It must return true. The caller has started its first `take`.
@@ -1831,7 +1834,7 @@ Lifecycle and ownership:
 | `Controller.FeedOutlivesController` | 5 | Destroy the controller, then close the `Feed`. No error under AddressSanitizer. | A lease release that posts to a freed worker queue. |
 | `Controller.FeedDestroyDuringShutdown` | 5 | One thread destroys a `Feed` while another runs `shutdown()`, 1000 times. No error under ThreadSanitizer and AddressSanitizer. | A worker close path that uses a subscription after the `Feed` destroyed it. `Feed` holds `std::shared_ptr<FrameSubscription>` and `LeaseLink` holds `std::weak_ptr<FrameSubscription>`, so shutdown step 2 locks a temporary strong pointer or sees an expired pointer. |
 | `Controller.FeedMoveAssignIntoLive` | 5 | Open feed A and close it. Open feed B, which is live. Run `B = std::move(A)`. Lease count 0. The log shows a second `stream_stop`. Then run `shutdown()`. No error under AddressSanitizer. | A move assignment that replaces a live subscription with no close, so the old link keeps a freed pointer. |
-| `Controller.FeedCloseThenDestroy` | 6 | A feed is open, and a warm `get_image` waits. Call `close()` on the feed, then destroy it. Lease count 1. No `stream_stop` in 300 ms. Inject a frame. The `get_image` returns it. Then the lease count is 0, and `stream_stop` runs. | A second release from the destructor that removes the get image lease and stops its stream. One release for each link. |
+| `Controller.FeedCloseThenDestroy` | 6 | Use a local 5 Hz `Rig` (with fake `AcquisitionFrameRate` set to 5.0 before `start`, giving a 1000 ms silence threshold above the 300 ms wait and no corrective write). A feed is open, and a warm `get_image` waits. Call `close()` on the feed, then destroy it. Lease count 1. No `stream_stop` in 300 ms. Inject a frame. The `get_image` returns it. Then the lease count is 0, and `stream_stop` runs. | A second release from the destructor that removes the get image lease and stops its stream. One release for each link. |
 
 `Controller.InitFailureWithShutdown` steps:
 
@@ -1884,7 +1887,7 @@ Why the order is exact:
 
 A `start` with no row for a successful `init` in `kStopped` fails step 9. A result other than `kFeedClosed` fails it, and success on a shut-down controller also fails it. If `start` does not return by the step 9 limit, the test reports the failure and aborts, because the stuck thread cannot be joined.
 
-`[A]` The four lifecycle overlap tests run 20 times in sanitizer builds and at a reduced count (for example 2 or 3) in plain builds. With the short runtime deadline in `FeedOpenDeadline` and gate-based synchronization, the step 5 controller suite finishes in under 8 s. This keeps headroom under the step 7 exit check of 30 s. A separate ROS-free target `test_acquisition_controller_stress` adds concurrency, regression, and fixed-seed chaos checks under ThreadSanitizer (`detect_deadlocks=1`) and AddressSanitizer.
+`[A]` The four lifecycle overlap tests run 20 times in sanitizer builds and at a reduced count (for example 2 or 3) in plain builds. With the short runtime deadline in `FeedOpenDeadline` and gate-based synchronization, the step 5 and step 6 controller suite finishes in under 9 s in plain builds. This keeps headroom under the step 7 exit gate of less than 30 s, which applies to the plain main run and the 5 plain repeat runs. Sanitizer runtimes are recorded for information only. A separate ROS-free target `test_acquisition_controller_stress` adds concurrency, regression, and fixed-seed chaos checks under ThreadSanitizer (`detect_deadlocks=1`) and AddressSanitizer, targeting under 20 s in plain builds.
 
 ### Tier 2: adapter with ROS, no driver
 
@@ -2048,7 +2051,7 @@ src/
 │   └── test/
 │       └── test_camera_config.py               new 1   configuration test without a camera
 └── venimapping_camera/
-    ├── CMakeLists.txt                          mod 2-6, 8
+    ├── CMakeLists.txt                          mod 2-8
     ├── package.xml                             mod 4   depend sensor_msgs
     ├── include/venimapping_camera/
     │   ├── types/error.hpp                     mod 2   kAcquisition, from_acquisition
@@ -2056,19 +2059,20 @@ src/
     │   ├── image_frame.hpp                     new 3   ImageFrameFields, ImageFrame, friend FrameFanout, private stage
     │   ├── frame_source.hpp                    new 3   FrameSource, FrameSubscription, stats with callback duration
     │   ├── vimbax_frame_source.hpp             new 4   VimbaXFrameSource
-    │   └── acquisition_controller.hpp          new 5-6 AcquisitionController, Feed, options, status, test seam friend
+    │   └── acquisition_controller.hpp          new 5-7 AcquisitionController, Feed, options, status, test seam friend
     ├── src/
     │   ├── image_frame.cpp                     new 3   layout check, shared frame block
     │   ├── frame_support/
     │   │   ├── frame_fanout.hpp                new 3   FrameFanoutClock, FrameFanout, shared state, queue block
     │   │   └── frame_fanout.cpp                new 3   queues, admission, counters, deferred releases
     │   ├── vimbax_frame_source.cpp             new 4   clock and FrameFanout by value, subscription, conversion
-    │   ├── acquisition_controller.cpp          new 5-6 public facade, validation, Feed, ControllerTestAccess, thin Impl
+    │   ├── acquisition_controller.cpp          new 5-7 public facade, validation, Feed, ControllerTestAccess, thin Impl
     │   └── acquisition_support/
     │       ├── control_block.hpp               new 5   lifecycle state machine, worker join, request queue, status mirror
     │       ├── control_block.cpp               new 5   lifecycle transitions, stop wait, queue and status operations
     │       ├── stream_session.hpp              new 5-7 worker-only stream engine declaration
     │       ├── stream_session.cpp              new 5-7 start sequence, leases, recovery, shutdown steps
+    │       ├── stream_recovery.cpp             new 7   optional sibling splitting StreamSession recovery and tick methods
     │       ├── lease_link.hpp                  new 5-6 RequestState with R cutoff and lock-free LeaseLink with weak_ptr
     │       ├── lease_link.cpp                  new 5-6 RequestState wait/deliver/complete and LeaseLink release
     │       ├── controller_test_access.hpp      new 5   private test seam: set_before_init_wait and queued_requests
@@ -2089,12 +2093,12 @@ src/
         ├── image_frame_test.cpp                new 3
         ├── frame_fanout_test.cpp               new 3
         ├── vimbax_frame_source_test.cpp        new 4
-        ├── controller_test_support.hpp, .cpp   new 5-6 Rig, Gate, LimitedThread, WorkerExitMark, log helpers
+        ├── controller_test_support.hpp, .cpp   new 5-7 Rig, Gate, LimitedThread, WorkerExitMark, log helpers
         ├── controller_start_sequence_test.cpp  new 5   start sequence and profile cases
-        ├── controller_leases_deadlines_test.cpp new 5-6 lease, get_image, and deadline cases
+        ├── controller_leases_deadlines_test.cpp new 5-7 lease, get_image, and deadline cases
         ├── controller_recovery_test.cpp        new 5,7 failure recovery, silence, outage, and wedge cases
-        ├── controller_lifecycle_test.cpp       new 5-6 lifecycle, shutdown, and Feed ownership cases
-        └── acquisition_controller_stress_test.cpp new 5-6 separate stress, regression, and chaos target
+        ├── controller_lifecycle_test.cpp       new 5-7 lifecycle, shutdown, and Feed ownership cases
+        └── acquisition_controller_stress_test.cpp new 5-7 separate stress, regression, and chaos target
 ```
 
 ### Files
@@ -2113,10 +2117,11 @@ Paths in `venimapping_camera` are relative to `src/venimapping_camera/`. The bri
 | `package.xml` | Change | 4 | Add `sensor_msgs` |
 | `include/venimapping_camera/types/error.hpp` | Change | 2 | `ErrorDomain::kAcquisition = 2` and `Error::from_acquisition` |
 | `include/venimapping_camera/types/acquisition_error.hpp` | New | 2 | `AcquisitionCode` 1 to 11, `acquisition_error`, `is_acquisition`, `to_string` |
-| `include/venimapping_camera/acquisition_controller.hpp` | New | 5, 6 | `AcquisitionProfile`, `ControllerOptions`, `FeedOptions` with `deadline`, `GetImageOptions`, `StreamState` with `kFaulted`, `ControllerStatus` with `last_reconciliation`, `Feed` with `shared_ptr<FrameSubscription>` and `StreamSession` friend, and `AcquisitionController` with its friend `detail::ControllerTestAccess` |
-| `src/acquisition_controller.cpp` | New | 5, 6 | Option validation, `AcquisitionController` public methods, `Feed` methods and move rules, `ControllerTestAccess` definitions, and thin `Impl` owning `ControlBlock` and `StreamSession`. Step 6 adds the `get_image` caller take loop here |
+| `include/venimapping_camera/acquisition_controller.hpp` | New | 5, 6, 7 | `AcquisitionProfile`, `ControllerOptions`, `FeedOptions` with `deadline`, `GetImageOptions`, `StreamState` with `kFaulted`, `ControllerStatus` with `last_reconciliation`, `Feed` with `shared_ptr<FrameSubscription>` and `StreamSession` friend, and `AcquisitionController` with its friend `detail::ControllerTestAccess`. Step 7 makes a comment-only edit on `ControllerOptions::linger` |
+| `src/acquisition_controller.cpp` | New | 5, 6, 7 | Option validation, `AcquisitionController` public methods, `Feed` methods and move rules, `ControllerTestAccess` definitions, and thin `Impl` owning `ControlBlock` and `StreamSession`. Step 6 adds the `get_image` caller take loop here. Step 7 accepts `linger >= 0 ms`, rejects negative linger, and passes `options.linger` to `StreamSession` |
 | `src/acquisition_support/control_block.hpp`, `.cpp` | New | 5 | Private. `ControlBlock`: lifecycle 5-state machine, join owner and `kStopped` transition, stop wait, `start` table, request queue with stop request, and `ControllerStatus` mirror |
-| `src/acquisition_support/stream_session.hpp`, `.cpp` | New | 5, 6, 7 | Private. Worker-only stream engine (no mutexes): request dispatch, lease set, start sequence helpers, failure recovery, shutdown steps, step 6 `get_image` attach, and step 7 tick, silence, outage, reconnect, wedge confirmation, and linger |
+| `src/acquisition_support/stream_session.hpp`, `.cpp` | New | 5, 6, 7 | Private. Worker-only stream engine (no mutexes): request dispatch, lease set, start sequence helpers, failure recovery, shutdown steps, step 6 `get_image` attach, and step 7 tick, silence, outage, reconnect, wedge confirmation, no-user stop, and linger |
+| `src/acquisition_support/stream_recovery.cpp` | Optional new | 7 | Private. Optional sibling `.cpp` file splitting `StreamSession` recovery and tick methods |
 | `src/acquisition_support/lease_link.hpp`, `.cpp` | New | 5, 6 | Private. `RequestState` with its outcome mutex, deadline helpers, and step 6 `R` cutoff. Lock-free `LeaseLink` with `weak_ptr<FrameSubscription>`, atomic `released` flag, and shared `ControlBlock` pointer |
 | `src/acquisition_support/controller_test_access.hpp` | New | 5 | Private test seam. `ControllerTestAccess::set_before_init_wait` and `ControllerTestAccess::queued_requests` |
 | `src/acquisition_support/profile_readback.hpp`, `.cpp` | New | 5 | Readback, comparison, and corrective writes in the order of section 8, each with `FeatureModule::kRemoteDevice` and a check callback before each call |
@@ -2129,14 +2134,14 @@ Paths in `venimapping_camera` are relative to `src/venimapping_camera/`. The bri
 | `test/image_frame_test.cpp` | New | 3 | Layout checks, shared ownership, lifetime |
 | `test/frame_fanout_test.cpp` | New | 3 | Sequence, admission, epoch, queue, close, hold, duration, and thread rules |
 | `test/vimbax_frame_source_test.cpp` | New | 4 | Adapter over a RELIABLE test publisher, with no driver. One intra-process case for the pixel address |
-| `test/controller_test_support.hpp`, `.cpp` | New | 5, 6 | Shared controller test support: `Rig`, `Gate`, `LimitedThread`, `WorkerExitMark`, and log and timing helpers |
+| `test/controller_test_support.hpp`, `.cpp` | New | 5, 6, 7 | Shared controller test support: `Rig`, `Gate`, `LimitedThread`, `WorkerExitMark`, and log and timing helpers |
 | `test/controller_start_sequence_test.cpp` | New | 5 | Start sequence and configuration cases of `test_acquisition_controller` |
-| `test/controller_leases_deadlines_test.cpp` | New | 5, 6 | Lease, `get_image`, and deadline cases of `test_acquisition_controller` |
+| `test/controller_leases_deadlines_test.cpp` | New | 5, 6, 7 | Lease, `get_image`, and deadline cases of `test_acquisition_controller`. Step 7 adjusts `FrameAfterDeadlineRejected` and `ExpiredInQueue` for the live silence threshold |
 | `test/controller_recovery_test.cpp` | New | 5, 7 | Failure recovery, silence, outage, reconnect, stall, and wedge cases of `test_acquisition_controller` |
-| `test/controller_lifecycle_test.cpp` | New | 5, 6 | Lifecycle, shutdown, and `Feed` ownership cases of `test_acquisition_controller` |
-| `test/acquisition_controller_stress_test.cpp` | New | 5, 6 | Separate ROS-free target `test_acquisition_controller_stress`: concurrency, regression, uncovered-path, and fixed-seed chaos cases. Step 6 adds `get_image` to `RandomizedChaos` and a repeated `get_image` shutdown/destroy race case |
+| `test/controller_lifecycle_test.cpp` | New | 5, 6, 7 | Lifecycle, shutdown, and `Feed` ownership cases of `test_acquisition_controller`. Step 7 adjusts `FeedCloseThenDestroy` for the live silence threshold |
+| `test/acquisition_controller_stress_test.cpp` | New | 5, 6, 7 | Separate ROS-free target `test_acquisition_controller_stress`: concurrency, regression, uncovered-path, and fixed-seed chaos cases. Step 6 adds `get_image` to `RandomizedChaos` and `GetImageShutdownDestroyRace`. Step 7 updates `OptionValidation` and `RandomizedChaos` and adds `SilenceThresholdScaling` and `RecoveryLingerShutdownRace` |
 | `test/installed_consumer/CMakeLists.txt`, `main.cpp` | New | 5 | A separate project that finds the installed package and links `venimapping_camera::venimapping_camera_acquisition` |
-| `CMakeLists.txt` | Change | 2 to 6, 8 | See "CMake layout". Step 6 removes the fixed count from the controller test comment |
+| `CMakeLists.txt` | Change | 2 to 8 | See "CMake layout". Step 6 removes the fixed count from the controller test comment. Step 7 changes it only if optional `src/acquisition_support/stream_recovery.cpp` is added to `venimapping_camera_acquisition` |
 
 The init wait of the bring-up rig check is one shell command in section 10. It adds no file.
 
@@ -2350,14 +2355,26 @@ Exit check:
 
 Files:
 
-- `src/acquisition_support/stream_session.hpp`, `.cpp` (and optional sibling recovery `.cpp` file): the 100 ms tick, the silence threshold, `kOutage`, `kConnectionUnknown`, `kStalled`, `kFaulted`, the state rules for new requests, the reconnect path, the wedge poll and the one confirmation stop for each change signal, the stop of a stream with no user, and linger
-- `test/controller_recovery_test.cpp`: new cases
+- `include/venimapping_camera/acquisition_controller.hpp`: comment-only edit on `ControllerOptions::linger` (no non-comment diff)
+- `src/acquisition_controller.cpp`: accept `options.linger >= 0 ms`, reject negative linger with `kInvalidArgument`, and pass `options.linger` to `StreamSession`
+- `src/acquisition_support/stream_session.hpp`, `.cpp` (and optional sibling `src/acquisition_support/stream_recovery.cpp`): worker-only and mutex-free. Implements absolute deadlines for the 100 ms tick, 250 ms poll, linger expiry, and reconnect fallback, the silence threshold, `kOutage`, `kConnectionUnknown`, `kStalled`, and `kFaulted`, the state rules for new requests, the reconnect path, the wedge poll and one confirmation stop for each change signal, the stop of a stream with no user, and linger with linger-silence handling
+- `CMakeLists.txt`: only add `src/acquisition_support/stream_recovery.cpp` to `add_library(venimapping_camera_acquisition ...)` if that file is created. Otherwise leave it unchanged
+- `test/controller_recovery_test.cpp`: the 16 new step 7 `Controller.*` cases
+- `test/controller_leases_deadlines_test.cpp`: silence-threshold adjustments for `FrameAfterDeadlineRejected` and `ExpiredInQueue` only
+- `test/controller_lifecycle_test.cpp`: silence-threshold adjustment for `FeedCloseThenDestroy` only
+- `test/controller_test_support.hpp`, `.cpp`: shared helpers for step 7 cases, if needed
+- `test/acquisition_controller_stress_test.cpp`: update `OptionValidation` (reject `-1 ms`, accept positive linger), extend `RandomizedChaos` (linger on alternate rounds and `connection_status` results in the fault injector), and add `ControllerStress.SilenceThresholdScaling` and `ControllerStress.RecoveryLingerShutdownRace`
+
+The test fakes under `test/fakes/` stay read-only.
 
 Exit check:
 
-1. These cases pass: `StartFailClearsQueue`, `ConsumerDuringFailingStart`, `NoUserStopFails`, `WedgeCleared`, `WedgePollErrorKeepsWedge`, `WedgeConfirmMinus3`, `SilenceToOutage`, `ConnectionUnknown`, `RequestDuringOutage`, `ReconnectNewEpoch`, `ReconnectProfileChanged`, `ReconnectNoRestart`, `Stall`, `FaultedRetry`, `NoUserStreamStopped`, and `Linger`.
-2. All earlier cases still pass.
-3. The full controller suite runs in less than 30 s.
+1. These 16 cases pass: `StartFailClearsQueue`, `ConsumerDuringFailingStart`, `NoUserStopFails`, `WedgeCleared`, `WedgePollErrorKeepsWedge`, `WedgeConfirmMinus3`, `SilenceToOutage`, `ConnectionUnknown`, `RequestDuringOutage`, `ReconnectNewEpoch`, `ReconnectProfileChanged`, `ReconnectNoRestart`, `Stall`, `FaultedRetry`, `NoUserStreamStopped`, and `Linger`.
+2. All 43 step 5 and step 6 design cases and the 28 earlier cases still pass (59 exact `Controller.*` cases in `test_acquisition_controller`).
+3. `test_acquisition_controller_stress` passes all 22 required `ControllerStress.*` cases, including updated `OptionValidation`, updated `RandomizedChaos`, `ControllerStress.SilenceThresholdScaling`, and `ControllerStress.RecoveryLingerShutdownRace`.
+4. `test_acquisition_controller` runs in less than 30 s in the plain main `colcon test` run and in each of the 5 plain repeat runs. Sanitizer runtimes are recorded for information only.
+5. Both `test_acquisition_controller` and `test_acquisition_controller_stress` pass 5x repeats, ThreadSanitizer, and AddressSanitizer.
+6. `scripts/tidy.sh check` and `scripts/audit-includes.sh` pass with zero findings.
 
 ### Step 8. Feed probe and rig checks
 
@@ -2422,7 +2439,7 @@ Phase 1 leaves out the items below. Each has a trigger to start it and an engine
 | A RELIABLE subscriber with a deeper queue | Logan answers L7 with yes | A RELIABLE reader can make the driver block in `publish` (T9). |
 | A second node and executor | The `rtt` streaming median is more than 5 ms above the stopped median | No measurement yet shows executor delay under image load. |
 | Mono12 | Logan answers L5 with yes | R3 assumes 8 bits. A yes enables Mono12 with 12 significant bits and twice the Mono8 payload. No decision opens a format outside Mono8 and Mono12. |
-| Linger above 0 | Logan answers L6 with yes | The stream would run while idle. |
+| Bring-up and production linger above 0 | Logan answers L6 with yes | The controller accepts `linger >= 0` from step 7 on. Only the bring-up and production linger value stays 0 until L6, because a positive linger keeps the stream running while idle. |
 | A feed that closes at an outage, with error code 12 | Logan answers L9 with close | R14 keeps the feed open. |
 | `AcquisitionFrameRate` change during a stream | A consumer needs run-time rate control (T7) | Writability during a stream is unknown. Phase 1 writes no acquisition value during a stream. |
 
@@ -2501,8 +2518,8 @@ The design runs on a default until a measurement decides it.
 
 - Question: Must a cold get image finish in less than about 200 ms, or run more than once per second?
 - Options and effects:
-  1. No. Keep the linger time at 0.
-  2. Yes. The controller keeps the stream running after the last release. The linger time becomes a profile value greater than 0, and the stream runs while idle.
+  1. No. Keep the bring-up and production linger value at 0. The controller accepts `linger >= 0` from step 7 on, so this default needs no code change.
+  2. Yes. Set the bring-up and production linger value above 0. The controller then keeps the stream running after the last release while idle.
 - Recommended default: no.
 - Depends on it: idle behavior, deadline, R7, R8.
 
