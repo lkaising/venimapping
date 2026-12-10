@@ -93,6 +93,11 @@ template <typename Value>
                                                     std::string_view entry,
                                                     std::size_t from = 0);
 
+// The index of entry number n, counted from 1.
+[[nodiscard]] std::optional<std::size_t> nth_entry(const std::vector<std::string>& log,
+                                                   std::string_view entry,
+                                                   std::size_t n);
+
 [[nodiscard]] std::size_t count_entry(const std::vector<std::string>& log, std::string_view entry);
 
 [[nodiscard]] std::vector<std::string> entries_between(const std::vector<std::string>& log,

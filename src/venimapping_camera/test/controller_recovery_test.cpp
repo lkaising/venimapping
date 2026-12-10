@@ -116,22 +116,6 @@ TEST_F(Controller, WedgeOnStopFailure)
 
 constexpr std::string_view kOpenAdmission = "source open_admission 8";
 
-[[nodiscard]] std::optional<std::size_t> nth_entry(const std::vector<std::string>& log,
-                                                   std::string_view entry,
-                                                   std::size_t n)
-{
-  std::optional<std::size_t> found;
-  std::size_t from = 0;
-  for (std::size_t i = 0; i < n; ++i) {
-    found = find_entry(log, entry, from);
-    if (!found) {
-      return std::nullopt;
-    }
-    from = *found + 1;
-  }
-  return found;
-}
-
 [[nodiscard]] std::optional<std::size_t> last_entry_before(const std::vector<std::string>& log,
                                                            std::string_view entry,
                                                            std::size_t before)
@@ -210,6 +194,7 @@ TEST_F(Controller, ConsumerDuringFailingStart)
   auto opened = rig_.open();
   ASSERT_TRUE(opened.has_value()) << describe(opened);
   Feed& feed = *opened;
+  const std::uint32_t cold_epoch = rig_.status().epoch;
   std::optional<FrameResult> first;
   std::optional<FrameResult> second;
   std::atomic<bool> first_done{false};
@@ -223,12 +208,21 @@ TEST_F(Controller, ConsumerDuringFailingStart)
   const CloseAtExit close_at_exit{&feed};
   ASSERT_TRUE(rig_.source.wait_for_take_calls(0, 1, 1000ms)) << "the consumer did not take";
 
-  // Step 2. The callback disarms itself, so it runs in the failing stall start only.
-  const auto took_f = std::make_shared<std::atomic<bool>>(false);
-  rig_.gateway.on_stream_start([this, took_f] {
+  // Step 2. The callback disarms itself, so it runs in the failing stall start only. The
+  // worker records the epoch at open_admission, so status() shows epoch E in the callback.
+  struct StartView {
+    std::atomic<bool> took_f{false};
+    std::atomic<StreamState> state{StreamState::kIdle};
+    std::atomic<std::uint32_t> epoch{0};
+  };
+  const auto seen = std::make_shared<StartView>();
+  rig_.gateway.on_stream_start([this, seen] {
     rig_.gateway.on_stream_start({});
+    const ControllerStatus status = rig_.status();
+    seen->state.store(status.state);
+    seen->epoch.store(status.epoch);
     rig_.source.inject(kFrameWidth, kFrameHeight);
-    took_f->store(rig_.source.wait_for_take_calls(0, 2, 1000ms));
+    seen->took_f.store(rig_.source.wait_for_take_calls(0, 2, 1000ms));
   });
   rig_.gateway.script(GatewayMethod::kStreamStart,
                       {ScriptedResult::fail(fake_driver_error(fakes::kVmbErrorInternalFault))});
@@ -237,11 +231,15 @@ TEST_F(Controller, ConsumerDuringFailingStart)
   ASSERT_TRUE(wait_for_state(rig_, StreamState::kFaulted));
   EXPECT_FALSE(rig_.status().last_reconciliation.has_value());
   EXPECT_EQ(count_entry(rig_.gateway_calls(), "stream_stop"), 2U);
-  const std::uint32_t epoch_e = rig_.status().epoch;
+  EXPECT_EQ(seen->state.load(), StreamState::kStalled)
+      << "the failing start was not the stall cycle";
+  const std::uint32_t epoch_e = seen->epoch.load();
+  EXPECT_GT(epoch_e, cold_epoch) << "the stall cycle opened no new epoch";
+  EXPECT_EQ(rig_.status().epoch, epoch_e);
 
   // Step 5. The second take proves that the consumer took F before the start failed.
   ASSERT_TRUE(wait_for([&first_done] { return first_done.load(); }));
-  EXPECT_TRUE(took_f->load()) << "the consumer made no second take before the start failed";
+  EXPECT_TRUE(seen->took_f.load()) << "the consumer made no second take before the start failed";
   ASSERT_TRUE(first.has_value());
   ASSERT_TRUE(first->has_value()) << describe(*first);
   ASSERT_TRUE((*first)->has_value()) << "the consumer got no frame F";
@@ -316,20 +314,41 @@ TEST_F(Controller, WedgeCleared)
 TEST_F(Controller, WedgePollErrorKeepsWedge)
 {
   constexpr std::chrono::milliseconds kNextPoll{300};
+  constexpr std::chrono::milliseconds kTwoPollPeriods{500};
   constexpr std::chrono::milliseconds kLiveWedgeTime{1000};
-  ASSERT_NO_FATAL_FAILURE(enter_wedge(rig_));
-  rig_.gateway.script(GatewayMethod::kStreamStop,
-                      {ScriptedResult::fail(fake_driver_error(fakes::kVmbErrorInvalidCall))});
-  // A drained script returns true, so a timeout and then true for the rest of the test.
+  // The script comes before the wedge, so the first wedge poll cannot miss it. A drained
+  // script returns true, so a timeout and then true for the rest of the test.
   rig_.gateway.script(GatewayMethod::kConnectionStatus,
                       {ScriptedResult::fail(fake_gateway_timeout())});
+  ASSERT_NO_FATAL_FAILURE(enter_wedge(rig_));
+  const auto wedged_at = SteadyClock::now();
+  rig_.gateway.script(GatewayMethod::kStreamStop,
+                      {ScriptedResult::fail(fake_driver_error(fakes::kVmbErrorInvalidCall))});
+  // The next poll limit counts from the confirmation stop, not from the test thread wake.
+  const auto stopped_at = std::make_shared<std::atomic<SteadyClock::rep>>(0);
+  rig_.gateway.on_stream_stop(
+      [stopped_at] { stopped_at->store(SteadyClock::now().time_since_epoch().count()); });
 
   ASSERT_TRUE(rig_.gateway.wait_for_call_count("stream_stop", 2, kWaitLimit))
       << "no confirmation stop after the change signal";
-  const std::size_t polls = count_entry(rig_.gateway.calls(), "connection_status");
-  EXPECT_TRUE(
-      rig_.gateway.wait_for_call_count("connection_status", polls + 1, kNextPoll + kTolerance))
+  const auto at_stop = rig_.gateway_calls();
+  const auto confirmation = nth_entry(at_stop, "stream_stop", 2);
+  ASSERT_TRUE(confirmation.has_value());
+  // Exactly two polls, the timeout and then true, come just before the confirmation stop.
+  // A stop after one poll would follow the timeout alone.
+  ASSERT_GE(*confirmation, 2U);
+  EXPECT_EQ(nth_entry(at_stop, "connection_status", 1),
+            std::optional<std::size_t>{*confirmation - 2})
+      << "the confirmation stop did not follow a timeout and then true";
+  EXPECT_EQ(nth_entry(at_stop, "connection_status", 2),
+            std::optional<std::size_t>{*confirmation - 1});
+  ASSERT_TRUE(rig_.gateway.wait_for_call_count("connection_status", 3, kWaitLimit));
+  const SteadyClock::time_point stop_time{SteadyClock::duration{stopped_at->load()}};
+  EXPECT_LE(SteadyClock::now() - stop_time, kNextPoll)
       << "no poll within 300 ms after the failed confirmation stop";
+  // The first poll waits 250 ms after the wedge entry, and the second poll 250 ms more.
+  EXPECT_GE(stop_time - wedged_at, kTwoPollPeriods - kTolerance)
+      << "a wedge poll came before its 250 ms period";
   std::this_thread::sleep_for(kLiveWedgeTime);
 
   const auto log = rig_.gateway_calls();
@@ -409,6 +428,7 @@ TEST_F(Controller, RequestDuringOutage)
   // 500 ms run, and the fifth call, the first true, comes after the second request.
   constexpr std::size_t kNotTrue = 4;
   constexpr std::chrono::milliseconds kAfterPoll{50};
+  constexpr std::chrono::milliseconds kOutageDeadline{500};
   rig_.gateway.script(GatewayMethod::kConnectionStatus,
                       repeated(ScriptedResult::returns(false), kNotTrue));
   ASSERT_TRUE(rig_.start());
@@ -416,11 +436,15 @@ TEST_F(Controller, RequestDuringOutage)
   ASSERT_TRUE(feed.has_value()) << describe(feed);
   ASSERT_TRUE(wait_for_state(rig_, StreamState::kOutage));
 
-  // First run.
+  // First run. The feed is subscription 0, and this get image is subscription 1.
   const auto before = rig_.gateway_calls();
-  const auto image = rig_.get_image(GetImageOptions{.deadline = 500ms});
+  const auto asked_at = SteadyClock::now();
+  const auto image = rig_.get_image(GetImageOptions{.deadline = kOutageDeadline});
+  expect_about(SteadyClock::now() - asked_at, kOutageDeadline);
   const auto after = rig_.gateway_calls();
   EXPECT_TRUE(is_code(image, AcquisitionCode::kDeadlinePassed)) << describe(image);
+  EXPECT_TRUE(rig_.source.wait_for_take_calls(1, 1, kTolerance))
+      << "the first get_image did not attach in kOutage";
   ASSERT_GE(after.size(), before.size());
   for (std::size_t i = 0; i < before.size(); ++i) {
     EXPECT_EQ(after[i], before[i]);
@@ -435,6 +459,9 @@ TEST_F(Controller, RequestDuringOutage)
   ASSERT_TRUE(rig_.gateway.wait_for_call_count("connection_status", kNotTrue, kWaitLimit));
   std::this_thread::sleep_for(kAfterPoll);
   ImageCaller reconnected{rig_, GetImageOptions{}};
+  // Subscription 2 waits in take before the only frame comes, so the frame cannot miss it.
+  ASSERT_TRUE(rig_.source.wait_for_take_calls(2, 1, kWaitLimit))
+      << "the second get_image did not wait for a frame";
   ASSERT_TRUE(rig_.gateway.wait_for_call_count(std::string{kOpenAdmission}, 2, kWaitLimit))
       << "the reconnect did not open admission";
   rig_.source.inject(kFrameWidth, kFrameHeight);
@@ -446,17 +473,31 @@ TEST_F(Controller, RequestDuringOutage)
   const auto log = rig_.gateway_calls();
   EXPECT_EQ(count_entry(log, "stream_start"), 1U);
   EXPECT_EQ(count_entry(log, "stream_stop"), 0U);
+  // The second get image attached during the outage, before the poll that gave true.
+  const auto full = rig_.gateway.calls();
+  const auto reconnect_poll = nth_entry(full, "connection_status", kNotTrue + 1);
+  ASSERT_TRUE(reconnect_poll.has_value());
+  const auto second_subscribe = last_entry_before(full, "source subscribe 1", full.size());
+  ASSERT_TRUE(second_subscribe.has_value());
+  EXPECT_LT(*second_subscribe, *reconnect_poll)
+      << "the second get_image attached after the reconnect";
 }
 
 TEST_F(Controller, ReconnectNewEpoch)
 {
+  constexpr std::chrono::milliseconds kEpochOneSpan{10};
   rig_.gateway.script(GatewayMethod::kConnectionStatus, {ScriptedResult::returns(false)});
   ASSERT_TRUE(rig_.start());
   auto feed = rig_.open();
   ASSERT_TRUE(feed.has_value()) << describe(feed);
+  // No inject runs before this read, so it is the epoch 1 boundary. The advance comes long
+  // before the reconnect, so the epoch 2 boundary is kEpochOneSpan above it.
+  const std::int64_t epoch_one_boundary = rig_.clock.realtime_ns();
+  rig_.clock.advance(kEpochOneSpan);
   ASSERT_TRUE(wait_for_state(rig_, StreamState::kOutage));
-  // No inject runs before the reconnect, so this stamp equals the new admission boundary.
-  const std::int64_t old_stamp = rig_.clock.realtime_ns();
+  // Epoch 1 admits this stamp, and only the epoch 2 boundary discards it.
+  const std::int64_t old_stamp =
+      epoch_one_boundary + std::chrono::nanoseconds{kEpochOneSpan / 2}.count();
 
   ASSERT_TRUE(rig_.gateway.wait_for_call_count(std::string{kOpenAdmission}, 2, kWaitLimit))
       << "the reconnect did not open admission";
@@ -507,7 +548,9 @@ TEST_F(Controller, ReconnectProfileChanged)
                     {"source matched_publishers", std::string{kOpenAdmission}}}));
 }
 
-TEST_F(Controller, ReconnectNoRestart)
+// The log check rejects a connection_status between the reconnect open_admission and the
+// fallback, so a poll left armed in the first-frame wait fails it.
+void expect_reconnect_fallback(Rig& rig, std::chrono::milliseconds threshold)
 {
   struct OpenTimes {
     std::mutex mutex;
@@ -515,19 +558,19 @@ TEST_F(Controller, ReconnectNoRestart)
   };
   // The worker can call this after the test body, so it owns its record.
   const auto opens = std::make_shared<OpenTimes>();
-  rig_.source.on_open_admission([opens](EpochStart) {
+  rig.source.on_open_admission([opens](EpochStart) {
     const std::lock_guard lock{opens->mutex};
     opens->times.push_back(SteadyClock::now());
   });
-  rig_.gateway.script(GatewayMethod::kConnectionStatus, {ScriptedResult::returns(false)});
-  ASSERT_TRUE(rig_.start());
-  auto feed = rig_.open();
+  rig.gateway.script(GatewayMethod::kConnectionStatus, {ScriptedResult::returns(false)});
+  ASSERT_TRUE(rig.start());
+  auto feed = rig.open();
   ASSERT_TRUE(feed.has_value()) << describe(feed);
 
-  ASSERT_TRUE(rig_.gateway.wait_for_call_count("stream_start", 2, kWaitLimit))
+  ASSERT_TRUE(rig.gateway.wait_for_call_count("stream_start", 2, kWaitLimit + threshold * 3))
       << "no fallback start after the reconnect";
 
-  const auto log = rig_.gateway.calls();
+  const auto log = rig.gateway.calls();
   const auto reopened = nth_entry(log, kOpenAdmission, 2);
   const auto restart = nth_entry(log, "stream_start", 2);
   ASSERT_TRUE(reopened.has_value());
@@ -539,37 +582,58 @@ TEST_F(Controller, ReconnectNoRestart)
   {
     const std::lock_guard lock{opens->mutex};
     ASSERT_GE(opens->times.size(), 3U);
-    // At 30 Hz the threshold is the 250 ms floor.
-    expect_about(opens->times[2] - opens->times[1], 250ms);
+    expect_about(opens->times[2] - opens->times[1], threshold);
   }
 
-  rig_.source.inject(kFrameWidth, kFrameHeight);
+  rig.source.inject(kFrameWidth, kFrameHeight);
   const auto taken = feed->take(1000ms);
   ASSERT_TRUE(taken.has_value()) << describe(taken);
   ASSERT_TRUE(taken->has_value()) << "no frame after the fallback start";
   EXPECT_EQ((*taken)->stream_epoch(), 3U);
-  EXPECT_EQ(count_entry(rig_.gateway_calls(), "stream_stop"), 0U);
+  EXPECT_EQ(count_entry(rig.gateway_calls(), "stream_stop"), 0U);
+}
+
+TEST_F(Controller, ReconnectNoRestart)
+{
+  // At 30 Hz the threshold is the 250 ms floor, so the fallback and a poll fall due together.
+  ASSERT_NO_FATAL_FAILURE(expect_reconnect_fallback(rig_, 250ms));
+  // At 10 Hz the 500 ms threshold outlasts one poll period, so an armed poll shows in the log.
+  constexpr double kTenHz = 10.0;
+  Rig slow{options_at_rate(kTenHz)};
+  slow.gateway.set_float("AcquisitionFrameRate", kTenHz);
+  ASSERT_NO_FATAL_FAILURE(expect_reconnect_fallback(slow, 500ms));
 }
 
 TEST_F(Controller, Stall)
 {
   constexpr std::chrono::milliseconds kQuietTime{1000};
   ASSERT_TRUE(rig_.start());
-  const auto feed = rig_.open();
+  auto feed = rig_.open();
   ASSERT_TRUE(feed.has_value()) << describe(feed);
 
   ASSERT_TRUE(rig_.gateway.wait_for_call_count("stream_start", 2, kWaitLimit))
       << "no stall cycle after silence";
   ASSERT_TRUE(wait_for_state(rig_, StreamState::kStalled));
-  const auto at_cycle = rig_.gateway_calls();
+  // The full log also shows the admission calls of the cycle.
+  const auto at_cycle = rig_.gateway.calls();
   const auto first_start = find_entry(at_cycle, "stream_start");
   ASSERT_TRUE(first_start.has_value());
   EXPECT_EQ(entries_between(at_cycle, *first_start, at_cycle.size()),
-            joined({{"connection_status", "stream_stop"}, readback_calls(), {"stream_start"}}));
+            joined({{"source close_admission", "connection_status", "stream_stop"},
+                    readback_calls(),
+                    {"source matched_publishers", std::string{kOpenAdmission}, "stream_start"}}));
 
   std::this_thread::sleep_for(kQuietTime);
-  EXPECT_EQ(rig_.gateway_calls(), at_cycle) << "continued silence caused more calls";
+  EXPECT_EQ(rig_.gateway.calls(), at_cycle) << "continued silence caused more calls";
   EXPECT_EQ(rig_.status().state, StreamState::kStalled);
+
+  // Admission stays open after the cycle, so a late frame still ends the stall.
+  rig_.source.inject(kFrameWidth, kFrameHeight);
+  const auto taken = feed->take(1000ms);
+  ASSERT_TRUE(taken.has_value()) << describe(taken);
+  ASSERT_TRUE(taken->has_value()) << "the late frame did not reach the feed";
+  EXPECT_EQ((*taken)->stream_epoch(), 2U);
+  EXPECT_TRUE(wait_for_state(rig_, StreamState::kStreaming));
 }
 
 TEST_F(Controller, FaultedRetry)
@@ -583,7 +647,7 @@ TEST_F(Controller, FaultedRetry)
   rig_.gateway.script(GatewayMethod::kFeatureFloatSet, "ExposureTime", {ScriptedResult::ignore()});
 
   ASSERT_TRUE(wait_for_state(rig_, StreamState::kFaulted));
-  ControllerStatus status = rig_.status();
+  const ControllerStatus status = rig_.status();
   ASSERT_TRUE(status.last_error.has_value());
   EXPECT_TRUE(is_acquisition(*status.last_error, AcquisitionCode::kProfileMismatch))
       << status.last_error->text();

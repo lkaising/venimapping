@@ -77,6 +77,8 @@ class StreamSession final {
   void stop_stream_to_idle();
   void run_stall_cycle();
   [[nodiscard]] bool frame_since_open() const;
+  // Each confirmed stop goes through here, so a stop in kIdle also refreshes the baseline.
+  void confirm_stop();
   void run_poll();
   void poll_wedge(const Expected<bool>& connected);
   void run_reconnect();

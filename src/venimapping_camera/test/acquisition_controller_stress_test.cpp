@@ -788,8 +788,13 @@ constexpr std::uint32_t kChaosSeed = 20261207;
 constexpr int kChaosRounds = 8;
 // Wall time of the churn in one round. No check reads a time.
 constexpr std::chrono::milliseconds kChaosChurn{150};
-// A round takes about 250 ms. The limit allows a slow sanitizer build.
+// A round takes about 250 ms, and a quiet round about 1 s more. The limit allows a slow
+// sanitizer build.
 constexpr std::chrono::milliseconds kChaosRoundLimit{20000};
+// Enough attempts to use up the faults that stay queued after the fault thread stops.
+constexpr int kQuietOpenAttempts = 40;
+// The silence threshold, the start, and one poll period, with room for a sanitizer build.
+constexpr std::chrono::milliseconds kQuietCallLimit{3000};
 // Shorter than a round, so each lingering round sees linger expiry and attach in the linger.
 constexpr std::chrono::milliseconds kChaosLinger{30};
 
@@ -1039,12 +1044,50 @@ void watch_status(const std::stop_token& stop, ChaosRound& round)
   }
 }
 
+// Silence with a held feed and no frames reaches connection_status, and so does a wedge
+// poll. Either call takes a scripted connection fault from the queue.
+void run_quiet_phase(Rig& rig)
+{
+  // Two more results keep the queue long enough for the first call and one poll.
+  rig.gateway.script(GatewayMethod::kConnectionStatus,
+                     {ScriptedResult::returns(false), ScriptedResult::returns(false)});
+  const std::size_t calls_before = count_entry(rig.gateway_calls(), "connection_status");
+  std::optional<Feed> held;
+  for (int attempt = 0; attempt < kQuietOpenAttempts && !held; ++attempt) {
+    auto opened = rig.open(FeedOptions{.capacity = 1, .deadline = kWaitLimit});
+    if (opened) {
+      held = std::move(*opened);
+    } else if (is_code(opened, AcquisitionCode::kStreamWedged)) {
+      // A wedge polls with no lease.
+      break;
+    }
+  }
+  ASSERT_TRUE(rig.gateway.wait_for_call_count("connection_status", calls_before + 1,
+                                              kQuietCallLimit))
+      << "no silence check or poll used a scripted connection fault";
+  // The state changes after the reply. Silence always leaves kStreaming.
+  StreamState state = rig.status().state;
+  static_cast<void>(wait_for([&rig, &state] {
+    state = rig.status().state;
+    return state != StreamState::kStreaming;
+  }));
+  // A poll state polls again within 250 ms, so a scripted poll result also gets used.
+  if (state == StreamState::kOutage || state == StreamState::kConnectionUnknown ||
+      state == StreamState::kWedged) {
+    EXPECT_TRUE(rig.gateway.wait_for_call_count("connection_status", calls_before + 2,
+                                                kQuietCallLimit))
+        << "no poll in state " << static_cast<int>(state);
+  }
+}
+
 void run_chaos_round(int index)
 {
   const std::uint32_t seed = kChaosSeed + (static_cast<std::uint32_t>(index) * 16U);
   std::mt19937 random{seed};
-  // Alternate rounds linger, so the release, linger, and attach paths meet the faults.
-  ChaosRound round{index % 2 == 1 ? options_with_linger(kChaosLinger) : phase1_options()};
+  // Alternate rounds linger, so the release, linger, and attach paths meet the faults. Each
+  // linger round also ends quiet, so the scripted connection faults reach the worker.
+  const bool quiet = index % 2 == 1;
+  ChaosRound round{quiet ? options_with_linger(kChaosLinger) : phase1_options()};
   ASSERT_NE(round.rig.controller, nullptr);
   {
     std::vector<std::jthread> users;
@@ -1052,7 +1095,7 @@ void run_chaos_round(int index)
     users.emplace_back(churn_feeds, std::ref(round), seed + 2U);
     users.emplace_back(inject_frames, std::ref(round));
     users.emplace_back(inject_faults, std::ref(round), seed + 3U);
-    users.emplace_back(watch_status, std::ref(round));
+    std::jthread watcher{watch_status, std::ref(round)};
 
     std::vector<std::jthread> stoppers;
     const auto stop_after = [&round](std::chrono::milliseconds delay) {
@@ -1060,7 +1103,8 @@ void run_chaos_round(int index)
       round.rig.controller->shutdown();
       round.shut_down.store(true);
     };
-    if (pick(random, 0, 1) == 1) {
+    // A quiet round needs a running controller after the churn.
+    if (!quiet && pick(random, 0, 1) == 1) {
       stoppers.emplace_back(stop_after, std::chrono::milliseconds{pick(random, 0, 15)});
       stoppers.emplace_back(stop_after, std::chrono::milliseconds{pick(random, 0, 15)});
     }
@@ -1069,6 +1113,11 @@ void run_chaos_round(int index)
     EXPECT_TRUE(started.has_value() || is_code(started, AcquisitionCode::kFeedClosed))
         << describe(started);
     std::this_thread::sleep_for(kChaosChurn);
+    if (quiet) {
+      // The churn, the frames, and new faults stop. The destructors join each thread.
+      users.clear();
+      ASSERT_NO_FATAL_FAILURE(run_quiet_phase(round.rig));
+    }
     stoppers.emplace_back(stop_after, 0ms);
     stoppers.emplace_back(stop_after, 0ms);
     stop_after(0ms);
@@ -1285,6 +1334,19 @@ TEST(ControllerStress, SilenceThresholdScaling)
 constexpr std::chrono::milliseconds kRaceLinger{20};
 constexpr int kLingerRaceRuns = 12;
 constexpr std::chrono::milliseconds kRaceFramePeriod{2};
+// Run n waits n steps after the last release: 0 to 33 ms, before, at, and after the deadline.
+constexpr std::chrono::milliseconds kRaceStep{3};
+
+[[nodiscard]] std::chrono::milliseconds race_offset(int run)
+{
+  return kRaceStep * run;
+}
+
+// After the deadline, the test waits for the linger stop, so the expired side always runs.
+[[nodiscard]] bool after_linger(int run)
+{
+  return race_offset(run) > kRaceLinger;
+}
 
 // Half of the runs overlap a shutdown() on another thread with the destructor.
 void tear_down(Rig& rig, bool explicit_shutdown)
@@ -1315,8 +1377,12 @@ void run_linger_vs_request(int run)
     const auto feed = rig.open();
     ASSERT_TRUE(feed.has_value()) << describe(feed);
   }
-  // Before, at, or after the linger deadline.
-  std::this_thread::sleep_for(std::chrono::milliseconds{run % (kRaceLinger.count() + 10)});
+  // The release count is the point where the worker starts the linger.
+  ASSERT_TRUE(wait_for([&rig] { return rig.status().leases == 0U; }));
+  std::this_thread::sleep_for(race_offset(run));
+  if (after_linger(run)) {
+    ASSERT_TRUE(rig.gateway.wait_for_call("stream_stop", kWaitLimit)) << "the linger did not end";
+  }
   if (run % 2 == 0) {
     const auto again = rig.open();
     ASSERT_TRUE(again.has_value()) << describe(again);
@@ -1340,8 +1406,22 @@ void run_linger_vs_request(int run)
     const ControllerStatus status = rig.status();
     return status.leases == 0U && status.state == StreamState::kIdle;
   }));
-  EXPECT_LE(count_entry(rig.gateway_calls(), "stream_start"), 2U);
   EXPECT_EQ(rig.gateway.stream_state(), FakeStreamState::kStopped);
+  // A warm attach makes no second start. A cold start must follow the stop of the linger.
+  const auto log = rig.gateway_calls();
+  const std::size_t starts = count_entry(log, "stream_start");
+  if (after_linger(run)) {
+    EXPECT_EQ(starts, 2U) << "a request after the linger stop did not start the stream";
+  }
+  ASSERT_GE(starts, 1U);
+  ASSERT_LE(starts, 2U);
+  if (starts == 2U) {
+    const auto restart = nth_entry(log, "stream_start", 2);
+    const auto linger_stop = find_entry(log, "stream_stop");
+    ASSERT_TRUE(restart.has_value());
+    ASSERT_TRUE(linger_stop.has_value());
+    EXPECT_LT(*linger_stop, *restart) << "a cold start came while the linger kept the stream";
+  }
 }
 
 // Scenario 2: the linger deadline races shutdown() and the destructor.
@@ -1353,7 +1433,11 @@ void run_linger_vs_shutdown(int run)
     const auto feed = rig.open();
     ASSERT_TRUE(feed.has_value()) << describe(feed);
   }
-  std::this_thread::sleep_for(std::chrono::milliseconds{run % (kRaceLinger.count() + 10)});
+  ASSERT_TRUE(wait_for([&rig] { return rig.status().leases == 0U; }));
+  std::this_thread::sleep_for(race_offset(run));
+  if (after_linger(run)) {
+    ASSERT_TRUE(rig.gateway.wait_for_call("stream_stop", kWaitLimit)) << "the linger did not end";
+  }
   ASSERT_NO_FATAL_FAILURE(tear_down(rig, run % 2 == 0));
   // A confirmed linger stop leaves no stop for shutdown, and an earlier shutdown ends the linger.
   EXPECT_EQ(count_entry(rig.gateway_calls(), "stream_stop"), 1U);
@@ -1382,23 +1466,31 @@ void run_shutdown_in_outage(bool in_call)
 void run_shutdown_in_wedge(bool in_confirmation)
 {
   Rig rig;
-  rig.gateway.script(GatewayMethod::kStreamStart, {ScriptedResult::fail(fake_gateway_timeout())});
+  // The applied timeout leaves the fake stream active, so only a later stop can stop it.
+  rig.gateway.script(GatewayMethod::kStreamStart,
+                     {ScriptedResult::fail_applied(fake_gateway_timeout())});
   rig.gateway.script(GatewayMethod::kStreamStop,
                      {ScriptedResult::fail(fake_driver_error(fakes::kVmbErrorInvalidCall))});
   ASSERT_TRUE(rig.start());
   const auto feed = rig.open();
   ASSERT_TRUE(is_code(feed, AcquisitionCode::kStreamWedged)) << describe(feed);
+  ASSERT_EQ(rig.gateway.stream_state(), FakeStreamState::kActive);
   rig.gateway.script(GatewayMethod::kConnectionStatus, {ScriptedResult::returns(false)});
   if (in_confirmation) {
     rig.gateway.delay(GatewayMethod::kStreamStop, kBlockedCall);
     ASSERT_TRUE(rig.gateway.wait_for_call_count("stream_stop", 2, kWaitLimit))
         << "no confirmation stop";
   } else {
+    // The teardown starts while the first wedge poll is in its call.
+    rig.gateway.delay(GatewayMethod::kConnectionStatus, kBlockedCall);
     ASSERT_TRUE(rig.gateway.wait_for_call("connection_status", kWaitLimit));
   }
   ASSERT_NO_FATAL_FAILURE(tear_down(rig, in_confirmation));
-  // The reconciliation stop, then at most one confirmation or shutdown stop.
-  EXPECT_LE(count_entry(rig.gateway_calls(), "stream_stop"), 2U);
+  // The reconciliation stop, then one confirmation stop or one shutdown stop. A confirmed
+  // stop leaves no stop for shutdown.
+  const auto log = rig.gateway_calls();
+  EXPECT_EQ(count_entry(log, "stream_stop"), 2U);
+  EXPECT_EQ(count_entry(log, "stream_start"), 1U) << "the teardown ran a recovery start";
 }
 
 // Scenario 5: teardown during the one stall cycle.
@@ -1407,6 +1499,9 @@ struct StallPoint {
   std::function<void(Rig&)> arm;
   std::string entry;
   std::size_t count = 1;
+  // The gateway calls after the blocked call. The next check point stops the cycle, so only
+  // a shutdown stop of an unconfirmed stream can follow.
+  std::vector<std::string> after;
 };
 
 void run_shutdown_in_stall(const StallPoint& point, bool explicit_shutdown)
@@ -1420,7 +1515,11 @@ void run_shutdown_in_stall(const StallPoint& point, bool explicit_shutdown)
       << "the stall cycle did not reach " << point.name;
   EXPECT_EQ(rig.status().state, StreamState::kStalled);
   ASSERT_NO_FATAL_FAILURE(tear_down(rig, explicit_shutdown));
-  EXPECT_LE(count_entry(rig.gateway_calls(), "stream_stop"), 2U);
+  const auto log = rig.gateway_calls();
+  const auto blocked = nth_entry(log, point.entry, point.count);
+  ASSERT_TRUE(blocked.has_value());
+  EXPECT_EQ(entries_between(log, *blocked, log.size()), point.after)
+      << "the stall cycle continued through the shutdown";
 }
 
 TEST(ControllerStress, RecoveryLingerShutdownRace)
@@ -1445,18 +1544,21 @@ TEST(ControllerStress, RecoveryLingerShutdownRace)
   const std::vector<StallPoint> points{
       {.name = "the stall stop",
        .arm = [](Rig& rig) { rig.gateway.delay(GatewayMethod::kStreamStop, kBlockedCall); },
-       .entry = "stream_stop"},
+       .entry = "stream_stop",
+       .after = {}},
       {.name = "the stall readback",
        .arm =
            [](Rig& rig) {
              rig.gateway.delay(GatewayMethod::kFeatureIntGet, "Width", kBlockedCall);
            },
        .entry = "int_get Width",
-       .count = 2},
+       .count = 2,
+       .after = {}},
       {.name = "the stall stream_start",
        .arm = [](Rig& rig) { rig.gateway.delay(GatewayMethod::kStreamStart, kBlockedCall); },
        .entry = "stream_start",
-       .count = 2},
+       .count = 2,
+       .after = {"stream_stop"}},
   };
   for (std::size_t i = 0; i < points.size(); ++i) {
     SCOPED_TRACE(points[i].name);

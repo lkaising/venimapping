@@ -99,6 +99,22 @@ std::optional<std::size_t> find_entry(const std::vector<std::string>& log,
   return std::nullopt;
 }
 
+std::optional<std::size_t> nth_entry(const std::vector<std::string>& log,
+                                     std::string_view entry,
+                                     std::size_t n)
+{
+  std::optional<std::size_t> found;
+  std::size_t from = 0;
+  for (std::size_t i = 0; i < n; ++i) {
+    found = find_entry(log, entry, from);
+    if (!found) {
+      return std::nullopt;
+    }
+    from = *found + 1;
+  }
+  return found;
+}
+
 std::size_t count_entry(const std::vector<std::string>& log, std::string_view entry)
 {
   return static_cast<std::size_t>(std::ranges::count(log, entry));
