@@ -936,6 +936,10 @@ void churn_feeds(const std::stop_token& stop, ChaosRound& round, std::uint32_t s
         break;
     }
   }
+  // The other churn thread can open a feed as soon as these slots release theirs.
+  for (auto& slot : feeds) {
+    leave_live_count(round, slot);
+  }
 }
 
 void inject_frames(const std::stop_token& stop, ChaosRound& round)
@@ -1132,6 +1136,7 @@ void run_chaos_round(int index)
   EXPECT_EQ(round.state_after_shutdown.load(), 0) << "a status left kShutDown";
   EXPECT_EQ(round.leases_over_two.load(), 0) << "a status showed more than two leases";
   EXPECT_EQ(round.feeds_over_one.load(), 0) << "two feeds were open at once";
+  EXPECT_EQ(round.live_feeds.load(), 0) << "a feed slot stayed in the count after thread exit";
   EXPECT_EQ(round.open_after_shutdown.load(), 0) << "a feed_open after shutdown did not fail";
   EXPECT_EQ(round.take_after_shutdown.load(), 0) << "a take after shutdown did not fail";
   EXPECT_EQ(round.image_after_shutdown.load(), 0) << "a get_image after shutdown did not fail";
