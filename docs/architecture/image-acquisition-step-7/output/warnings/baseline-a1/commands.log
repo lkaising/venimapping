@@ -1,0 +1,153 @@
+$ colcon build --packages-select venimapping_camera --build-base /home/labuser/workspace/projects/venimapping-image-acq-step-7-run/warnings/b --install-base /home/labuser/workspace/projects/venimapping-image-acq-step-7-run/warnings/i --event-handlers console_cohesion+ --cmake-args -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+Starting >>> venimapping_camera
+--- output: venimapping_camera
+-- The CXX compiler identification is GNU 13.3.0
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Check for working CXX compiler: /usr/bin/c++ - skipped
+-- Detecting CXX compile features
+-- Detecting CXX compile features - done
+-- Found ament_cmake: 2.5.6 (/home/labuser/workspace/upstream/ros2-jazzy/install/ament_cmake/share/ament_cmake/cmake)
+-- Found Python3: /usr/bin/python3 (found version "3.12.3") found components: Interpreter 
+-- Found rclcpp: 28.1.21 (/home/labuser/workspace/upstream/ros2-jazzy/install/rclcpp/share/rclcpp/cmake)
+-- Found rosidl_generator_c: 4.6.9 (/home/labuser/workspace/upstream/ros2-jazzy/install/rosidl_generator_c/share/rosidl_generator_c/cmake)
+-- Found rosidl_generator_cpp: 4.6.9 (/home/labuser/workspace/upstream/ros2-jazzy/install/rosidl_generator_cpp/share/rosidl_generator_cpp/cmake)
+-- Using all available rosidl_typesupport_c: rosidl_typesupport_introspection_c;rosidl_typesupport_fastrtps_c
+-- Using all available rosidl_typesupport_cpp: rosidl_typesupport_introspection_cpp;rosidl_typesupport_fastrtps_cpp
+-- Found rmw_implementation_cmake: 7.3.3 (/home/labuser/workspace/upstream/ros2-jazzy/install/rmw_implementation_cmake/share/rmw_implementation_cmake/cmake)
+-- Found rmw_cyclonedds_cpp: 2.2.3 (/home/labuser/workspace/upstream/ros2-jazzy/install/rmw_cyclonedds_cpp/share/rmw_cyclonedds_cpp/cmake)
+-- Using RMW implementation 'rmw_cyclonedds_cpp' as default
+-- Found vimbax_camera_msgs: 1.0.1 (/home/labuser/workspace/upstream/vimbax-ros2-driver/install/vimbax_camera_msgs/share/vimbax_camera_msgs/cmake)
+-- Found sensor_msgs: 5.3.8 (/home/labuser/workspace/upstream/ros2-jazzy/install/sensor_msgs/share/sensor_msgs/cmake)
+-- Found ament_cmake_gtest: 2.5.6 (/home/labuser/workspace/upstream/ros2-jazzy/install/ament_cmake_gtest/share/ament_cmake_gtest/cmake)
+-- Found gtest sources under '/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor': C++ tests using 'Google Test' will be built
+-- The C compiler identification is GNU 13.3.0
+-- Detecting C compiler ABI info
+-- Detecting C compiler ABI info - done
+-- Check for working C compiler: /usr/bin/cc - skipped
+-- Detecting C compile features
+-- Detecting C compile features - done
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD - Success
+-- Found Threads: TRUE  
+-- Configuring done (1.3s)
+-- Generating done (0.0s)
+-- Build files have been written to: /home/labuser/workspace/projects/venimapping-image-acq-step-7-run/warnings/b/venimapping_camera
+[ 17%] Building CXX object CMakeFiles/venimapping_camera_frame_api.dir/src/image_frame.cpp.o
+[ 17%] Building CXX object gtest/CMakeFiles/gtest.dir/src/gtest-all.cc.o
+[ 17%] Building CXX object CMakeFiles/venimapping_camera_vimbax_gateway.dir/src/gateway_support/vimbax_response_conversion.cpp.o
+[ 17%] Building CXX object CMakeFiles/venimapping_camera_vimbax_gateway.dir/src/gateway_support/vimbax_service_calls.cpp.o
+[ 17%] Building CXX object CMakeFiles/venimapping_camera_frame_api.dir/src/frame_support/frame_fanout.cpp.o
+[ 17%] Building CXX object gtest/CMakeFiles/gtest_main.dir/src/gtest_main.cc.o
+[ 17%] Building CXX object CMakeFiles/venimapping_camera_vimbax_gateway.dir/src/vimbax_camera_gateway.cpp.o
+[ 17%] Building CXX object CMakeFiles/venimapping_camera_vimbax_gateway.dir/src/gateway_support/gateway_errors.cpp.o
+[ 19%] Linking CXX static library libgtest_main.a
+[ 19%] Built target gtest_main
+[ 21%] Linking CXX static library libvenimapping_camera_frame_api.a
+[ 21%] Built target venimapping_camera_frame_api
+[ 34%] Building CXX object CMakeFiles/venimapping_camera_vimbax_frame_source.dir/src/vimbax_frame_source.cpp.o
+[ 34%] Building CXX object CMakeFiles/venimapping_camera_acquisition.dir/src/acquisition_support/stream_session.cpp.o
+[ 34%] Building CXX object CMakeFiles/venimapping_camera_acquisition.dir/src/acquisition_support/lease_link.cpp.o
+[ 34%] Building CXX object CMakeFiles/venimapping_camera_acquisition.dir/src/acquisition_support/profile_readback.cpp.o
+[ 34%] Building CXX object CMakeFiles/venimapping_camera_acquisition.dir/src/acquisition_support/control_block.cpp.o
+[ 34%] Building CXX object CMakeFiles/venimapping_camera_acquisition.dir/src/acquisition_controller.cpp.o
+[ 36%] Linking CXX static library libgtest.a
+[ 36%] Built target gtest
+[ 45%] Building CXX object CMakeFiles/test_image_frame.dir/test/image_frame_test.cpp.o
+[ 45%] Building CXX object CMakeFiles/test_frame_fanout.dir/test/frame_fanout_test.cpp.o
+[ 45%] Building CXX object CMakeFiles/test_acquisition_error.dir/test/acquisition_error_test.cpp.o
+[ 45%] Building CXX object CMakeFiles/test_frame_fanout.dir/test/fakes/test_clock.cpp.o
+[ 47%] Linking CXX static library libvenimapping_camera_acquisition.a
+[ 47%] Built target venimapping_camera_acquisition
+[ 67%] Building CXX object CMakeFiles/test_acquisition_controller.dir/test/controller_lifecycle_test.cpp.o
+[ 67%] Building CXX object CMakeFiles/test_acquisition_controller_stress.dir/test/fakes/fake_frame_source.cpp.o
+[ 67%] Building CXX object CMakeFiles/test_acquisition_controller.dir/test/controller_test_support.cpp.o
+[ 67%] Building CXX object CMakeFiles/test_acquisition_controller.dir/test/controller_leases_deadlines_test.cpp.o
+[ 67%] Building CXX object CMakeFiles/test_acquisition_controller.dir/test/controller_recovery_test.cpp.o
+[ 67%] Building CXX object CMakeFiles/test_acquisition_controller_stress.dir/test/controller_test_support.cpp.o
+[ 67%] Building CXX object CMakeFiles/test_acquisition_controller_stress.dir/test/acquisition_controller_stress_test.cpp.o
+[ 67%] Building CXX object CMakeFiles/test_acquisition_controller.dir/test/controller_start_sequence_test.cpp.o
+[ 67%] Building CXX object CMakeFiles/test_acquisition_controller_stress.dir/test/fakes/fake_camera_gateway.cpp.o
+[ 69%] Building CXX object CMakeFiles/test_acquisition_controller_stress.dir/test/fakes/test_clock.cpp.o
+[ 71%] Building CXX object CMakeFiles/test_acquisition_controller.dir/test/fakes/fake_camera_gateway.cpp.o
+[ 73%] Building CXX object CMakeFiles/test_acquisition_controller.dir/test/fakes/fake_frame_source.cpp.o
+[ 76%] Building CXX object CMakeFiles/test_acquisition_controller.dir/test/fakes/test_clock.cpp.o
+[ 78%] Linking CXX executable test_acquisition_error
+[ 80%] Linking CXX executable test_image_frame
+[ 80%] Built target test_acquisition_error
+[ 80%] Built target test_image_frame
+[ 82%] Linking CXX executable test_frame_fanout
+[ 82%] Built target test_frame_fanout
+[ 84%] Linking CXX executable test_acquisition_controller
+[ 84%] Built target test_acquisition_controller
+[ 86%] Linking CXX executable test_acquisition_controller_stress
+[ 89%] Linking CXX static library libvenimapping_camera_vimbax_frame_source.a
+[ 89%] Built target test_acquisition_controller_stress
+[ 89%] Built target venimapping_camera_vimbax_frame_source
+[ 91%] Building CXX object CMakeFiles/test_vimbax_frame_source.dir/test/vimbax_frame_source_test.cpp.o
+[ 93%] Linking CXX executable test_vimbax_frame_source
+[ 93%] Built target test_vimbax_frame_source
+[ 95%] Linking CXX static library libvenimapping_camera_vimbax_gateway.a
+[ 95%] Built target venimapping_camera_vimbax_gateway
+[ 97%] Building CXX object CMakeFiles/camera_gateway_probe.dir/probes/camera_gateway_probe.cpp.o
+[100%] Linking CXX executable camera_gateway_probe
+[100%] Built target camera_gateway_probe
+-- Install configuration: ""
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-7-run/warnings/i/venimapping_camera/lib/libvenimapping_camera_frame_api.a
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-7-run/warnings/i/venimapping_camera/lib/libvenimapping_camera_vimbax_frame_source.a
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-7-run/warnings/i/venimapping_camera/lib/libvenimapping_camera_acquisition.a
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-7-run/warnings/i/venimapping_camera/include/venimapping_camera
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-7-run/warnings/i/venimapping_camera/include/venimapping_camera/venimapping_camera
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-7-run/warnings/i/venimapping_camera/include/venimapping_camera/venimapping_camera/image_frame.hpp
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-7-run/warnings/i/venimapping_camera/include/venimapping_camera/venimapping_camera/camera_gateway.hpp
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-7-run/warnings/i/venimapping_camera/include/venimapping_camera/venimapping_camera/types
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-7-run/warnings/i/venimapping_camera/include/venimapping_camera/venimapping_camera/types/expected.hpp
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-7-run/warnings/i/venimapping_camera/include/venimapping_camera/venimapping_camera/types/feature_access_mode.hpp
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-7-run/warnings/i/venimapping_camera/include/venimapping_camera/venimapping_camera/types/feature_int_info.hpp
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-7-run/warnings/i/venimapping_camera/include/venimapping_camera/venimapping_camera/types/feature_raw_value.hpp
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-7-run/warnings/i/venimapping_camera/include/venimapping_camera/venimapping_camera/types/acquisition_error.hpp
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-7-run/warnings/i/venimapping_camera/include/venimapping_camera/venimapping_camera/types/error.hpp
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-7-run/warnings/i/venimapping_camera/include/venimapping_camera/venimapping_camera/types/feature_float_info.hpp
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-7-run/warnings/i/venimapping_camera/include/venimapping_camera/venimapping_camera/types/feature_module.hpp
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-7-run/warnings/i/venimapping_camera/include/venimapping_camera/venimapping_camera/types/camera_status.hpp
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-7-run/warnings/i/venimapping_camera/include/venimapping_camera/venimapping_camera/types/feature_list.hpp
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-7-run/warnings/i/venimapping_camera/include/venimapping_camera/venimapping_camera/types/feature_info_list.hpp
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-7-run/warnings/i/venimapping_camera/include/venimapping_camera/venimapping_camera/types/feature_enum_info.hpp
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-7-run/warnings/i/venimapping_camera/include/venimapping_camera/venimapping_camera/acquisition_controller.hpp
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-7-run/warnings/i/venimapping_camera/include/venimapping_camera/venimapping_camera/vimbax_camera_gateway.hpp
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-7-run/warnings/i/venimapping_camera/include/venimapping_camera/venimapping_camera/frame_source.hpp
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-7-run/warnings/i/venimapping_camera/include/venimapping_camera/venimapping_camera/vimbax_frame_source.hpp
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-7-run/warnings/i/venimapping_camera/lib/libvenimapping_camera_vimbax_gateway.a
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-7-run/warnings/i/venimapping_camera/lib/venimapping_camera/camera_gateway_probe
+-- Set non-toolchain portion of runtime path of "/home/labuser/workspace/projects/venimapping-image-acq-step-7-run/warnings/i/venimapping_camera/lib/venimapping_camera/camera_gateway_probe" to ""
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-7-run/warnings/i/venimapping_camera/share/venimapping_camera/environment/library_path.sh
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-7-run/warnings/i/venimapping_camera/share/venimapping_camera/environment/library_path.dsv
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-7-run/warnings/i/venimapping_camera/share/ament_index/resource_index/package_run_dependencies/venimapping_camera
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-7-run/warnings/i/venimapping_camera/share/ament_index/resource_index/parent_prefix_path/venimapping_camera
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-7-run/warnings/i/venimapping_camera/share/venimapping_camera/environment/ament_prefix_path.sh
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-7-run/warnings/i/venimapping_camera/share/venimapping_camera/environment/ament_prefix_path.dsv
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-7-run/warnings/i/venimapping_camera/share/venimapping_camera/environment/path.sh
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-7-run/warnings/i/venimapping_camera/share/venimapping_camera/environment/path.dsv
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-7-run/warnings/i/venimapping_camera/share/venimapping_camera/local_setup.bash
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-7-run/warnings/i/venimapping_camera/share/venimapping_camera/local_setup.sh
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-7-run/warnings/i/venimapping_camera/share/venimapping_camera/local_setup.zsh
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-7-run/warnings/i/venimapping_camera/share/venimapping_camera/local_setup.dsv
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-7-run/warnings/i/venimapping_camera/share/venimapping_camera/package.dsv
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-7-run/warnings/i/venimapping_camera/share/ament_index/resource_index/packages/venimapping_camera
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-7-run/warnings/i/venimapping_camera/share/venimapping_camera/cmake/export_venimapping_cameraExport.cmake
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-7-run/warnings/i/venimapping_camera/share/venimapping_camera/cmake/export_venimapping_cameraExport-noconfig.cmake
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-7-run/warnings/i/venimapping_camera/share/venimapping_camera/cmake/ament_cmake_export_targets-extras.cmake
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-7-run/warnings/i/venimapping_camera/share/venimapping_camera/cmake/ament_cmake_export_dependencies-extras.cmake
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-7-run/warnings/i/venimapping_camera/share/venimapping_camera/cmake/venimapping_cameraConfig.cmake
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-7-run/warnings/i/venimapping_camera/share/venimapping_camera/cmake/venimapping_cameraConfig-version.cmake
+-- Installing: /home/labuser/workspace/projects/venimapping-image-acq-step-7-run/warnings/i/venimapping_camera/share/venimapping_camera/package.xml
+---
+Finished <<< venimapping_camera [15.4s]
+
+Summary: 1 package finished [15.6s]
+[exit 0, 15.83 s]
+
+# 0 warnings in the files of venimapping_camera, 0 in other files, in the full build
+
+# check W0: PASS 0 warnings in the package files at the run base, 0 in other files
+
