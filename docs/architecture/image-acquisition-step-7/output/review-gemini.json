@@ -1,0 +1,34 @@
+{
+  "findings": [
+    {
+      "id": "g1",
+      "severity": "blocking",
+      "file": "src/venimapping_camera/test/controller_recovery_test.cpp",
+      "summary": "Controller.FaultedRetry declares local variable status without const at line 586, which fails clang-tidy misc-const-correctness and scripts/tidy.sh check."
+    },
+    {
+      "id": "g2",
+      "severity": "major",
+      "file": "src/venimapping_camera/src/acquisition_support/stream_session.cpp",
+      "summary": "StreamSession::correct_profile() confirms a stop in kIdle without refreshing idle_frames_baseline_, so a failed start sequence triggers a spurious no-user stream_stop() on the next tick."
+    },
+    {
+      "id": "g3",
+      "severity": "major",
+      "file": "src/venimapping_camera/test/acquisition_controller_stress_test.cpp",
+      "summary": "RecoveryLingerShutdownRace scenarios 1 and 2 sleep run % 30 ms for run 0 to 11, which never reaches the 20 ms kRaceLinger deadline."
+    },
+    {
+      "id": "g4",
+      "severity": "minor",
+      "file": "src/venimapping_camera/test/controller_recovery_test.cpp",
+      "summary": "Controller.RequestDuringOutage injects a single frame after reconnect without waiting for the second get_image subscription to enter take()."
+    },
+    {
+      "id": "g5",
+      "severity": "minor",
+      "file": "src/venimapping_camera/test/acquisition_controller_stress_test.cpp",
+      "summary": "RecoveryLingerShutdownRace scenario 4 omits delay(GatewayMethod::kConnectionStatus, kBlockedCall) when in_confirmation is false, so teardown runs after the poll returns."
+    }
+  ]
+}
