@@ -11,6 +11,7 @@
 #include "acquisition_support/stream_session.hpp"
 
 #include <algorithm>
+#include <utility>
 
 #include "venimapping_camera/types/acquisition_error.hpp"
 
