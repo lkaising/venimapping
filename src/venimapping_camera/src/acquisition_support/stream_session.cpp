@@ -2,7 +2,8 @@
 //  Filename: stream_session.cpp
 //
 //  Purpose:  Implements the worker loop, the requests, the start sequence, the start and
-//            stop failure recovery, the lease releases, and the shutdown steps.
+//            stop failure recovery, the lease releases, the timers, silence, outage,
+//            reconnect, wedge, linger, and the shutdown steps.
 //
 //  Copyright (C) 2026 Logan Kaising.  All rights reserved.
 // -----------------------------------------------------------------------------
@@ -26,15 +27,52 @@ using acquisition_support::ReadbackStop;
 using SteadyClock = std::chrono::steady_clock;
 
 constexpr std::chrono::milliseconds kTickPeriod{100};
+constexpr std::chrono::milliseconds kPollPeriod{250};
 constexpr std::chrono::milliseconds kMatchPollPeriod{10};
 // Publisher is VOLATILE; wait for a match before stream_start (design section 8).
 constexpr std::chrono::milliseconds kMatchLimit{1000};
+// Measured frame gaps stay far below 250 ms, so a shorter gap is not silence.
+constexpr std::chrono::milliseconds kSilenceFloor{250};
+constexpr double kSilencePeriods = 5.0;
 // VmbErrorNotFound: camera unreachable.
 constexpr std::int32_t kDriverCameraNotFound = -3;
 
 [[nodiscard]] bool camera_not_found(const Error& error) noexcept
 {
   return error.domain() == ErrorDomain::kDriver && error.code() == kDriverCameraNotFound;
+}
+
+// false and -3 are a known outage. Another error leaves the connection unknown.
+[[nodiscard]] bool connection_lost(const Expected<bool>& connected) noexcept
+{
+  return connected.has_value() ? !*connected : camera_not_found(connected.error());
+}
+
+[[nodiscard]] bool connection_up(const Expected<bool>& connected) noexcept
+{
+  return connected.has_value() && *connected;
+}
+
+[[nodiscard]] SteadyClock::duration silence_threshold(double frame_rate_hz)
+{
+  // A very small positive rate makes five periods longer than a steady duration can hold.
+  const std::chrono::duration<double> five_periods{kSilencePeriods / frame_rate_hz};
+  const std::chrono::duration<double> longest{SteadyClock::duration::max()};
+  if (five_periods >= longest) {
+    return SteadyClock::duration::max();
+  }
+  return std::max<SteadyClock::duration>(
+      kSilenceFloor, std::chrono::duration_cast<SteadyClock::duration>(five_periods));
+}
+
+// Saturates at time_point::max(), so a huge linger or threshold cannot overflow.
+template <typename Rep, typename Period>
+[[nodiscard]] SteadyClock::time_point clamped_after(SteadyClock::time_point from,
+                                                   std::chrono::duration<Rep, Period> step)
+{
+  using Step = std::chrono::duration<Rep, Period>;
+  const auto room = std::chrono::duration_cast<Step>(SteadyClock::time_point::max() - from);
+  return step >= room ? SteadyClock::time_point::max() : from + step;
 }
 
 [[nodiscard]] Error not_matched_error()
@@ -61,8 +99,14 @@ constexpr std::int32_t kDriverCameraNotFound = -3;
 StreamSession::StreamSession(CameraGateway& gateway,
                              FrameSource& frames,
                              AcquisitionProfile profile,
+                             std::chrono::milliseconds linger,
                              std::shared_ptr<ControlBlock> control)
-    : gateway_{gateway}, frames_{frames}, profile_{std::move(profile)}, control_{std::move(control)}
+    : gateway_{gateway},
+      frames_{frames},
+      profile_{std::move(profile)},
+      linger_{linger},
+      silence_threshold_{silence_threshold(profile_.frame_rate_hz)},
+      control_{std::move(control)}
 {
 }
 
@@ -71,9 +115,9 @@ auto StreamSession::stopped(CheckPoint by) -> std::unexpected<StartFailure>
   return std::unexpected(StartFailure{.stopped_by = by, .error = std::nullopt});
 }
 
-auto StreamSession::failed(Error error) -> std::unexpected<StartFailure>
+auto StreamSession::failed(Error error, FailureStage stage) -> std::unexpected<StartFailure>
 {
-  return std::unexpected(StartFailure{.error = std::move(error)});
+  return std::unexpected(StartFailure{.error = std::move(error), .stage = stage});
 }
 
 void StreamSession::run(const AcquisitionController::WorkerInit& init)
@@ -85,8 +129,10 @@ void StreamSession::run(const AcquisitionController::WorkerInit& init)
 
 void StreamSession::serve()
 {
+  idle_frames_baseline_ = frames_.stats().frames_received;
+  next_tick_ = SteadyClock::now() + kTickPeriod;
   while (true) {
-    const ControlBlock::Wake wake = control_->wait_until(SteadyClock::now() + kTickPeriod);
+    const ControlBlock::Wake wake = control_->wait_until(next_wake());
     if (wake.stop) {
       run_shutdown_steps();
       return;
@@ -96,8 +142,343 @@ void StreamSession::serve()
     }
     if (wake.request) {
       handle_request(*wake.request);
+      // An abandoned Feed posts its release inside handle_request. A silence check before
+      // this drain would treat the unstarted lease as a silent stream.
+      if (!control_->stop_requested()) {
+        process_releases();
+      }
+    }
+    if (!control_->stop_requested()) {
+      run_due_work();
     }
   }
+}
+
+auto StreamSession::next_wake() const -> TimePoint
+{
+  TimePoint earliest = next_tick_;
+  for (const auto& timer : {poll_at_, linger_until_, fallback_at_}) {
+    if (timer) {
+      earliest = std::min(earliest, *timer);
+    }
+  }
+  return earliest;
+}
+
+void StreamSession::run_due_work()
+{
+  const TimePoint now = SteadyClock::now();
+  if (now >= next_tick_) {
+    // Skip missed ticks after a slow gateway call, so no burst of ticks follows it.
+    next_tick_ += ((now - next_tick_) / kTickPeriod + 1) * kTickPeriod;
+    run_tick(now);
+  }
+  if (control_->stop_requested()) {
+    return;
+  }
+  if (linger_until_ && SteadyClock::now() >= *linger_until_) {
+    linger_until_.reset();
+    if (state_ == StreamState::kStreaming && leases_.empty()) {
+      frames_.close_admission();
+      stop_stream_to_idle();
+    }
+  }
+  if (control_->stop_requested()) {
+    return;
+  }
+  if (fallback_at_ && SteadyClock::now() >= *fallback_at_) {
+    run_reconnect_fallback();
+  }
+  if (control_->stop_requested()) {
+    return;
+  }
+  if (poll_at_ && SteadyClock::now() >= *poll_at_) {
+    run_poll();
+  }
+}
+
+void StreamSession::run_tick(TimePoint now)
+{
+  switch (state_) {
+    case StreamState::kIdle:
+      check_no_user();
+      return;
+    case StreamState::kStreaming:
+      check_silence(now);
+      return;
+    case StreamState::kStalled:
+      // Admission stays open after the cycle, so a late frame still ends the stall.
+      if (frame_since_open()) {
+        set_state(StreamState::kStreaming);
+      }
+      return;
+    case StreamState::kOutage:
+    case StreamState::kConnectionUnknown:
+      // Reconnect step 7: a fallback deadline means admission is open for the driver restart.
+      if (fallback_at_ && frame_since_open()) {
+        set_state(StreamState::kStreaming);
+      }
+      return;
+    case StreamState::kFaulted:
+    case StreamState::kWedged:
+    case StreamState::kShutDown:
+      return;
+  }
+}
+
+void StreamSession::check_no_user()
+{
+  // A driver reconnect can restart a stream that no lease asked for.
+  if (!leases_.empty() || frames_.stats().frames_received <= idle_frames_baseline_) {
+    return;
+  }
+  stop_confirmed_ = false;
+  if (control_->stop_requested()) {
+    return;
+  }
+  auto stopped_stream = gateway_.stream_stop();
+  if (!stopped_stream) {
+    static_cast<void>(recover_from_stream_failure(std::move(stopped_stream.error())));
+    return;
+  }
+  stop_confirmed_ = true;
+  // The kIdle re-entry re-reads the baseline after the confirmed stop.
+  set_state(StreamState::kIdle);
+}
+
+void StreamSession::check_silence(TimePoint now)
+{
+  TimePoint silence_start = admission_opened_at_.value_or(now);
+  if (const auto last_admitted = frames_.stats().last_admitted) {
+    silence_start = std::max(silence_start, *last_admitted);
+  }
+  if (now < clamped_after(silence_start, silence_threshold_)) {
+    return;
+  }
+  frames_.close_admission();
+  if (leases_.empty()) {
+    stop_silent_linger();
+    return;
+  }
+  if (control_->stop_requested()) {
+    return;
+  }
+  const Expected<bool> connected = gateway_.connection_status();
+  if (connection_up(connected)) {
+    set_state(StreamState::kStalled);
+    run_stall_cycle();
+    return;
+  }
+  set_state(connection_lost(connected) ? StreamState::kOutage : StreamState::kConnectionUnknown);
+}
+
+void StreamSession::stop_silent_linger()
+{
+  linger_until_.reset();
+  if (control_->stop_requested()) {
+    return;
+  }
+  const Expected<bool> connected = gateway_.connection_status();
+  if (!connection_up(connected)) {
+    // The camera may be unreachable. The no-user check catches a later driver restart.
+    set_state(StreamState::kIdle);
+    return;
+  }
+  if (control_->stop_requested()) {
+    return;
+  }
+  stop_stream_to_idle();
+}
+
+void StreamSession::stop_stream_to_idle()
+{
+  if (!stop_confirmed_) {
+    auto stopped_stream = gateway_.stream_stop();
+    if (!stopped_stream) {
+      static_cast<void>(recover_from_stream_failure(std::move(stopped_stream.error())));
+      return;
+    }
+    stop_confirmed_ = true;
+  }
+  set_state(StreamState::kIdle);
+}
+
+void StreamSession::run_stall_cycle()
+{
+  // Admission closed before connection_status, so the stop cannot leave stale frames.
+  if (control_->stop_requested()) {
+    return;
+  }
+  auto stopped_stream = gateway_.stream_stop();
+  if (!stopped_stream) {
+    static_cast<void>(recover_from_stream_failure(std::move(stopped_stream.error())));
+    return;
+  }
+  stop_confirmed_ = true;
+  const StartResult started = run_start_sequence(nullptr);
+  if (!started) {
+    finish_recovery_start(started, false);
+    return;
+  }
+  // One cycle only: silence checks do not run in kStalled, so continued silence calls nothing.
+  if (frame_since_open()) {
+    set_state(StreamState::kStreaming);
+  }
+}
+
+bool StreamSession::frame_since_open() const
+{
+  return frames_.stats().frames_admitted > admitted_at_open_;
+}
+
+void StreamSession::run_poll()
+{
+  poll_at_.reset();
+  if (state_ != StreamState::kOutage && state_ != StreamState::kConnectionUnknown &&
+      state_ != StreamState::kWedged) {
+    return;
+  }
+  if (control_->stop_requested()) {
+    return;
+  }
+  const Expected<bool> connected = gateway_.connection_status();
+  if (state_ == StreamState::kWedged) {
+    poll_wedge(connected);
+    return;
+  }
+  if (connection_up(connected)) {
+    // The driver can restart the stream after a reconnect.
+    stop_confirmed_ = false;
+    run_reconnect();
+    return;
+  }
+  set_state(connection_lost(connected) ? StreamState::kOutage : StreamState::kConnectionUnknown);
+}
+
+void StreamSession::poll_wedge(const Expected<bool>& connected)
+{
+  if (!connection_up(connected)) {
+    wedge_saw_not_true_ = true;
+    schedule_poll();
+    return;
+  }
+  if (!std::exchange(wedge_saw_not_true_, false)) {
+    schedule_poll();
+    return;
+  }
+  if (control_->stop_requested()) {
+    return;
+  }
+  // The confirmation stop is not a failure recovery: no reconciliation, no outage, and
+  // last_error keeps the error that caused the wedge.
+  auto confirmed = gateway_.stream_stop();
+  if (!confirmed) {
+    control_->record_reconciliation(std::move(confirmed.error()));
+    schedule_poll();
+    return;
+  }
+  stop_confirmed_ = true;
+  control_->record_reconciliation(std::nullopt);
+  if (leases_.empty()) {
+    set_state(StreamState::kIdle);
+    return;
+  }
+  finish_recovery_start(run_start_sequence(nullptr), false);
+}
+
+void StreamSession::run_reconnect()
+{
+  // Reconnect step 2: one readback with admission closed.
+  StartAttempt attempt{.request = nullptr};
+  auto first = read_synced(attempt);
+  if (!first) {
+    if (first.error().error) {
+      enter_poll_state(*first.error().error);
+    }
+    return;
+  }
+  if (first->differences.empty()) {
+    keep_driver_restart(attempt, *first);
+    return;
+  }
+  // Reconnect step 5: the confirmed stop in the start sequence comes before any write.
+  // run_poll already cleared the poll, and no fallback runs before step 4.
+  finish_recovery_start(finish_start_sequence(attempt, std::move(*first)), true);
+}
+
+void StreamSession::keep_driver_restart(StartAttempt& attempt, const SyncedProfile& synced)
+{
+  // Reconnect step 4.
+  const auto significant_bits = check_final_reading(attempt, synced);
+  if (!significant_bits) {
+    finish_recovery_start(std::unexpected(significant_bits.error()), true);
+    return;
+  }
+  if (const auto matched = wait_for_match(attempt); !matched) {
+    if (matched.error().error) {
+      schedule_poll();
+    }
+    return;
+  }
+  if (!pass_check(attempt)) {
+    return;
+  }
+  admitted_at_open_ = frames_.stats().frames_admitted;
+  const TimePoint opened_at = SteadyClock::now();
+  const EpochStart epoch = frames_.open_admission(*significant_bits);
+  admission_opened_at_ = opened_at;
+  control_->record_epoch(epoch.epoch);
+  // Step 6 replaces the poll while the worker waits for the first frame of the restart.
+  poll_at_.reset();
+  fallback_at_ = clamped_after(opened_at, silence_threshold_);
+}
+
+void StreamSession::run_reconnect_fallback()
+{
+  // Step 7 comes first, so a frame that arrived since the last tick keeps the restart.
+  if (frame_since_open()) {
+    set_state(StreamState::kStreaming);
+    return;
+  }
+  fallback_at_.reset();
+  frames_.close_admission();
+  finish_recovery_start(run_start_sequence(nullptr), true);
+}
+
+void StreamSession::finish_recovery_start(const StartResult& result, bool reconnect)
+{
+  if (result) {
+    // Step 8 of the reconnect: silence runs again from the new open_admission time.
+    set_state(StreamState::kStreaming);
+    return;
+  }
+  const StartFailure& failure = result.error();
+  switch (failure.stage) {
+    case FailureStage::kNone:
+    case FailureStage::kRecovered:
+      return;
+    case FailureStage::kReadback:
+      if (reconnect && failure.error) {
+        enter_poll_state(*failure.error);
+        return;
+      }
+      set_state(StreamState::kFaulted);
+      return;
+    case FailureStage::kChecks:
+      set_state(StreamState::kFaulted);
+      return;
+  }
+}
+
+void StreamSession::enter_poll_state(const Error& error)
+{
+  control_->record_last_error(error);
+  set_state(camera_not_found(error) ? StreamState::kOutage : StreamState::kConnectionUnknown);
+}
+
+void StreamSession::schedule_poll()
+{
+  poll_at_ = SteadyClock::now() + kPollPeriod;
 }
 
 void StreamSession::run_shutdown_steps()
@@ -189,6 +570,8 @@ void StreamSession::handle_request(RequestState& request)
   }
   // The link joins the set before delivery, so an abandoned Feed posts a release it can match.
   leases_.push_back(std::move(link));
+  // A new lease during a linger keeps the running stream.
+  linger_until_.reset();
   control_->publish_state_and_leases(state_, static_cast<std::uint32_t>(leases_.size()));
   answer(request, std::move(*feed));
 }
@@ -227,20 +610,51 @@ std::optional<Error> StreamSession::refuse(const RequestState& request) const
 
 auto StreamSession::prepare_stream(RequestState* request) -> StartResult
 {
-  if (state_ == StreamState::kIdle || state_ == StreamState::kFaulted) {
-    return run_start_sequence(request);
+  if (state_ != StreamState::kIdle && state_ != StreamState::kFaulted) {
+    return {};
   }
-  return {};
+  StartResult started = run_start_sequence(request);
+  if (started) {
+    // The caller publishes kStreaming and the new lease count together under one lock.
+    apply_state(StreamState::kStreaming);
+  }
+  return started;
 }
 
 auto StreamSession::run_start_sequence(RequestState* request) -> StartResult
 {
   StartAttempt attempt{.request = request};
-  auto synced = sync_profile(attempt);
-  if (!synced) {
-    return std::unexpected(std::move(synced.error()));
+  auto first = read_synced(attempt);
+  if (!first) {
+    return std::unexpected(std::move(first.error()));
   }
-  auto significant_bits = check_final_reading(attempt, *synced);
+  return finish_start_sequence(attempt, std::move(*first));
+}
+
+auto StreamSession::read_synced(StartAttempt& attempt) -> StartStep<SyncedProfile>
+{
+  const CallCheck check = [this, &attempt] { return pass_check(attempt); };
+  auto reading = acquisition_support::read_profile(gateway_, check);
+  if (!reading) {
+    return readback_failure(attempt, std::move(reading.error()));
+  }
+  SyncedProfile synced;
+  synced.reading = std::move(*reading);
+  synced.differences = acquisition_support::profile_differences(profile_, synced.reading);
+  return synced;
+}
+
+auto StreamSession::finish_start_sequence(StartAttempt& attempt, SyncedProfile synced)
+    -> StartResult
+{
+  if (!synced.differences.empty()) {
+    auto corrected = correct_profile(attempt, synced);
+    if (!corrected) {
+      return std::unexpected(std::move(corrected.error()));
+    }
+    synced = std::move(*corrected);
+  }
+  auto significant_bits = check_final_reading(attempt, synced);
   if (!significant_bits) {
     return std::unexpected(std::move(significant_bits.error()));
   }
@@ -250,21 +664,9 @@ auto StreamSession::run_start_sequence(RequestState* request) -> StartResult
   return open_and_start(attempt, *significant_bits);
 }
 
-auto StreamSession::sync_profile(StartAttempt& attempt) -> StartStep<SyncedProfile>
+auto StreamSession::correct_profile(StartAttempt& attempt, const SyncedProfile& first)
+    -> StartStep<SyncedProfile>
 {
-  const CallCheck check = [this, &attempt] { return pass_check(attempt); };
-
-  auto first = acquisition_support::read_profile(gateway_, check);
-  if (!first) {
-    return readback_failure(attempt, std::move(first.error()));
-  }
-  SyncedProfile synced;
-  synced.reading = std::move(*first);
-  synced.differences = acquisition_support::profile_differences(profile_, synced.reading);
-  if (synced.differences.empty()) {
-    return synced;
-  }
-
   // Confirm stop before writes: PixelFormat, Width, and TriggerMode lock while streaming.
   if (!stop_confirmed_) {
     if (!pass_check(attempt)) {
@@ -272,26 +674,21 @@ auto StreamSession::sync_profile(StartAttempt& attempt) -> StartStep<SyncedProfi
     }
     auto stopped_stream = gateway_.stream_stop();
     if (!stopped_stream) {
-      return failed(recover_from_stream_failure(std::move(stopped_stream.error())));
+      return failed(recover_from_stream_failure(std::move(stopped_stream.error())),
+                    FailureStage::kRecovered);
     }
     stop_confirmed_ = true;
   }
+  const CallCheck check = [this, &attempt] { return pass_check(attempt); };
   attempt.writes =
-      acquisition_support::write_corrections(gateway_, profile_, synced.differences, check);
+      acquisition_support::write_corrections(gateway_, profile_, first.differences, check);
   if (attempt.writes.first_error) {
     control_->record_last_error(*attempt.writes.first_error);
   }
   if (attempt.writes.stopped) {
     return stopped(attempt.stopped_by);
   }
-  auto second = acquisition_support::read_profile(gateway_, check);
-  if (!second) {
-    return readback_failure(attempt, std::move(second.error()));
-  }
-
-  synced.reading = std::move(*second);
-  synced.differences = acquisition_support::profile_differences(profile_, synced.reading);
-  return synced;
+  return read_synced(attempt);
 }
 
 auto StreamSession::check_final_reading(StartAttempt& attempt, const SyncedProfile& synced)
@@ -305,7 +702,9 @@ auto StreamSession::check_final_reading(StartAttempt& attempt, const SyncedProfi
                                          reading.pixel_format,
                                          acquisition_support::format_list(profile_.allowed_formats),
                                          write_note(attempt.writes));
-    return fail_start(attempt, acquisition_error(AcquisitionCode::kFormatNotStreamable, text));
+    return fail_start(attempt,
+                      acquisition_error(AcquisitionCode::kFormatNotStreamable, text),
+                      FailureStage::kChecks);
   }
 
   if (!synced.differences.empty()) {
@@ -313,7 +712,9 @@ auto StreamSession::check_final_reading(StartAttempt& attempt, const SyncedProfi
         "the final readback differs from the profile: {}{}",
         acquisition_support::describe_differences(synced.differences, profile_, reading),
         write_note(attempt.writes));
-    return fail_start(attempt, acquisition_error(AcquisitionCode::kProfileMismatch, text));
+    return fail_start(attempt,
+                      acquisition_error(AcquisitionCode::kProfileMismatch, text),
+                      FailureStage::kChecks);
   }
   return *bits;
 }
@@ -330,7 +731,7 @@ auto StreamSession::wait_for_match(StartAttempt& attempt) -> StartResult
       return {};
     }
     if (polled_at >= give_up) {
-      return fail_start(attempt, not_matched_error());
+      return fail_start(attempt, not_matched_error(), FailureStage::kChecks);
     }
     std::this_thread::sleep_until(std::min(polled_at + kMatchPollPeriod, give_up));
   }
@@ -343,6 +744,7 @@ auto StreamSession::open_and_start(StartAttempt& attempt, std::uint8_t significa
   if (!pass_check(attempt)) {
     return stopped(attempt.stopped_by);
   }
+  admitted_at_open_ = frames_.stats().frames_admitted;
   const auto admission_called_at = SteadyClock::now();
   const EpochStart epoch = frames_.open_admission(significant_bits);
   admission_opened_at_ = admission_called_at;
@@ -356,10 +758,9 @@ auto StreamSession::open_and_start(StartAttempt& attempt, std::uint8_t significa
   stop_confirmed_ = false;
   auto started = gateway_.stream_start();
   if (!started) {
-    return failed(recover_from_stream_failure(std::move(started.error())));
+    return failed(recover_from_stream_failure(std::move(started.error())),
+                  FailureStage::kRecovered);
   }
-  // Caller publishes kStreaming and the new lease count together under one lock.
-  state_ = StreamState::kStreaming;
   return {};
 }
 
@@ -369,12 +770,13 @@ bool StreamSession::pass_check(StartAttempt& attempt) const
   return attempt.stopped_by == CheckPoint::kContinue;
 }
 
-auto StreamSession::fail_start(StartAttempt& attempt, Error error) -> std::unexpected<StartFailure>
+auto StreamSession::fail_start(StartAttempt& attempt, Error error, FailureStage stage)
+    -> std::unexpected<StartFailure>
 {
   if (!attempt.writes.first_error) {
     control_->record_last_error(error);
   }
-  return failed(std::move(error));
+  return failed(std::move(error), stage);
 }
 
 auto StreamSession::readback_failure(StartAttempt& attempt, ReadbackStop stop)
@@ -383,7 +785,7 @@ auto StreamSession::readback_failure(StartAttempt& attempt, ReadbackStop stop)
   if (!stop.error) {
     return stopped(attempt.stopped_by);
   }
-  return fail_start(attempt, std::move(*stop.error));
+  return fail_start(attempt, std::move(*stop.error), FailureStage::kReadback);
 }
 
 // Reconcile once to detect kStarting/kStopping wedge; current request is not in leases_.
@@ -434,14 +836,20 @@ void StreamSession::process_releases()
 void StreamSession::run_last_release()
 {
   switch (state_) {
-    case StreamState::kIdle:
     case StreamState::kStreaming:
+      if (linger_ > std::chrono::milliseconds::zero()) {
+        // Stream and admission stay open, so a get image soon after stays warm.
+        linger_until_ = clamped_after(SteadyClock::now(), linger_);
+        return;
+      }
+      break;
+    case StreamState::kIdle:
     case StreamState::kStalled:
     case StreamState::kFaulted:
       break;
     case StreamState::kOutage:
     case StreamState::kConnectionUnknown:
-      // Camera may be unreachable; leave stop unconfirmed.
+      // Camera may be unreachable; leave stop unconfirmed. Entry to kIdle ends the poll.
       frames_.close_admission();
       set_state(StreamState::kIdle);
       return;
@@ -451,15 +859,7 @@ void StreamSession::run_last_release()
   }
 
   frames_.close_admission();
-  if (!stop_confirmed_) {
-    auto stopped_stream = gateway_.stream_stop();
-    if (!stopped_stream) {
-      static_cast<void>(recover_from_stream_failure(std::move(stopped_stream.error())));
-      return;
-    }
-    stop_confirmed_ = true;
-  }
-  set_state(StreamState::kIdle);
+  stop_stream_to_idle();
 }
 
 Error StreamSession::wedged_error() const
@@ -468,9 +868,48 @@ Error StreamSession::wedged_error() const
   return acquisition_support::stream_wedged_error(status.last_error, status.last_reconciliation);
 }
 
+void StreamSession::apply_state(StreamState next)
+{
+  // No early return for next == state_: a kIdle re-entry must refresh the baseline, or a
+  // failed no-user stop repeats on every tick.
+  state_ = next;
+  switch (next) {
+    case StreamState::kIdle:
+      idle_frames_baseline_ = frames_.stats().frames_received;
+      poll_at_.reset();
+      linger_until_.reset();
+      fallback_at_.reset();
+      return;
+    case StreamState::kStreaming:
+      poll_at_.reset();
+      fallback_at_.reset();
+      return;
+    case StreamState::kOutage:
+    case StreamState::kConnectionUnknown:
+      linger_until_.reset();
+      fallback_at_.reset();
+      schedule_poll();
+      return;
+    case StreamState::kWedged:
+      // The first poll waits 250 ms, so the poll that follows the wedge is a fresh sample.
+      linger_until_.reset();
+      fallback_at_.reset();
+      wedge_saw_not_true_ = false;
+      schedule_poll();
+      return;
+    case StreamState::kStalled:
+    case StreamState::kFaulted:
+    case StreamState::kShutDown:
+      poll_at_.reset();
+      linger_until_.reset();
+      fallback_at_.reset();
+      return;
+  }
+}
+
 void StreamSession::set_state(StreamState next)
 {
-  state_ = next;
+  apply_state(next);
   control_->set_state(next);
 }
 

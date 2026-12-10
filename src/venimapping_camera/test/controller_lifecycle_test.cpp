@@ -531,31 +531,34 @@ TEST_F(Controller, FeedMoveAssignIntoLive)
 TEST_F(Controller, FeedCloseThenDestroy)
 {
   constexpr std::chrono::milliseconds kNoStopWindow{300};
-  ASSERT_TRUE(rig_.start());
-  auto opened = rig_.open();
+  // At 5 Hz the 1000 ms silence threshold outlasts the 300 ms window, so no stall cycle stops.
+  Rig rig{options_at_rate(kSlowRateHz)};
+  rig.gateway.set_float("AcquisitionFrameRate", kSlowRateHz);
+  ASSERT_TRUE(rig.start());
+  auto opened = rig.open();
   ASSERT_TRUE(opened.has_value()) << describe(opened);
   std::optional<Feed> feed{std::move(*opened)};
-  ImageCaller image{rig_, GetImageOptions{.deadline = 5000ms}};
-  ASSERT_TRUE(rig_.source.wait_for_take_calls(1, 1, 1000ms)) << "the get_image did not take";
+  ImageCaller image{rig, GetImageOptions{.deadline = 5000ms}};
+  ASSERT_TRUE(rig.source.wait_for_take_calls(1, 1, 1000ms)) << "the get_image did not take";
 
   feed->close();
   // The worker clears the pending release before the destructor runs, so a second
   // release from the destructor cannot merge into the first wake.
-  ASSERT_TRUE(wait_for([this] { return rig_.status().leases == 1U; }));
+  ASSERT_TRUE(wait_for([&rig] { return rig.status().leases == 1U; }));
   feed.reset();
   std::this_thread::sleep_for(kNoStopWindow);
-  EXPECT_EQ(rig_.status().leases, 1U) << "the destructor released the get_image lease";
-  EXPECT_EQ(count_entry(rig_.gateway_calls(), "stream_stop"), 0U);
+  EXPECT_EQ(rig.status().leases, 1U) << "the destructor released the get_image lease";
+  EXPECT_EQ(count_entry(rig.gateway_calls(), "stream_stop"), 0U);
 
-  rig_.source.inject(kFrameWidth, kFrameHeight);
-  const std::uint64_t injected = rig_.source.stats().frames_received;
+  rig.source.inject(kFrameWidth, kFrameHeight);
+  const std::uint64_t injected = rig.source.stats().frames_received;
   image.join_within(kWaitLimit, "the get_image");
   ASSERT_TRUE(image.result().has_value());
   ASSERT_TRUE(image.result()->has_value()) << describe(*image.result());
   EXPECT_EQ(image_seq(image.result()), injected);
 
-  ASSERT_TRUE(rig_.gateway.wait_for_call("stream_stop", kWaitLimit));
-  EXPECT_TRUE(wait_for([this] { return rig_.status().leases == 0U; }));
+  ASSERT_TRUE(rig.gateway.wait_for_call("stream_stop", kWaitLimit));
+  EXPECT_TRUE(wait_for([&rig] { return rig.status().leases == 0U; }));
 }
 
 }  // namespace

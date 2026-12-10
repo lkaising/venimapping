@@ -267,32 +267,36 @@ TEST_F(Controller, FrameAfterDeadlineRejected)
 {
   constexpr std::chrono::milliseconds kDeadline{300};
   constexpr std::chrono::milliseconds kLateInject{350};
+  // At 5 Hz the 1000 ms silence threshold outlasts the 350 ms wait, so no stall cycle runs.
+  Rig rig{options_at_rate(kSlowRateHz)};
+  rig.gateway.set_float("AcquisitionFrameRate", kSlowRateHz);
   // Step 1. The feed is subscription 0.
-  ASSERT_TRUE(rig_.start());
-  const auto feed = rig_.open();
+  ASSERT_TRUE(rig.start());
+  const auto feed = rig.open();
   ASSERT_TRUE(feed.has_value()) << describe(feed);
+  EXPECT_EQ(count_entry(rig.gateway_calls(), "stream_stop"), 0U) << "a corrective write ran";
 
   // Steps 2 to 4.
-  rig_.source.arm_take_hold(1);
-  ImageCaller image{rig_, GetImageOptions{.deadline = kDeadline}};
-  ASSERT_TRUE(rig_.source.wait_until_take_held(1, 1000ms)) << "the first take did not start";
+  rig.source.arm_take_hold(1);
+  ImageCaller image{rig, GetImageOptions{.deadline = kDeadline}};
+  ASSERT_TRUE(rig.source.wait_until_take_held(1, 1000ms)) << "the first take did not start";
   // get_image set its deadline before its first take, so a thread start delay cannot
   // move the injection before the deadline.
   const auto held_at = SteadyClock::now();
 
   // Steps 5 to 7. Frame M is fresh, but take returns it after the deadline.
   std::this_thread::sleep_until(held_at + kLateInject);
-  rig_.source.inject(kFrameWidth, kFrameHeight);
-  const std::uint64_t frame_m = rig_.source.stats().frames_received;
-  rig_.source.release_take_hold(1);
+  rig.source.inject(kFrameWidth, kFrameHeight);
+  const std::uint64_t frame_m = rig.source.stats().frames_received;
+  rig.source.release_take_hold(1);
   image.join_within(kWaitLimit, "the get_image");
 
   // Step 8.
   ASSERT_TRUE(image.result().has_value());
   EXPECT_TRUE(is_code(*image.result(), AcquisitionCode::kDeadlinePassed))
       << describe(*image.result());
-  EXPECT_EQ(rig_.source.taken_seqs(1), std::vector<std::uint64_t>{frame_m});
-  EXPECT_TRUE(wait_for([this] { return rig_.status().leases == 1U; }))
+  EXPECT_EQ(rig.source.taken_seqs(1), std::vector<std::uint64_t>{frame_m});
+  EXPECT_TRUE(wait_for([&rig] { return rig.status().leases == 1U; }))
       << "the lease count is not 1, for the feed only";
 }
 
@@ -324,6 +328,8 @@ TEST_F(Controller, ExpiredInQueue)
   constexpr std::chrono::milliseconds kStartBlock{1000};
   constexpr std::chrono::milliseconds kDeadline{300};
   rig_.gateway.delay(GatewayMethod::kStreamStart, kStartBlock);
+  // A frame before the reply keeps the 250 ms silence threshold from firing after the block.
+  rig_.gateway.on_stream_start([this] { rig_.source.inject(kFrameWidth, kFrameHeight); });
   ASSERT_TRUE(rig_.start());
   std::optional<Expected<Feed>> feed;
   LimitedThread opener{[this, &feed] { feed.emplace(rig_.open()); }};

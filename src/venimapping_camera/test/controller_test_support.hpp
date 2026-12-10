@@ -37,8 +37,16 @@ inline constexpr std::chrono::milliseconds kTolerance{50};
 inline constexpr std::chrono::milliseconds kWaitLimit{2000};
 inline constexpr std::uint32_t kFrameWidth = 8;
 inline constexpr std::uint32_t kFrameHeight = 4;
+// Five periods at 5 Hz give a 1000 ms silence threshold, above the 250 ms floor.
+inline constexpr double kSlowRateHz = 5.0;
 
 [[nodiscard]] ControllerOptions phase1_options();
+
+// The phase 1 profile at another frame rate. Set the same fake AcquisitionFrameRate before
+// start, so the readback makes no corrective write.
+[[nodiscard]] ControllerOptions options_at_rate(double frame_rate_hz);
+
+[[nodiscard]] ControllerOptions options_with_linger(std::chrono::milliseconds linger);
 
 [[nodiscard]] AcquisitionController::WorkerInit bound_init(FakeCameraGateway& gateway);
 
@@ -208,6 +216,10 @@ class ImageCaller final {
 
 // The receive_seq of a get_image result, or 0 for an error.
 [[nodiscard]] std::uint64_t image_seq(const std::optional<Expected<ImageFrame>>& result);
+
+[[nodiscard]] bool wait_for_state(const Rig& rig,
+                                  StreamState state,
+                                  std::chrono::milliseconds limit = kWaitLimit);
 
 class Controller : public ::testing::Test {
  protected:

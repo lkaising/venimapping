@@ -234,8 +234,8 @@ TEST(ControllerStress, OptionValidation)
        .change = [](ControllerOptions& o) { o.profile.exposure_time_us = -1.0; }},
       {.name = "an infinite exposure",
        .change = [kInfinity](ControllerOptions& o) { o.profile.exposure_time_us = kInfinity; }},
-      {.name = "a linger",
-       .change = [](ControllerOptions& o) { o.linger = 1ms; }},
+      {.name = "a negative linger",
+       .change = [](ControllerOptions& o) { o.linger = -1ms; }},
   };
 
   TestClock clock;
@@ -249,6 +249,12 @@ TEST(ControllerStress, OptionValidation)
   }
   const auto created = AcquisitionController::create(gateway, source, phase1_options());
   EXPECT_TRUE(created.has_value()) << describe(created);
+  // The worker clamps the linger deadline, so even the largest linger is valid.
+  for (const std::chrono::milliseconds linger : {1ms, 500ms, std::chrono::milliseconds::max()}) {
+    const auto lingering =
+        AcquisitionController::create(gateway, source, options_with_linger(linger));
+    EXPECT_TRUE(lingering.has_value()) << linger.count() << " ms: " << describe(lingering);
+  }
   EXPECT_TRUE(gateway.calls().empty());
   EXPECT_EQ(source.subscriptions_opened(), 0U);
 }
@@ -784,8 +790,12 @@ constexpr int kChaosRounds = 8;
 constexpr std::chrono::milliseconds kChaosChurn{150};
 // A round takes about 250 ms. The limit allows a slow sanitizer build.
 constexpr std::chrono::milliseconds kChaosRoundLimit{20000};
+// Shorter than a round, so each lingering round sees linger expiry and attach in the linger.
+constexpr std::chrono::milliseconds kChaosLinger{30};
 
 struct ChaosRound {
+  explicit ChaosRound(ControllerOptions options) : rig{std::move(options)} {}
+
   Rig rig;
   // Set after a shutdown() call returned. A later call must then see a closed controller.
   std::atomic<bool> shut_down{false};
@@ -942,7 +952,7 @@ void inject_faults(const std::stop_token& stop, ChaosRound& round, std::uint32_t
     return ScriptedResult::fail(fake_driver_error(code));
   };
   const auto timeout_fail = ScriptedResult::fail(fake_gateway_timeout());
-  const std::array<ScriptedFault, 9> faults{{
+  const std::array<ScriptedFault, 13> faults{{
       {.method = GatewayMethod::kStreamStart,
        .feature = {},
        .result = driver_fail(fakes::kVmbErrorInternalFault)},
@@ -970,23 +980,36 @@ void inject_faults(const std::stop_token& stop, ChaosRound& round, std::uint32_t
       {.method = GatewayMethod::kFeatureEnumGet,
        .feature = "PixelFormat",
        .result = driver_fail(fakes::kVmbErrorNotFound)},
+      // Silence checks, polls, and the wedge change signal read these.
+      {.method = GatewayMethod::kConnectionStatus,
+       .feature = {},
+       .result = ScriptedResult::returns(false)},
+      {.method = GatewayMethod::kConnectionStatus,
+       .feature = {},
+       .result = driver_fail(fakes::kVmbErrorNotFound)},
+      {.method = GatewayMethod::kConnectionStatus,
+       .feature = {},
+       .result = timeout_fail},
+      {.method = GatewayMethod::kConnectionStatus,
+       .feature = {},
+       .result = ScriptedResult::returns(true)},
   }};
   std::mt19937 random{seed};
   FakeCameraGateway& gateway = round.rig.gateway;
   while (!stop.stop_requested()) {
     // Stop faults are rare, because two in a row wedge the controller for the rest of the round.
-    switch (const int fault = pick(random, 0, 15); fault) {
-      case 9:
-      case 10:
-        gateway.set_float("ExposureTime", 5000.0);
-        break;
-      case 11:
-      case 12:
-        gateway.delay(GatewayMethod::kStreamStart, std::chrono::milliseconds{pick(random, 1, 20)});
-        break;
+    switch (const int fault = pick(random, 0, 19); fault) {
       case 13:
       case 14:
+        gateway.set_float("ExposureTime", 5000.0);
+        break;
       case 15:
+      case 16:
+        gateway.delay(GatewayMethod::kStreamStart, std::chrono::milliseconds{pick(random, 1, 20)});
+        break;
+      case 17:
+      case 18:
+      case 19:
         gateway.delay(GatewayMethod::kFeatureIntGet, "Width",
                       std::chrono::milliseconds{pick(random, 1, 20)});
         break;
@@ -1020,7 +1043,8 @@ void run_chaos_round(int index)
 {
   const std::uint32_t seed = kChaosSeed + (static_cast<std::uint32_t>(index) * 16U);
   std::mt19937 random{seed};
-  ChaosRound round;
+  // Alternate rounds linger, so the release, linger, and attach paths meet the faults.
+  ChaosRound round{index % 2 == 1 ? options_with_linger(kChaosLinger) : phase1_options()};
   ASSERT_NE(round.rig.controller, nullptr);
   {
     std::vector<std::jthread> users;
@@ -1186,6 +1210,257 @@ TEST(ControllerStress, GetImageShutdownDestroyRace)
   for (int run = 0; run < kImageRaceRuns; ++run) {
     SCOPED_TRACE(std::format("run {}", run));
     ASSERT_NO_FATAL_FAILURE(run_get_image_shutdown_destroy(run));
+  }
+}
+
+struct SilenceCase {
+  double frame_rate_hz = 0.0;
+  // Empty when the threshold clamps to the largest steady duration.
+  std::optional<std::chrono::milliseconds> threshold;
+};
+
+// The tick runs every 100 ms. The rest of the margin allows a loaded host.
+constexpr std::chrono::milliseconds kSilenceLateMargin{250};
+constexpr std::chrono::milliseconds kClampedQuietTime{400};
+
+void expect_silence_threshold(const SilenceCase& silence)
+{
+  Rig rig{options_at_rate(silence.frame_rate_hz)};
+  rig.gateway.set_float("AcquisitionFrameRate", silence.frame_rate_hz);
+  // The only frame arrives before the reply, so silence starts at the feed_open return.
+  rig.gateway.on_stream_start([&rig] { rig.source.inject(kFrameWidth, kFrameHeight); });
+  ASSERT_TRUE(rig.start());
+  const auto feed = rig.open();
+  const auto opened_at = SteadyClock::now();
+  ASSERT_TRUE(feed.has_value()) << describe(feed);
+
+  if (!silence.threshold) {
+    // An overflowed threshold would fire at the first tick.
+    EXPECT_FALSE(rig.gateway.wait_for_call("connection_status", kClampedQuietTime))
+        << "a clamped threshold fired";
+    return;
+  }
+  const std::chrono::milliseconds expected = *silence.threshold;
+  ASSERT_TRUE(rig.gateway.wait_for_call("connection_status", expected + kSilenceLateMargin * 2))
+      << "silence did not fire";
+  const auto elapsed =
+      std::chrono::duration_cast<std::chrono::milliseconds>(SteadyClock::now() - opened_at);
+  EXPECT_GE(elapsed.count(), (expected - kTolerance).count()) << "silence fired early";
+  EXPECT_LE(elapsed.count(), (expected + kSilenceLateMargin).count()) << "silence fired late";
+  // A corrective write needs a stop before silence. The matching fake rate makes none. The
+  // stall cycle can add its own stop after the silence.
+  const auto calls = rig.gateway_calls();
+  const auto silence_at = find_entry(calls, "connection_status");
+  const auto first_stop = find_entry(calls, "stream_stop");
+  ASSERT_TRUE(silence_at.has_value());
+  EXPECT_TRUE(!first_stop.has_value() || *first_stop > *silence_at)
+      << "the readback corrected AcquisitionFrameRate";
+}
+
+TEST(ControllerStress, SilenceThresholdScaling)
+{
+  // max(250 ms, 5 frame periods): the floor at 60 Hz and 30 Hz, 5 periods at 10 Hz and 8 Hz.
+  const std::vector<SilenceCase> cases{
+      {.frame_rate_hz = 60.0, .threshold = 250ms},
+      {.frame_rate_hz = 30.0, .threshold = 250ms},
+      {.frame_rate_hz = 10.0, .threshold = 500ms},
+      {.frame_rate_hz = 8.0, .threshold = 625ms},
+      {.frame_rate_hz = 1e-12, .threshold = std::nullopt},
+  };
+  // Each rig is independent, so the cases run at once to save time.
+  std::vector<std::unique_ptr<LimitedThread>> runs;
+  runs.reserve(cases.size());
+  for (const SilenceCase& silence : cases) {
+    runs.push_back(std::make_unique<LimitedThread>([&silence] {
+      SCOPED_TRACE(std::format("{} Hz", silence.frame_rate_hz));
+      expect_silence_threshold(silence);
+    }));
+  }
+  for (const auto& run : runs) {
+    run->join_within(kWaitLimit * 2, "a silence threshold case");
+  }
+}
+
+// Shorter than the silence threshold, so only the linger ends the idle stream.
+constexpr std::chrono::milliseconds kRaceLinger{20};
+constexpr int kLingerRaceRuns = 12;
+constexpr std::chrono::milliseconds kRaceFramePeriod{2};
+
+// Half of the runs overlap a shutdown() on another thread with the destructor.
+void tear_down(Rig& rig, bool explicit_shutdown)
+{
+  AcquisitionController* const controller = rig.controller.get();
+  std::optional<LimitedThread> stopper;
+  if (explicit_shutdown) {
+    stopper.emplace([controller] { controller->shutdown(); });
+    // kShutDown shows that shutdown() has pinned the control block, so destruction may overlap.
+    spin_until([controller] { return controller->status().state == StreamState::kShutDown; },
+               "the kShutDown status");
+  }
+  LimitedThread destroyer{[&rig] { rig.controller.reset(); }};
+  destroyer.join_within(kWaitLimit, "the controller destructor");
+  if (stopper) {
+    stopper->join_within(kWaitLimit, "shutdown");
+  }
+  EXPECT_EQ(rig.gateway.stream_state(), FakeStreamState::kStopped);
+}
+
+// Scenario 1: the linger deadline races a new feed_open or get_image.
+void run_linger_vs_request(int run)
+{
+  Rig rig{options_with_linger(kRaceLinger)};
+  rig.gateway.on_stream_start([&rig] { rig.source.inject(kFrameWidth, kFrameHeight); });
+  ASSERT_TRUE(rig.start());
+  {
+    const auto feed = rig.open();
+    ASSERT_TRUE(feed.has_value()) << describe(feed);
+  }
+  // Before, at, or after the linger deadline.
+  std::this_thread::sleep_for(std::chrono::milliseconds{run % (kRaceLinger.count() + 10)});
+  if (run % 2 == 0) {
+    const auto again = rig.open();
+    ASSERT_TRUE(again.has_value()) << describe(again);
+  } else {
+    // A warm attach needs a frame after R. A cold start gets one from on_stream_start.
+    std::atomic<bool> feeding{true};
+    LimitedThread camera{[&rig, &feeding] {
+      const auto give_up = SteadyClock::now() + kWaitLimit;
+      while (feeding.load() && SteadyClock::now() < give_up) {
+        rig.source.inject(kFrameWidth, kFrameHeight);
+        std::this_thread::sleep_for(kRaceFramePeriod);
+      }
+    }};
+    const auto image = rig.get_image(GetImageOptions{.deadline = 1000ms});
+    feeding.store(false);
+    camera.join_within(kWaitLimit, "the frame thread");
+    ASSERT_TRUE(image.has_value()) << describe(image);
+  }
+  // Each lease is gone, so the linger ends in a confirmed stop.
+  ASSERT_TRUE(wait_for([&rig] {
+    const ControllerStatus status = rig.status();
+    return status.leases == 0U && status.state == StreamState::kIdle;
+  }));
+  EXPECT_LE(count_entry(rig.gateway_calls(), "stream_start"), 2U);
+  EXPECT_EQ(rig.gateway.stream_state(), FakeStreamState::kStopped);
+}
+
+// Scenario 2: the linger deadline races shutdown() and the destructor.
+void run_linger_vs_shutdown(int run)
+{
+  Rig rig{options_with_linger(kRaceLinger)};
+  ASSERT_TRUE(rig.start());
+  {
+    const auto feed = rig.open();
+    ASSERT_TRUE(feed.has_value()) << describe(feed);
+  }
+  std::this_thread::sleep_for(std::chrono::milliseconds{run % (kRaceLinger.count() + 10)});
+  ASSERT_NO_FATAL_FAILURE(tear_down(rig, run % 2 == 0));
+  // A confirmed linger stop leaves no stop for shutdown, and an earlier shutdown ends the linger.
+  EXPECT_EQ(count_entry(rig.gateway_calls(), "stream_stop"), 1U);
+}
+
+// Scenario 3: teardown while the kOutage poll runs or waits.
+void run_shutdown_in_outage(bool in_call)
+{
+  constexpr std::size_t kNotTrue = 40;
+  Rig rig;
+  rig.gateway.script(GatewayMethod::kConnectionStatus,
+                     std::vector<ScriptedResult>(kNotTrue, ScriptedResult::returns(false)));
+  ASSERT_TRUE(rig.start());
+  const auto feed = rig.open();
+  ASSERT_TRUE(feed.has_value()) << describe(feed);
+  ASSERT_TRUE(wait_for_state(rig, StreamState::kOutage));
+  if (in_call) {
+    rig.gateway.delay(GatewayMethod::kConnectionStatus, kBlockedCall);
+    ASSERT_TRUE(rig.gateway.wait_for_call_count("connection_status", 2, kWaitLimit));
+  }
+  ASSERT_NO_FATAL_FAILURE(tear_down(rig, in_call));
+  EXPECT_EQ(count_entry(rig.gateway_calls(), "stream_stop"), 1U);
+}
+
+// Scenario 4: teardown during the kWedged poll or its confirmation stop.
+void run_shutdown_in_wedge(bool in_confirmation)
+{
+  Rig rig;
+  rig.gateway.script(GatewayMethod::kStreamStart, {ScriptedResult::fail(fake_gateway_timeout())});
+  rig.gateway.script(GatewayMethod::kStreamStop,
+                     {ScriptedResult::fail(fake_driver_error(fakes::kVmbErrorInvalidCall))});
+  ASSERT_TRUE(rig.start());
+  const auto feed = rig.open();
+  ASSERT_TRUE(is_code(feed, AcquisitionCode::kStreamWedged)) << describe(feed);
+  rig.gateway.script(GatewayMethod::kConnectionStatus, {ScriptedResult::returns(false)});
+  if (in_confirmation) {
+    rig.gateway.delay(GatewayMethod::kStreamStop, kBlockedCall);
+    ASSERT_TRUE(rig.gateway.wait_for_call_count("stream_stop", 2, kWaitLimit))
+        << "no confirmation stop";
+  } else {
+    ASSERT_TRUE(rig.gateway.wait_for_call("connection_status", kWaitLimit));
+  }
+  ASSERT_NO_FATAL_FAILURE(tear_down(rig, in_confirmation));
+  // The reconciliation stop, then at most one confirmation or shutdown stop.
+  EXPECT_LE(count_entry(rig.gateway_calls(), "stream_stop"), 2U);
+}
+
+// Scenario 5: teardown during the one stall cycle.
+struct StallPoint {
+  std::string_view name;
+  std::function<void(Rig&)> arm;
+  std::string entry;
+  std::size_t count = 1;
+};
+
+void run_shutdown_in_stall(const StallPoint& point, bool explicit_shutdown)
+{
+  Rig rig;
+  ASSERT_TRUE(rig.start());
+  const auto feed = rig.open();
+  ASSERT_TRUE(feed.has_value()) << describe(feed);
+  point.arm(rig);
+  ASSERT_TRUE(rig.gateway.wait_for_call_count(point.entry, point.count, kWaitLimit))
+      << "the stall cycle did not reach " << point.name;
+  EXPECT_EQ(rig.status().state, StreamState::kStalled);
+  ASSERT_NO_FATAL_FAILURE(tear_down(rig, explicit_shutdown));
+  EXPECT_LE(count_entry(rig.gateway_calls(), "stream_stop"), 2U);
+}
+
+TEST(ControllerStress, RecoveryLingerShutdownRace)
+{
+  for (int run = 0; run < kLingerRaceRuns; ++run) {
+    SCOPED_TRACE(std::format("linger vs request, run {}", run));
+    ASSERT_NO_FATAL_FAILURE(run_linger_vs_request(run));
+  }
+  for (int run = 0; run < kLingerRaceRuns; ++run) {
+    SCOPED_TRACE(std::format("linger vs shutdown, run {}", run));
+    ASSERT_NO_FATAL_FAILURE(run_linger_vs_shutdown(run));
+  }
+  for (const bool in_call : {true, false}) {
+    SCOPED_TRACE(std::format("outage poll, in the call: {}", in_call));
+    ASSERT_NO_FATAL_FAILURE(run_shutdown_in_outage(in_call));
+  }
+  for (const bool in_confirmation : {true, false}) {
+    SCOPED_TRACE(std::format("wedge poll, in the confirmation stop: {}", in_confirmation));
+    ASSERT_NO_FATAL_FAILURE(run_shutdown_in_wedge(in_confirmation));
+  }
+  // The silence that starts the cycle comes about 300 ms after the feed opens.
+  const std::vector<StallPoint> points{
+      {.name = "the stall stop",
+       .arm = [](Rig& rig) { rig.gateway.delay(GatewayMethod::kStreamStop, kBlockedCall); },
+       .entry = "stream_stop"},
+      {.name = "the stall readback",
+       .arm =
+           [](Rig& rig) {
+             rig.gateway.delay(GatewayMethod::kFeatureIntGet, "Width", kBlockedCall);
+           },
+       .entry = "int_get Width",
+       .count = 2},
+      {.name = "the stall stream_start",
+       .arm = [](Rig& rig) { rig.gateway.delay(GatewayMethod::kStreamStart, kBlockedCall); },
+       .entry = "stream_start",
+       .count = 2},
+  };
+  for (std::size_t i = 0; i < points.size(); ++i) {
+    SCOPED_TRACE(points[i].name);
+    ASSERT_NO_FATAL_FAILURE(run_shutdown_in_stall(points[i], i % 2 == 0));
   }
 }
 

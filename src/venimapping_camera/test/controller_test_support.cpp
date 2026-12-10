@@ -52,6 +52,20 @@ ControllerOptions phase1_options()
   };
 }
 
+ControllerOptions options_at_rate(double frame_rate_hz)
+{
+  ControllerOptions options = phase1_options();
+  options.profile.frame_rate_hz = frame_rate_hz;
+  return options;
+}
+
+ControllerOptions options_with_linger(std::chrono::milliseconds linger)
+{
+  ControllerOptions options = phase1_options();
+  options.linger = linger;
+  return options;
+}
+
 AcquisitionController::WorkerInit bound_init(FakeCameraGateway& gateway)
 {
   return [&gateway] {
@@ -266,6 +280,11 @@ SteadyClock::duration ImageCaller::elapsed() const
 std::uint64_t image_seq(const std::optional<Expected<ImageFrame>>& result)
 {
   return result.has_value() && result->has_value() ? (*result)->receive_seq() : 0U;
+}
+
+bool wait_for_state(const Rig& rig, StreamState state, std::chrono::milliseconds limit)
+{
+  return wait_for([&rig, state] { return rig.status().state == state; }, limit);
 }
 
 }  // namespace venimapping::camera::test_support

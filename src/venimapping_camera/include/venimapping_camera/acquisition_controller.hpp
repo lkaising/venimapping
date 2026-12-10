@@ -38,7 +38,8 @@ struct AcquisitionProfile {
 
 struct ControllerOptions {
   AcquisitionProfile profile;
-  // Step 5 accepts only zero linger (design sections 8 and 13).
+  // Idle stream time after the last release, 0 ms or more. A positive value keeps a
+  // streaming stream running for a warm get image (design sections 8 and 15, L6).
   std::chrono::milliseconds linger{0};
 };
 
