@@ -1,0 +1,124 @@
+{
+  "findings": [
+    {
+      "id": "x1",
+      "severity": "blocking",
+      "file": "src/venimapping_camera/src/acquisition_support/stream_session.cpp",
+      "summary": "A corrective stop in `kIdle` leaves the no-user frame count stale."
+    },
+    {
+      "id": "x2",
+      "severity": "blocking",
+      "file": "src/venimapping_camera/src/acquisition_support/stream_session.cpp",
+      "summary": "A reconnect readback failure can leave the stop confirmed after the camera disappears."
+    },
+    {
+      "id": "x3",
+      "severity": "major",
+      "file": "src/venimapping_camera/src/acquisition_support/stream_session.cpp",
+      "summary": "Frames that arrive after `start()` returns can disappear into the initial idle count."
+    },
+    {
+      "id": "x4",
+      "severity": "major",
+      "file": "src/venimapping_camera/src/acquisition_support/stream_session.cpp",
+      "summary": "Slow gateway replies stretch the 250 ms outage and wedge poll period."
+    },
+    {
+      "id": "x5",
+      "severity": "major",
+      "file": "src/venimapping_camera/src/acquisition_support/stream_session.cpp",
+      "summary": "A corrective write error can hide the error that put recovery into `kFaulted`."
+    },
+    {
+      "id": "x6",
+      "severity": "major",
+      "file": "src/venimapping_camera/src/acquisition_support/stream_session.cpp",
+      "summary": "A request can expire during the new statistics read and still open admission."
+    },
+    {
+      "id": "x7",
+      "severity": "major",
+      "file": "src/venimapping_camera/src/acquisition_support/stream_session.cpp",
+      "summary": "Shutdown during a failed stall stop can leave feed consumers waiting through another gateway timeout."
+    },
+    {
+      "id": "x8",
+      "severity": "major",
+      "file": "src/venimapping_camera/src/acquisition_support/stream_session.cpp",
+      "summary": "After a successful wedge confirmation, a live feed can receive a frame while status still reports `kWedged`."
+    },
+    {
+      "id": "x9",
+      "severity": "blocking",
+      "file": "src/venimapping_camera/test/acquisition_controller_stress_test.cpp",
+      "summary": "The two linger races schedule every competing action before the 20 ms deadline."
+    },
+    {
+      "id": "x10",
+      "severity": "major",
+      "file": "src/venimapping_camera/test/acquisition_controller_stress_test.cpp",
+      "summary": "The chaos rounds can finish without consuming any scripted connection fault."
+    },
+    {
+      "id": "x11",
+      "severity": "minor",
+      "file": "src/venimapping_camera/test/controller_recovery_test.cpp",
+      "summary": "`ReconnectNewEpoch` accepts an implementation that reuses the first epoch's stamp boundary."
+    },
+    {
+      "id": "x12",
+      "severity": "minor",
+      "file": "src/venimapping_camera/test/controller_recovery_test.cpp",
+      "summary": "`RequestDuringOutage` does not establish that the second image request attached during the outage."
+    },
+    {
+      "id": "x13",
+      "severity": "minor",
+      "file": "src/venimapping_camera/test/controller_recovery_test.cpp",
+      "summary": "`WedgePollErrorKeepsWedge` can pass if the timeout alone triggers the confirmation stop."
+    },
+    {
+      "id": "x14",
+      "severity": "minor",
+      "file": "src/venimapping_camera/test/controller_recovery_test.cpp",
+      "summary": "`Stall` can pass if the worker leaves admission closed or never returns to `kStreaming`."
+    },
+    {
+      "id": "x15",
+      "severity": "minor",
+      "file": "src/venimapping_camera/test/acquisition_controller_stress_test.cpp",
+      "summary": "The wedge poll teardown run can pass without an in-flight poll or a shutdown stop."
+    },
+    {
+      "id": "x16",
+      "severity": "minor",
+      "file": "src/venimapping_camera/test/acquisition_controller_stress_test.cpp",
+      "summary": "The stall shutdown checks accept a recovery that continues through shutdown."
+    },
+    {
+      "id": "x17",
+      "severity": "minor",
+      "file": "src/venimapping_camera/test/controller_recovery_test.cpp",
+      "summary": "`ConsumerDuringFailingStart` does not verify that frame F belongs to a new stall epoch."
+    },
+    {
+      "id": "x18",
+      "severity": "minor",
+      "file": "src/venimapping_camera/test/controller_recovery_test.cpp",
+      "summary": "`ReconnectNoRestart` can pass if a connection poll stays armed during the first-frame wait."
+    },
+    {
+      "id": "x19",
+      "severity": "minor",
+      "file": "src/venimapping_camera/src/acquisition_support/stream_session.cpp",
+      "summary": "The linger clamp extends one representable deadline to the maximum time point."
+    },
+    {
+      "id": "x20",
+      "severity": "minor",
+      "file": "src/venimapping_camera/test/controller_recovery_test.cpp",
+      "summary": "The next wedge poll can miss the 300 ms limit and still pass."
+    }
+  ]
+}
