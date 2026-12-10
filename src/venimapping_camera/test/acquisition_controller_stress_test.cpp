@@ -1099,7 +1099,7 @@ void run_chaos_round(int index)
     users.emplace_back(churn_feeds, std::ref(round), seed + 2U);
     users.emplace_back(inject_frames, std::ref(round));
     users.emplace_back(inject_faults, std::ref(round), seed + 3U);
-    std::jthread watcher{watch_status, std::ref(round)};
+    const std::jthread watcher{watch_status, std::ref(round)};
 
     std::vector<std::jthread> stoppers;
     const auto stop_after = [&round](std::chrono::milliseconds delay) {

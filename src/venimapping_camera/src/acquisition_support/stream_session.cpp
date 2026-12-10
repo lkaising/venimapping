@@ -361,7 +361,7 @@ void StreamSession::run_poll()
     poll_at_.reset();
     return;
   }
-  if (control_->stop_requested()) {
+  if (control_->stop_requested() || !poll_at_) {
     return;
   }
   // A state change resets or replaces this deadline. Otherwise the poll stays on its grid.
@@ -419,8 +419,9 @@ void StreamSession::run_reconnect()
   StartAttempt attempt{.request = nullptr};
   auto first = read_synced(attempt);
   if (!first) {
-    if (first.error().error) {
-      enter_poll_state(*first.error().error);
+    const StartFailure& failure = first.error();
+    if (failure.error) {
+      enter_poll_state(*failure.error);
     }
     return;
   }
