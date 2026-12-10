@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites tests="22" failures="1" disabled="0" errors="0" time="11.741" timestamp="2026-12-10T03:13:47.228" name="AllTests">
+  <testsuite name="ControllerStress" tests="22" failures="1" disabled="0" skipped="0" errors="0" time="11.741" timestamp="2026-12-10T03:13:47.228">
+    <testcase name="TakeCloseConcurrent" file="/home/labuser/workspace/projects/venimapping-image-acq-step-7/src/venimapping_camera/test/acquisition_controller_stress_test.cpp" line="114" status="run" result="completed" time="0.045" timestamp="2026-12-10T03:13:47.228" classname="venimapping_camera.ControllerStress" />
+    <testcase name="ShutdownSweep" file="/home/labuser/workspace/projects/venimapping-image-acq-step-7/src/venimapping_camera/test/acquisition_controller_stress_test.cpp" line="174" status="run" result="completed" time="0.813" timestamp="2026-12-10T03:13:47.274" classname="venimapping_camera.ControllerStress" />
+    <testcase name="OptionValidation" file="/home/labuser/workspace/projects/venimapping-image-acq-step-7/src/venimapping_camera/test/acquisition_controller_stress_test.cpp" line="211" status="run" result="completed" time="0." timestamp="2026-12-10T03:13:48.088" classname="venimapping_camera.ControllerStress" />
+    <testcase name="DuplicateAndEmptyStart" file="/home/labuser/workspace/projects/venimapping-image-acq-step-7/src/venimapping_camera/test/acquisition_controller_stress_test.cpp" line="262" status="run" result="completed" time="0." timestamp="2026-12-10T03:13:48.088" classname="venimapping_camera.ControllerStress" />
+    <testcase name="EmptyFeedAndBadOptions" file="/home/labuser/workspace/projects/venimapping-image-acq-step-7/src/venimapping_camera/test/acquisition_controller_stress_test.cpp" line="282" status="run" result="completed" time="0.002" timestamp="2026-12-10T03:13:48.089" classname="venimapping_camera.ControllerStress" />
+    <testcase name="DriverNotFound" file="/home/labuser/workspace/projects/venimapping-image-acq-step-7/src/venimapping_camera/test/acquisition_controller_stress_test.cpp" line="410" status="run" result="completed" time="0.001" timestamp="2026-12-10T03:13:48.091" classname="venimapping_camera.ControllerStress" />
+    <testcase name="CreatedConcurrentShutdown" file="/home/labuser/workspace/projects/venimapping-image-acq-step-7/src/venimapping_camera/test/acquisition_controller_stress_test.cpp" line="428" status="run" result="completed" time="0.119" timestamp="2026-12-10T03:13:48.093" classname="venimapping_camera.ControllerStress" />
+    <testcase name="DestroyDuringPost" file="/home/labuser/workspace/projects/venimapping-image-acq-step-7/src/venimapping_camera/test/acquisition_controller_stress_test.cpp" line="445" status="run" result="completed" time="0.239" timestamp="2026-12-10T03:13:48.212" classname="venimapping_camera.ControllerStress" />
+    <testcase name="CloseVsOpenRace" file="/home/labuser/workspace/projects/venimapping-image-acq-step-7/src/venimapping_camera/test/acquisition_controller_stress_test.cpp" line="464" status="run" result="completed" time="0.461" timestamp="2026-12-10T03:13:48.452" classname="venimapping_camera.ControllerStress">
+      <properties>
+        <property name="busy" value="3661"/>
+      </properties>
+    </testcase>
+    <testcase name="RecoveryChecksShutdown" file="/home/labuser/workspace/projects/venimapping-image-acq-step-7/src/venimapping_camera/test/acquisition_controller_stress_test.cpp" line="509" status="run" result="completed" time="0." timestamp="2026-12-10T03:13:48.913" classname="venimapping_camera.ControllerStress" />
+    <testcase name="TriggerSelectorDriverRefusalSkipsMode" file="/home/labuser/workspace/projects/venimapping-image-acq-step-7/src/venimapping_camera/test/acquisition_controller_stress_test.cpp" line="529" status="run" result="completed" time="0." timestamp="2026-12-10T03:13:48.913" classname="venimapping_camera.ControllerStress" />
+    <testcase name="TriggerSelectorTimeoutContinues" file="/home/labuser/workspace/projects/venimapping-image-acq-step-7/src/venimapping_camera/test/acquisition_controller_stress_test.cpp" line="549" status="run" result="completed" time="0." timestamp="2026-12-10T03:13:48.913" classname="venimapping_camera.ControllerStress" />
+    <testcase name="GetImageBusyMessage" file="/home/labuser/workspace/projects/venimapping-image-acq-step-7/src/venimapping_camera/test/acquisition_controller_stress_test.cpp" line="572" status="run" result="completed" time="0." timestamp="2026-12-10T03:13:48.913" classname="venimapping_camera.ControllerStress" />
+    <testcase name="WedgeMessageNamesBothErrors" file="/home/labuser/workspace/projects/venimapping-image-acq-step-7/src/venimapping_camera/test/acquisition_controller_stress_test.cpp" line="591" status="run" result="completed" time="0." timestamp="2026-12-10T03:13:48.913" classname="venimapping_camera.ControllerStress" />
+    <testcase name="ShutdownFalseWedgeStopsStream" file="/home/labuser/workspace/projects/venimapping-image-acq-step-7/src/venimapping_camera/test/acquisition_controller_stress_test.cpp" line="618" status="run" result="completed" time="0." timestamp="2026-12-10T03:13:48.913" classname="venimapping_camera.ControllerStress" />
+    <testcase name="ShutdownDuringReconciliation" file="/home/labuser/workspace/projects/venimapping-image-acq-step-7/src/venimapping_camera/test/acquisition_controller_stress_test.cpp" line="639" status="run" result="completed" time="0.2" timestamp="2026-12-10T03:13:48.914" classname="venimapping_camera.ControllerStress" />
+    <testcase name="ShutdownTrueWedgeKeepsLastError" file="/home/labuser/workspace/projects/venimapping-image-acq-step-7/src/venimapping_camera/test/acquisition_controller_stress_test.cpp" line="665" status="run" result="completed" time="0.001" timestamp="2026-12-10T03:13:49.114" classname="venimapping_camera.ControllerStress" />
+    <testcase name="ColdStartFailureMatrix" file="/home/labuser/workspace/projects/venimapping-image-acq-step-7/src/venimapping_camera/test/acquisition_controller_stress_test.cpp" line="739" status="run" result="completed" time="1.064" timestamp="2026-12-10T03:13:49.116" classname="venimapping_camera.ControllerStress" />
+    <testcase name="RandomizedChaos" file="/home/labuser/workspace/projects/venimapping-image-acq-step-7/src/venimapping_camera/test/acquisition_controller_stress_test.cpp" line="1144" status="run" result="completed" time="3.657" timestamp="2026-12-10T03:13:50.180" classname="venimapping_camera.ControllerStress">
+      <failure message="/home/labuser/workspace/projects/venimapping-image-acq-step-7/src/venimapping_camera/test/acquisition_controller_stress_test.cpp:1134&#x0A;Expected equality of these values:&#x0A;  round.feeds_over_one.load()&#x0A;    Which is: 1&#x0A;  0&#x0A;two feeds were open at once&#x0A;Google Test trace:&#x0A;/home/labuser/workspace/projects/venimapping-image-acq-step-7/src/venimapping_camera/test/acquisition_controller_stress_test.cpp:1149: round 5&#x0A;" type=""><![CDATA[/home/labuser/workspace/projects/venimapping-image-acq-step-7/src/venimapping_camera/test/acquisition_controller_stress_test.cpp:1134
+Expected equality of these values:
+  round.feeds_over_one.load()
+    Which is: 1
+  0
+two feeds were open at once
+Google Test trace:
+/home/labuser/workspace/projects/venimapping-image-acq-step-7/src/venimapping_camera/test/acquisition_controller_stress_test.cpp:1149: round 5
+]]></failure>
+      <failure message="/home/labuser/workspace/projects/venimapping-image-acq-step-7/src/venimapping_camera/test/acquisition_controller_stress_test.cpp:1134&#x0A;Expected equality of these values:&#x0A;  round.feeds_over_one.load()&#x0A;    Which is: 1&#x0A;  0&#x0A;two feeds were open at once&#x0A;Google Test trace:&#x0A;/home/labuser/workspace/projects/venimapping-image-acq-step-7/src/venimapping_camera/test/acquisition_controller_stress_test.cpp:1149: round 7&#x0A;" type=""><![CDATA[/home/labuser/workspace/projects/venimapping-image-acq-step-7/src/venimapping_camera/test/acquisition_controller_stress_test.cpp:1134
+Expected equality of these values:
+  round.feeds_over_one.load()
+    Which is: 1
+  0
+two feeds were open at once
+Google Test trace:
+/home/labuser/workspace/projects/venimapping-image-acq-step-7/src/venimapping_camera/test/acquisition_controller_stress_test.cpp:1149: round 7
+]]></failure>
+    </testcase>
+    <testcase name="GetImageShutdownDestroyRace" file="/home/labuser/workspace/projects/venimapping-image-acq-step-7/src/venimapping_camera/test/acquisition_controller_stress_test.cpp" line="1257" status="run" result="completed" time="0.026" timestamp="2026-12-10T03:13:53.838" classname="venimapping_camera.ControllerStress" />
+    <testcase name="SilenceThresholdScaling" file="/home/labuser/workspace/projects/venimapping-image-acq-step-7/src/venimapping_camera/test/acquisition_controller_stress_test.cpp" line="1309" status="run" result="completed" time="0.701" timestamp="2026-12-10T03:13:53.864" classname="venimapping_camera.ControllerStress" />
+    <testcase name="RecoveryLingerShutdownRace" file="/home/labuser/workspace/projects/venimapping-image-acq-step-7/src/venimapping_camera/test/acquisition_controller_stress_test.cpp" line="1525" status="run" result="completed" time="4.404" timestamp="2026-12-10T03:13:54.565" classname="venimapping_camera.ControllerStress" />
+  </testsuite>
+</testsuites>
