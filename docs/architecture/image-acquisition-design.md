@@ -810,7 +810,7 @@ class ControllerTestAccess final {      // src/acquisition_support/controller_te
 2. The start hook is empty in production. Step 2 then makes one check of an empty `std::function`.
 3. Only `start` reads the hook. The test sets it before it makes the thread that calls `start`. The thread start orders the write before the read, so the hook needs no lock.
 4. The hook runs with no controller lock held. A hook that blocks therefore blocks only `start`. The worker and each `shutdown()` caller keep running.
-5. `[F]` The header is under `src/acquisition_support/`, and the package installs only the headers under `include/` (`src/venimapping_camera/CMakeLists.txt:168`). Only the package tests include it.
+5. `[F]` The header is under `src/acquisition_support/`, and the package installs only the headers under `include/` (`src/venimapping_camera/CMakeLists.txt:170`). Only the package tests include it.
 6. `Controller.ShutdownJoinedBeforeStartReads` uses `set_before_init_wait` (section 11).
 7. `queued_requests(controller)` reads the pending request count under the control mutex. `QueuedBeforeStart`, `InitFailure`, and `ShutdownBeforeStart` wait on this count instead of a fixed sleep.
 
@@ -2034,7 +2034,7 @@ Notes on the wedge check:
 
 ## 12. Proposed source tree
 
-All files stay in the two existing packages, `venimapping_camera` and `venimapping_bringup`. `[F]` `venimapping_camera` installs each header under `include/` and no header under `src/` (`src/venimapping_camera/CMakeLists.txt:168`). Private headers therefore go under `src/frame_support/` and `src/acquisition_support/`, like the existing `src/gateway_support/`.
+All files stay in the two existing packages, `venimapping_camera` and `venimapping_bringup`. `[F]` `venimapping_camera` installs each header under `include/` and no header under `src/` (`src/venimapping_camera/CMakeLists.txt:170`). Private headers therefore go under `src/frame_support/` and `src/acquisition_support/`, like the existing `src/gateway_support/`.
 
 ### Tree
 
@@ -2154,7 +2154,7 @@ The init wait of the bring-up rig check is one shell command in section 10. It a
 
 ### CMake layout
 
-`[F]` Today, one `install(TARGETS ...)` call installs and exports both libraries into `export_${PROJECT_NAME}`, and `ament_export_targets` exports that set (`src/venimapping_camera/CMakeLists.txt:170-174`, `src/venimapping_camera/CMakeLists.txt:178`). A target that no `install(TARGETS ... EXPORT ...)` call names is not in the installed package. The existing libraries sit in labeled blocks, for example `# --- venimapping_camera_vimbax_gateway ---` (`src/venimapping_camera/CMakeLists.txt:29-40`).
+`[F]` Today, one `install(TARGETS ...)` call installs and exports both libraries into `export_${PROJECT_NAME}`, and `ament_export_targets` exports that set (`src/venimapping_camera/CMakeLists.txt:172-176`, `src/venimapping_camera/CMakeLists.txt:180`). A target that no `install(TARGETS ... EXPORT ...)` call names is not in the installed package. The existing libraries sit in labeled blocks, for example `# --- venimapping_camera_vimbax_gateway ---` (`src/venimapping_camera/CMakeLists.txt:29-40`).
 
 Rules for steps 2 to 8:
 
@@ -2321,7 +2321,7 @@ In this step, the header has no `get_image` and no `GetImageOptions`. Step 6 add
 
 `test/installed_consumer/` is a separate CMake project. It is not part of the package build. Its `CMakeLists.txt` calls `find_package(venimapping_camera REQUIRED)` and links `venimapping_camera::venimapping_camera_acquisition`. Its `main.cpp` calls `AcquisitionController::create` with a stub gateway and a stub source, so the link needs the library symbols.
 
-`test_acquisition_controller` adds `src/` to its private include path, so it can include `acquisition_support/controller_test_access.hpp`. The installed consumer does not include that header. `[F]` The package installs only the headers under `include/` (`src/venimapping_camera/CMakeLists.txt:168`).
+`test_acquisition_controller` adds `src/` to its private include path, so it can include `acquisition_support/controller_test_access.hpp`. The installed consumer does not include that header. `[F]` The package installs only the headers under `include/` (`src/venimapping_camera/CMakeLists.txt:170`).
 
 Exit check:
 
@@ -2388,7 +2388,7 @@ Exit check:
 Files:
 
 - `probes/camera_feed_probe.cpp`, new: the phase 1 composition root, in the start and stop order of section 6, with the modes `bringup`, `feed`, `load`, `rtt`, `get_image`, `stamps`, and `wedge`
-- `CMakeLists.txt`: the executable `camera_feed_probe`, marked temporary, and its install line, like `camera_gateway_probe` (`src/venimapping_camera/CMakeLists.txt:176`)
+- `CMakeLists.txt`: the executable `camera_feed_probe`, marked temporary, and its install line, like `camera_gateway_probe` (`src/venimapping_camera/CMakeLists.txt:178`)
 
 Exit check, on the rig, with the driver on the default launch arguments:
 

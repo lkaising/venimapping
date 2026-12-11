@@ -113,7 +113,9 @@ add_library(venimapping_camera_acquisition
   src/acquisition_support/control_block.cpp
   src/acquisition_support/lease_link.cpp
   src/acquisition_support/profile_readback.cpp
-  src/acquisition_support/stream_session.cpp)
+  src/acquisition_support/stream_recovery.cpp
+  src/acquisition_support/stream_session.cpp
+  src/acquisition_support/stream_start.cpp)
 target_compile_features(venimapping_camera_acquisition PUBLIC cxx_std_23)
 target_include_directories(venimapping_camera_acquisition PRIVATE src)
 target_link_libraries(venimapping_camera_acquisition PUBLIC
