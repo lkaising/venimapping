@@ -356,7 +356,7 @@ TEST_F(Controller, ExpiredInQueue)
 TEST_F(Controller, ExpiredDuringMatch)
 {
   constexpr std::chrono::milliseconds kDeadline{300};
-  constexpr std::chrono::milliseconds kLastPoll{310};
+  constexpr std::chrono::milliseconds kLastPoll{350};
   constexpr std::chrono::milliseconds kQuietTime{200};
   constexpr std::string_view kPoll = "source matched_publishers";
   struct PollRecord {

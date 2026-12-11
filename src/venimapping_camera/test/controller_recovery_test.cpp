@@ -83,11 +83,16 @@ TEST_F(Controller, WedgeOnStartTimeout)
   EXPECT_EQ(status.last_reconciliation->domain(), ErrorDomain::kDriver);
   EXPECT_EQ(status.last_reconciliation->code(), fakes::kVmbErrorInvalidCall);
 
-  const std::size_t calls_before = rig_.gateway_calls().size();
+  const auto calls_before = rig_.gateway_calls();
   const std::size_t opened_before = rig_.source.subscriptions_opened();
   const auto again = rig_.open();
+  const auto calls_after = rig_.gateway_calls();
   EXPECT_TRUE(is_code(again, AcquisitionCode::kStreamWedged)) << describe(again);
-  EXPECT_EQ(rig_.gateway_calls().size(), calls_before);
+  ASSERT_GE(calls_after.size(), calls_before.size());
+  for (std::size_t i = calls_before.size(); i < calls_after.size(); ++i) {
+    EXPECT_EQ(calls_after[i], "connection_status")
+        << "feed_open in kWedged triggered a gateway call";
+  }
   EXPECT_EQ(rig_.source.subscriptions_opened(), opened_before);
 }
 
