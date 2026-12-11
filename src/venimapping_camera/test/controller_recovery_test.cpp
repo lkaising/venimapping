@@ -14,6 +14,13 @@ namespace {
 
 using namespace std::chrono_literals;
 
+constexpr std::chrono::milliseconds kWedgeNextPoll{300};
+constexpr std::chrono::milliseconds kTwoPollPeriods{500};
+constexpr std::chrono::milliseconds kLiveWedgeTime{1000};
+constexpr std::chrono::milliseconds kStallQuietTime{1000};
+constexpr std::chrono::milliseconds kLingerDuration{500};
+constexpr std::chrono::milliseconds kLingerImageDelay{100};
+
 void expect_start_fail_reconciled(Rig& rig, std::int32_t code)
 {
   // Hold reconciliation until the caller has had time to return incorrectly.
@@ -318,9 +325,6 @@ TEST_F(Controller, WedgeCleared)
 
 TEST_F(Controller, WedgePollErrorKeepsWedge)
 {
-  constexpr std::chrono::milliseconds kNextPoll{300};
-  constexpr std::chrono::milliseconds kTwoPollPeriods{500};
-  constexpr std::chrono::milliseconds kLiveWedgeTime{1000};
   // The script comes before the wedge, so the first wedge poll cannot miss it. A drained
   // script returns true, so a timeout and then true for the rest of the test.
   rig_.gateway.script(GatewayMethod::kConnectionStatus,
@@ -349,7 +353,7 @@ TEST_F(Controller, WedgePollErrorKeepsWedge)
             std::optional<std::size_t>{*confirmation - 1});
   ASSERT_TRUE(rig_.gateway.wait_for_call_count("connection_status", 3, kWaitLimit));
   const SteadyClock::time_point stop_time{SteadyClock::duration{stopped_at->load()}};
-  EXPECT_LE(SteadyClock::now() - stop_time, kNextPoll)
+  EXPECT_LE(SteadyClock::now() - stop_time, kWedgeNextPoll)
       << "no poll within 300 ms after the failed confirmation stop";
   // The first poll waits 250 ms after the wedge entry, and the second poll 250 ms more.
   EXPECT_GE(stop_time - wedged_at, kTwoPollPeriods - kTolerance)
@@ -611,7 +615,6 @@ TEST_F(Controller, ReconnectNoRestart)
 
 TEST_F(Controller, Stall)
 {
-  constexpr std::chrono::milliseconds kQuietTime{1000};
   ASSERT_TRUE(rig_.start());
   auto feed = rig_.open();
   ASSERT_TRUE(feed.has_value()) << describe(feed);
@@ -628,7 +631,7 @@ TEST_F(Controller, Stall)
                     readback_calls(),
                     {"source matched_publishers", std::string{kOpenAdmission}, "stream_start"}}));
 
-  std::this_thread::sleep_for(kQuietTime);
+  std::this_thread::sleep_for(kStallQuietTime);
   EXPECT_EQ(rig_.gateway.calls(), at_cycle) << "continued silence caused more calls";
   EXPECT_EQ(rig_.status().state, StreamState::kStalled);
 
@@ -687,10 +690,8 @@ TEST_F(Controller, NoUserStreamStopped)
 
 TEST_F(Controller, Linger)
 {
-  constexpr std::chrono::milliseconds kLinger{500};
-  constexpr std::chrono::milliseconds kImageAfterRelease{100};
   constexpr std::chrono::milliseconds kFramePeriod{10};
-  Rig rig{options_with_linger(kLinger)};
+  Rig rig{options_with_linger(kLingerDuration)};
   ASSERT_TRUE(rig.start());
   auto feed = rig.open();
   ASSERT_TRUE(feed.has_value()) << describe(feed);
@@ -707,7 +708,7 @@ TEST_F(Controller, Linger)
 
   feed->close();
   ASSERT_TRUE(wait_for([&rig] { return rig.status().leases == 0U; }));
-  std::this_thread::sleep_for(kImageAfterRelease);
+  std::this_thread::sleep_for(kLingerImageDelay);
 
   const auto image = rig.get_image();
   const auto returned_at = SteadyClock::now();
@@ -719,7 +720,7 @@ TEST_F(Controller, Linger)
 
   // The get image release starts a new linger, and its deadline stops the stream.
   EXPECT_TRUE(rig.gateway.wait_for_call("stream_stop", kWaitLimit));
-  expect_about(SteadyClock::now() - returned_at, kLinger);
+  expect_about(SteadyClock::now() - returned_at, kLingerDuration);
   feeding.store(false);
   camera.join_within(kWaitLimit, "the frame thread");
   EXPECT_EQ(count_entry(rig.gateway_calls(), "stream_start"), 1U);

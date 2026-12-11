@@ -13,6 +13,11 @@ namespace {
 
 using namespace std::chrono_literals;
 
+constexpr std::chrono::milliseconds kFrameAfterDeadlineInject{350};
+constexpr std::chrono::milliseconds kExpiredMatchLastPoll{350};
+constexpr std::chrono::milliseconds kExpiredMatchQuietTime{200};
+constexpr std::chrono::milliseconds kStopOutsideBlock{500};
+
 TEST_F(Controller, Busy)
 {
   ASSERT_TRUE(rig_.start());
@@ -266,7 +271,6 @@ TEST_F(Controller, InFlightFrameSkipped)
 TEST_F(Controller, FrameAfterDeadlineRejected)
 {
   constexpr std::chrono::milliseconds kDeadline{300};
-  constexpr std::chrono::milliseconds kLateInject{350};
   // At 5 Hz the 1000 ms silence threshold outlasts the 350 ms wait, so no stall cycle runs.
   Rig rig{options_at_rate(kSlowRateHz)};
   rig.gateway.set_float("AcquisitionFrameRate", kSlowRateHz);
@@ -285,7 +289,7 @@ TEST_F(Controller, FrameAfterDeadlineRejected)
   const auto held_at = SteadyClock::now();
 
   // Steps 5 to 7. Frame M is fresh, but take returns it after the deadline.
-  std::this_thread::sleep_until(held_at + kLateInject);
+  std::this_thread::sleep_until(held_at + kFrameAfterDeadlineInject);
   rig.source.inject(kFrameWidth, kFrameHeight);
   const std::uint64_t frame_m = rig.source.stats().frames_received;
   rig.source.release_take_hold(1);
@@ -356,8 +360,6 @@ TEST_F(Controller, ExpiredInQueue)
 TEST_F(Controller, ExpiredDuringMatch)
 {
   constexpr std::chrono::milliseconds kDeadline{300};
-  constexpr std::chrono::milliseconds kLastPoll{350};
-  constexpr std::chrono::milliseconds kQuietTime{200};
   constexpr std::string_view kPoll = "source matched_publishers";
   struct PollRecord {
     std::mutex mutex;
@@ -385,7 +387,7 @@ TEST_F(Controller, ExpiredDuringMatch)
   expect_about(elapsed, kDeadline);
 
   // A worker that ignores the deadline keeps polling during this time.
-  std::this_thread::sleep_for(kQuietTime);
+  std::this_thread::sleep_for(kExpiredMatchQuietTime);
   EXPECT_EQ(rig_.status().leases, 0U);
   // The shutdown joins the worker, so each poll that it made is in the record.
   rig_.controller->shutdown();
@@ -399,7 +401,8 @@ TEST_F(Controller, ExpiredDuringMatch)
   }
   ASSERT_GT(count, 0U) << "the worker never reached the match wait";
   const auto last_poll = std::chrono::duration_cast<std::chrono::milliseconds>(last - began);
-  EXPECT_LE(last_poll.count(), kLastPoll.count()) << "the worker polled after the deadline";
+  EXPECT_LE(last_poll.count(), kExpiredMatchLastPoll.count())
+      << "the worker polled after the deadline";
   const auto log = rig_.gateway.calls();
   EXPECT_EQ(count_entry(log, "source open_admission 8"), 0U);
   EXPECT_EQ(count_entry(log, "stream_start"), 0U);
@@ -407,9 +410,8 @@ TEST_F(Controller, ExpiredDuringMatch)
 
 TEST_F(Controller, StopOutsideDeadline)
 {
-  constexpr std::chrono::milliseconds kStopBlock{500};
   constexpr std::string_view kStopEnded = "test stream_stop delay ended";
-  rig_.gateway.delay(GatewayMethod::kStreamStop, kStopBlock);
+  rig_.gateway.delay(GatewayMethod::kStreamStop, kStopOutsideBlock);
   // The stop ends only after the test saw the return, so the log check does not depend
   // on the cold start time. A caller that waits for the stop fails at the gate limit.
   const auto stop_gate = std::make_shared<Gate>();
@@ -430,7 +432,7 @@ TEST_F(Controller, StopOutsideDeadline)
   ASSERT_TRUE(image.has_value()) << describe(image);
   EXPECT_FALSE(find_entry(log_at_return, kStopEnded).has_value())
       << "the cold get_image waited for the stop";
-  EXPECT_LT(elapsed, kStopBlock);
+  EXPECT_LT(elapsed, kStopOutsideBlock);
 
   ASSERT_TRUE(rig_.gateway.wait_for_call(std::string{kStopEnded}, kWaitLimit))
       << "the release did not stop the stream";

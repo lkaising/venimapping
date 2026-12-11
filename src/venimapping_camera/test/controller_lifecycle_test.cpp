@@ -30,6 +30,7 @@ constexpr bool kSanitizedBuild = false;
 // Section 11 uses 20 sanitizer runs for rare join orders and three plain runs for speed.
 constexpr int kLifecycleRuns = kSanitizedBuild ? 20 : 3;
 constexpr int kDestroyRuns = 1000;
+constexpr std::chrono::milliseconds kNoStopWindow{300};
 
 [[nodiscard]] bool wait_for_queued_requests(const AcquisitionController& controller,
                                             std::size_t count)
@@ -530,7 +531,6 @@ TEST_F(Controller, FeedMoveAssignIntoLive)
 
 TEST_F(Controller, FeedCloseThenDestroy)
 {
-  constexpr std::chrono::milliseconds kNoStopWindow{300};
   // At 5 Hz the 1000 ms silence threshold outlasts the 300 ms window, so no stall cycle stops.
   Rig rig{options_at_rate(kSlowRateHz)};
   rig.gateway.set_float("AcquisitionFrameRate", kSlowRateHz);
