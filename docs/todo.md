@@ -29,6 +29,11 @@ Ideas parked for later. None of these are blocking.
   fakes and future layers could still pass 0. If they are removed, also drop
   `#include <cassert>`.
 
+- [ ] **Split `src/vimbax_camera_gateway.cpp` below 500 lines.**
+  `src/venimapping_camera/src/vimbax_camera_gateway.cpp` is 574 lines (from steps
+  2 and 3). It sits above the 500-line ceiling and stays out of scope for the
+  step 6 to 7 quality pass.
+
 ### Stretch goals
 
 - [ ] **Explore gateway helper objects.**
@@ -73,12 +78,16 @@ Ideas parked for later. None of these are blocking.
     `stop_wait_locked`. A reliable regression test needs a production hook that
     pauses between `owned.join()` and `lock.lock()`. That pause lets a new
     thread reuse the exited ID before `worker_id_` clears.
-  - **Trim complexity in three step 5 production functions.**
-    These functions are candidates for a later complexity cleanup (cyclomatic
+  - **Trim complexity in production functions with cognitive complexity 10 or more.**
+    These functions are candidates for a later complexity cleanup (cognitive
     complexity in parentheses):
     - `write_corrections` (15) in `src/acquisition_support/profile_readback.cpp`
+      (parked untouched during step 6 to 7 quality)
     - `validate` (13) in `src/acquisition_controller.cpp`
-    - `sync_profile` (10) in `src/acquisition_support/stream_session.cpp`
+    - `StreamSession::run_due_work` (13) in `src/acquisition_support/stream_session.cpp`
+    - `StreamSession::serve` (12) in `src/acquisition_support/stream_session.cpp`
+    - `take_fresh` (11) in `src/acquisition_controller.cpp`
+    - `StreamSession::run_poll` (10) in `src/acquisition_support/stream_recovery.cpp`
 
 ## Upstream driver
 

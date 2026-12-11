@@ -682,6 +682,7 @@ Each `feed_open` and each `get_image` makes one request state. The caller and th
 3. The caller abandons at the deadline with `kPending` to `kAbandoned`, and returns `kDeadlinePassed`.
 4. The worker abandons a request whose deadline has passed when it checks. The caller then wakes and returns `kDeadlinePassed`.
 5. If the worker cannot deliver because the request is `kAbandoned`, it destroys the `Feed` that it built. The worker already added the lease before delivery, so the `Feed` destructor closes the subscription and posts the lease release. The worker handles that release in its next loop.
+6. When a request deadline races with `shutdown()`, the first transition out of `kPending` decides between `kDeadlinePassed` and `kFeedClosed`. If shutdown already closed the request queue, a new request returns `kFeedClosed` at once with no deadline check.
 
 A check point reads the outcome and the steady clock under the outcome mutex. If the outcome is `kAbandoned`, or the deadline has passed, the request stops there. The worker makes a check point at each of these places:
 
@@ -700,7 +701,7 @@ When a check point stops a request before `stream_start`:
 
 A gateway call that has started always runs to its end, because the gateway has no cancel (input 5). With a check before each call, the worker is free within one gateway timeout after the deadline. After a `stream_start` that succeeds, the worker adds the lease to the set before delivery. If the caller abandoned the request, the `Feed` destructor posts the release. The release rules then stop the stream on the next loop. If `stream_start` fails, the failure recovery runs first and no lease enters the set.
 
-A start sequence that runs for a recovery with no request has no deadline. Each check point still checks for shutdown, so a shutdown stops the recovery before the next gateway call.
+A start sequence that runs for a recovery with no request has no deadline. Each check point still checks for shutdown, so a shutdown stops the recovery before the next gateway call, including a reconciliation stop.
 
 `[A]` `FeedOptions::deadline` is 5000 ms. The in-process cold path is 8 reads, up to 8 writes, 8 more reads, the match wait, and `stream_start`. At a few milliseconds per call (P10), this is less than 500 ms. With a 2000 ms gateway timeout and a camera that does not answer, the path without a deadline is about 50 s (see "Measured camera behavior", derived estimates). What depends on it: the `FeedOpenDeadline` test and the `kDeadlinePassed` row.
 
@@ -838,7 +839,7 @@ Rules for the thread that runs shutdown:
 3. A `std::shared_ptr` to the control block, which holds the request queue and its closed flag. This lets a release outlive the controller.
 4. The lease kind: feed or get image.
 
-The link has no mutex and no raw pointer. The link is the lease identity. The worker keeps the live leases as a set of links. `status().leases` is the size of that set.
+The link has no mutex and no raw pointer. The link is the lease identity. The worker keeps the live leases as a set of links. `status().leases` is the size of that set. It reports total live leases across feeds and get image calls, not separate per-kind counts.
 
 Rules:
 
@@ -858,7 +859,7 @@ The get image path uses the same `Feed` type inside the controller, with capacit
 
 ### Stream states and new requests
 
-The worker keeps one more fact besides the state: whether the stop is confirmed. A stop is confirmed after a successful `stream_stop` reply. It stops being confirmed at each `stream_start` call, at each reconnect, and when the no-user check sees frames.
+The worker keeps one more fact besides the state: whether the stop is confirmed. A stop is confirmed after a successful `stream_stop` reply. It stops being confirmed at `stream_start`, on entry to `kOutage` or `kConnectionUnknown`, at reconnect, and when the no-user check sees frames.
 
 | State | Driver stream and admission | Rule for a new `feed_open` or `get_image` |
 |---|---|---|
@@ -866,7 +867,7 @@ The worker keeps one more fact besides the state: whether the stop is confirmed.
 | `kStreaming` | Running. Admission open. Includes a linger with no lease | Attach |
 | `kOutage`, `kConnectionUnknown` | Unknown. Admission closed, or open and waiting for the first frame after a reconnect | Attach. `feed_open` returns the `Feed` at once. `get_image` waits for a frame until its deadline |
 | `kStalled` | The one stop and start cycle ran. Admission open. No frames | Attach |
-| `kFaulted` | Leases exist. A recovery start sequence failed before `stream_start`, or failed at `stream_start` with a successful reconciliation stop. Admission closed | Run the start sequence. This is the retry point. A failure goes to the request, and the state stays `kFaulted` |
+| `kFaulted` | Leases exist. A recovery start sequence failed before `stream_start`, or failed at `stream_start` with a successful reconciliation stop. Admission closed | Run the start sequence as the retry point. A failure before `stream_start` other than a failed corrective `stream_stop` returns to the request and keeps `kFaulted`. A `stream_start` or `stream_stop` failure follows failure recovery (see "Start and stop failure recovery"). |
 | `kWedged` | Unknown. Admission closed | `kStreamWedged` with no gateway call |
 | `kShutDown` | | `kFeedClosed` |
 
@@ -918,7 +919,7 @@ The worker runs these steps before each `stream_start` that it makes. Each featu
 
 The idle subscription stays matched for the life of the `FrameSource`. On a warm system, step 6 ends at the first poll.
 
-A start sequence that fails at step 4, 5, or 6 made no `stream_start` call. The worker returns the error to the request that caused the sequence. If the sequence ran for a recovery with no request, the worker records the error in `status().last_error` and enters `kFaulted`. Admission stays closed.
+A start sequence that fails at step 4, 5, or 6 made no `stream_start` call. For a caller request, the worker returns the failure error. It records that error in `status().last_error` only if no write error occurred in the sequence. For a recovery with no caller, the worker records the terminal error in `status().last_error` and enters `kFaulted`. Admission stays closed.
 
 ### Frames from an epoch whose start is pending
 
@@ -958,7 +959,7 @@ Readback, in this order. Each call passes `FeatureModule::kRemoteDevice`:
 
 1. `[F]` `TriggerMode` applies to the current `TriggerSelector`, and `camera_status()` moves the selector (`driver:vimbax_camera/src/vimbax_camera.cpp:1452-1473`, c2 §3.3 item 5). Step 4 makes the read in step 5 target `FrameStart`.
 2. `[A]` The float tolerance is 0.001. A write of 30.0 read back as 30.000001907348633 Hz (see "Measured camera behavior").
-3. A read that fails returns its error unchanged. The worker closes the local request subscription without adding a lease or calling `stream_stop`. In a recovery with no request, the error goes to `status().last_error`. The reconnect path then follows its step 3. Other recoveries enter `kFaulted`.
+3. A read that fails returns its error unchanged. For a caller request, the worker closes the local subscription without a lease or `stream_stop`. It records the read error in `status().last_error` only if no write error occurred in the sequence. For a recovery with no caller, the error always goes to `status().last_error`. The reconnect path then follows its step 3. Other recoveries enter `kFaulted`.
 4. For a request, a check point runs before each of the 8 calls. A request that expires after step 2 makes no call for step 3.
 
 The selector write during a stream:
@@ -981,7 +982,7 @@ The worker writes only the values that differ. `[F]` `AcquisitionFrameRate` is r
 Write results:
 
 1. A write error does not stop the sequence, except for group 2. If the `TriggerSelector` write fails with a driver error (`ErrorDomain::kDriver`), the driver refused the selector change. The worker then skips the `TriggerMode` write so it does not change the wrong selector. If the `TriggerSelector` write fails with a gateway error (`ErrorDomain::kGateway`, for example a timeout), the change can still apply. The worker then runs the `TriggerMode` write. The second readback decides the result (input 3).
-2. The worker keeps the first write error in `status().last_error`. It does not return it.
+2. The worker records the first write error in `status().last_error` and does not return it. For a caller request, `status().last_error` keeps that write error across later pre-`stream_start` failures. For a recovery with no caller, a later terminal error replaces it. Format refusal and mismatch errors embed the write error text.
 3. If the second readback matches, the sequence continues with no error.
 4. If a value still differs, the result is `kFormatNotStreamable` or `kProfileMismatch`. The text names the value and the write error.
 5. If a read in the second readback fails, that read error returns unchanged.
@@ -1056,7 +1057,7 @@ The worker keeps two results apart: the first error, from the call that failed, 
 
 1. If a `stream_start` or a `stream_stop` fails or times out, the worker calls `close_admission()` and records the first error in `status().last_error`. This covers the start sequence, the last release, the no-user stop, the stall cycle, and the reconnect paths. It does not cover the confirmation stop in `kWedged`, which has its own rule below.
 2. If the first error is -3, the camera is not reachable, so the worker skips the reconciliation stop. With a lease in the set, the state becomes `kOutage` and the outage rules apply. With no lease in the set, the state becomes `kIdle`, no stream call runs, and the stop stays unconfirmed.
-3. Else, the worker calls `stream_stop()` one time to reconcile.
+3. If a caller requested shutdown before reconciliation, the worker skips the reconciliation stop here. Shutdown then closes live subscriptions first and runs the stop and reconciliation in step 4. Otherwise, the worker calls `stream_stop()` one time to reconcile.
 4. If the reconciliation stop succeeds, the stop is confirmed. `status().last_reconciliation` is empty. The request that caused the recovery gets the first error unchanged. The state becomes `kIdle` with no lease, or `kFaulted` with a lease.
 5. If the reconciliation stop returns -15, fails another way, or times out, the worker records that error in `status().last_reconciliation`. The state becomes `kWedged`. The request gets `kStreamWedged`. Its text names the first error and the reconciliation error.
 
@@ -1074,7 +1075,7 @@ In `kWedged`:
 6. At each change signal, the worker makes exactly one confirmation `stream_stop()`. This stop is not part of the failure recovery. It causes no reconciliation stop, no outage state, and no second stop.
 7. If the confirmation stop succeeds, the driver stream is stopped on the current camera object. The worker clears `kWedged`, and the stop is confirmed.
 8. If the confirmation stop fails in any way, the state stays `kWedged`. This covers -15, -3, another driver error, a gateway error, and a timeout. The worker records the error in `status().last_reconciliation` and waits for the next change signal. `last_error` keeps the error that caused the wedge.
-9. After the clear, with no lease, the state becomes `kIdle`. With leases, the worker runs the start sequence, which reads back and waits for a match before `open_admission`. A failure there goes to the failure recovery, or to `kFaulted` for steps 4 to 6 of the sequence.
+9. After the clear, with no lease, the state becomes `kIdle`. With leases, the worker publishes `kFaulted` before it runs the start sequence. That sequence reads back and waits for a match before `open_admission`. A stream failure goes to the failure recovery. A readback error or a failure at steps 4 to 6 keeps the state `kFaulted`.
 
 A poll error alone never clears `kWedged`. A gateway timeout on a live driver followed by `true` gives a change signal, but the confirmation stop then returns -15 on the live wedge. Only a successful stop clears the state. This is direct evidence, because no service resets a wedge (input 8).
 
@@ -1097,6 +1098,8 @@ This subsection runs only in `kStreaming` (including a linger with no lease). Si
 | `false`, or driver error -3 | `kOutage` | Poll `connection_status()` every 250 ms while a user remains |
 | Another error | `kConnectionUnknown` | Same poll |
 | `true` | `kStalled` | One stop and start cycle |
+
+During polling, a non-`true` result switches between `kOutage` (`false` or -3) and `kConnectionUnknown` (another error). That switch keeps the 250 ms poll grid.
 
 `[F]` No ROS event reports a disconnect, and each camera service returns -3 while the camera is unavailable (`driver:vimbax_camera/src/vimbax_camera_node.cpp:721-723`, `:1551-1553`).
 
@@ -1746,7 +1749,7 @@ Leases, get image, and deadlines:
 | `Controller.FrameAfterDeadlineRejected` | 6 | See the steps below the table | A caller that accepts a fresh frame that `take` returns after the deadline. |
 | `Controller.DeadlinePassed` | 6 | `stream_start` blocks 3 s. `get_image` returns `kDeadlinePassed` at 2000 ms. Later, the worker calls `stream_stop`, and the lease count is 0. | A get image with no deadline. |
 | `Controller.ExpiredInQueue` | 6 | A `feed_open` holds the worker, because `stream_start` blocks 1 s. `on_stream_start` injects one frame before the reply so the 250 ms silence threshold does not fire right after the 1 s block. A `get_image` with a 300 ms deadline returns `kDeadlinePassed` at 300 ms. After the worker takes it, `subscriptions_opened` does not rise, and the log has no new call. | A worker that runs a request that has already expired. |
-| `Controller.ExpiredDuringMatch` | 6 | Matched publishers 0. `get_image` with a 300 ms deadline returns `kDeadlinePassed` at 300 ms. The worker makes no more match polls after 310 ms. No `open_admission`, no `stream_start`. Lease count 0. | A match wait that checks the deadline only after a gateway call. |
+| `Controller.ExpiredDuringMatch` | 6 | Matched publishers 0. `get_image` with a 300 ms deadline returns `kDeadlinePassed` at 300 ms. The worker makes no more match polls after 350 ms (300 ms plus the 50 ms tolerance). No `open_admission`, no `stream_start`. Lease count 0. | A match wait that checks the deadline only after a gateway call. |
 | `Controller.StopOutsideDeadline` | 6 | `stream_stop` blocks 500 ms. A cold `get_image` returns before the stop ends. | A cold get image that waits for the stop of at least 100 ms. |
 
 `Controller.InFlightFrameSkipped` steps:
@@ -1887,7 +1890,7 @@ Why the order is exact:
 
 A `start` with no row for a successful `init` in `kStopped` fails step 9. A result other than `kFeedClosed` fails it, and success on a shut-down controller also fails it. If `start` does not return by the step 9 limit, the test reports the failure and aborts, because the stuck thread cannot be joined.
 
-`[A]` The four lifecycle overlap tests run 20 times in sanitizer builds and at a reduced count (for example 2 or 3) in plain builds. With the short deadline in `FeedOpenDeadline` and gate-based synchronization, the step 5 and step 6 controller suite finishes in about 9 s in plain builds. That leaves headroom under the step 7 exit gate of less than 30 s. The gate applies to the plain main run and the 5 plain repeat runs. The report records sanitizer runtimes for information only. A separate ROS-free target `test_acquisition_controller_stress` adds concurrency, regression, and fixed-seed chaos checks under ThreadSanitizer (`detect_deadlocks=1`) and AddressSanitizer, targeting under 20 s in plain builds.
+`[A]` The four lifecycle overlap tests run 20 times in sanitizer builds and at a reduced count (for example 2 or 3) in plain builds. With the short deadline in `FeedOpenDeadline` and gate-based synchronization, the step 5 to step 7 controller suite finishes in about 21 s in plain builds. That leaves headroom under the step 7 exit gate of less than 30 s. The gate applies to the plain main run and the 5 plain repeat runs. The report records sanitizer runtimes for information only. A separate ROS-free target `test_acquisition_controller_stress` adds concurrency, regression, and fixed-seed chaos checks under ThreadSanitizer (`detect_deadlocks=1`) and AddressSanitizer, targeting under 20 s in plain builds.
 
 ### Tier 2: adapter with ROS, no driver
 
@@ -2071,8 +2074,10 @@ src/
     │       ├── control_block.hpp               new 5   lifecycle state machine, worker join, request queue, status mirror
     │       ├── control_block.cpp               new 5   lifecycle transitions, stop wait, queue and status operations
     │       ├── stream_session.hpp              new 5-7 worker-only stream engine declaration
-    │       ├── stream_session.cpp              new 5-7 start sequence, leases, recovery, shutdown steps
-    │       ├── stream_recovery.cpp             new 7   optional sibling splitting StreamSession recovery and tick methods
+    │       ├── stream_session_helpers.hpp      new 7   shared internal steady-clock and error helpers for StreamSession TUs
+    │       ├── stream_session.cpp              new 5-7 worker loop, request dispatch, leases, state, shutdown steps
+    │       ├── stream_start.cpp                new 7   StreamSession start sequence, profile sync, match wait, admission
+    │       ├── stream_recovery.cpp             new 7   StreamSession silence, stall, poll, reconnect, wedge, reconciliation
     │       ├── lease_link.hpp                  new 5-6 RequestState with R cutoff and lock-free LeaseLink with weak_ptr
     │       ├── lease_link.cpp                  new 5-6 RequestState wait/deliver/complete and LeaseLink release
     │       ├── controller_test_access.hpp      new 5   private test seam: set_before_init_wait and queued_requests
@@ -2120,8 +2125,10 @@ Paths in `venimapping_camera` are relative to `src/venimapping_camera/`. The bri
 | `include/venimapping_camera/acquisition_controller.hpp` | New | 5, 6, 7 | `AcquisitionProfile`, `ControllerOptions`, `FeedOptions` with `deadline`, `GetImageOptions`, `StreamState` with `kFaulted`, `ControllerStatus` with `last_reconciliation`, `Feed` with `shared_ptr<FrameSubscription>` and `StreamSession` friend, and `AcquisitionController` with its friend `detail::ControllerTestAccess`. Step 7 makes a comment-only edit on `ControllerOptions::linger` |
 | `src/acquisition_controller.cpp` | New | 5, 6, 7 | Option validation, `AcquisitionController` public methods, `Feed` methods and move rules, `ControllerTestAccess` definitions, and thin `Impl` owning `ControlBlock` and `StreamSession`. Step 6 adds the `get_image` caller take loop here. Step 7 accepts `linger >= 0 ms`, rejects negative linger, and passes `options.linger` to `StreamSession` |
 | `src/acquisition_support/control_block.hpp`, `.cpp` | New | 5 | Private. `ControlBlock`: lifecycle 5-state machine, join owner and `kStopped` transition, stop wait, `start` table, request queue with stop request, and `ControllerStatus` mirror |
-| `src/acquisition_support/stream_session.hpp`, `.cpp` | New | 5, 6, 7 | Private. Worker-only stream engine (no mutexes): request dispatch, lease set, start sequence helpers, failure recovery, shutdown steps, step 6 `get_image` attach, and step 7 tick, silence, outage, reconnect, wedge confirmation, no-user stop, and linger |
-| `src/acquisition_support/stream_recovery.cpp` | Optional new | 7 | Private. Optional sibling `.cpp` file splitting `StreamSession` recovery and tick methods |
+| `src/acquisition_support/stream_session.hpp`, `.cpp` | New | 5, 6, 7 | Private. Worker-only stream engine (no mutexes): declaration, worker loop, request dispatch, lease set, state transitions, and shutdown steps |
+| `src/acquisition_support/stream_session_helpers.hpp` | New | 7 | Private. Shared internal steady-clock and error helpers (`SteadyClock`, `kDriverCameraNotFound`, `camera_not_found`, `clamped_after`) for the `StreamSession` translation units |
+| `src/acquisition_support/stream_start.cpp` | New | 7 | Private. `StreamSession` start sequence, profile sync and correction, match wait, and `open_and_start` |
+| `src/acquisition_support/stream_recovery.cpp` | New | 7 | Private. `StreamSession` silence, stall cycle, outage poll, reconnect, wedge confirmation, no-user stop, and reconciliation recovery |
 | `src/acquisition_support/lease_link.hpp`, `.cpp` | New | 5, 6 | Private. `RequestState` with its outcome mutex, deadline helpers, and step 6 `R` cutoff. Lock-free `LeaseLink` with `weak_ptr<FrameSubscription>`, atomic `released` flag, and shared `ControlBlock` pointer |
 | `src/acquisition_support/controller_test_access.hpp` | New | 5 | Private test seam. `ControllerTestAccess::set_before_init_wait` and `ControllerTestAccess::queued_requests` |
 | `src/acquisition_support/profile_readback.hpp`, `.cpp` | New | 5 | Readback, comparison, and corrective writes in the order of section 8, each with `FeatureModule::kRemoteDevice` and a check callback before each call |
@@ -2141,7 +2148,7 @@ Paths in `venimapping_camera` are relative to `src/venimapping_camera/`. The bri
 | `test/controller_lifecycle_test.cpp` | New | 5, 6, 7 | Lifecycle, shutdown, and `Feed` ownership cases of `test_acquisition_controller`. Step 7 adjusts `FeedCloseThenDestroy` for the live silence threshold |
 | `test/acquisition_controller_stress_test.cpp` | New | 5, 6, 7 | Separate ROS-free target `test_acquisition_controller_stress`: concurrency, regression, uncovered-path, and fixed-seed chaos cases. Step 6 adds `get_image` to `RandomizedChaos` and `GetImageShutdownDestroyRace`. Step 7 updates `OptionValidation` and `RandomizedChaos` and adds `SilenceThresholdScaling` and `RecoveryLingerShutdownRace` |
 | `test/installed_consumer/CMakeLists.txt`, `main.cpp` | New | 5 | A separate project that finds the installed package and links `venimapping_camera::venimapping_camera_acquisition` |
-| `CMakeLists.txt` | Change | 2 to 8 | See "CMake layout". Step 6 removes the fixed count from the controller test comment. Step 7 changes it only if optional `src/acquisition_support/stream_recovery.cpp` is added to `venimapping_camera_acquisition` |
+| `CMakeLists.txt` | Change | 2 to 8 | See "CMake layout". Step 6 removes the fixed count from the controller test comment. Step 7 quality prep adds `src/acquisition_support/stream_start.cpp` and `src/acquisition_support/stream_recovery.cpp` to `venimapping_camera_acquisition` |
 
 The init wait of the bring-up rig check is one shell command in section 10. It adds no file.
 
