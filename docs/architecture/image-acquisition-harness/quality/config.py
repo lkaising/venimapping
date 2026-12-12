@@ -209,6 +209,15 @@ class QualityStep:
     strength_support_files: list[str] = field(default_factory=list)
     strength_helper_aware: bool = False
 
+    # --- Optional features of the step 6-7 quality pass -----------------------
+
+    # Opt-in plain gtest runtime gate (Q16). When runtime_target is set and
+    # runtime_limit_s > 0, check_runtime enforces strictly < runtime_limit_s on
+    # the plain main run and every plain repeat run of runtime_target, and
+    # sanitizer stages record informational gtest times for sanitize_targets.
+    runtime_target: str = ""
+    runtime_limit_s: float = 0.0
+
     @property
     def pkg(self) -> str:
         return f"src/{self.package}"

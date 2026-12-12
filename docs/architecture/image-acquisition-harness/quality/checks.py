@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import difflib
 import json
+import math
 import re
 import shlex
 import shutil
@@ -30,6 +31,7 @@ from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
+from xml.etree import ElementTree
 
 from core import build
 from core.build import Shell
@@ -1173,6 +1175,12 @@ def check_sanitizer(
     ctx.facts[fact_key] = result
     subfolder = f"gtest-{sanitizer}" if "sanitize" in ctx.cfg.round_parts else "gtest"
     keep_results(ctx, folder / "b", ctx.cfg.sanitize_targets, subfolder)
+    if ctx.cfg.runtime_target:
+        keep_dir = ctx.log_dir / subfolder
+        result["times"] = {
+            target: gtest_time_seconds(keep_dir / f"{target}.gtest.xml")
+            for target in ctx.cfg.sanitize_targets
+        }
     if result["build_exit"] != 0:
         return False, f"the {runtime} build ended with exit {result['build_exit']}"
     if result["fatal"]:
@@ -1210,7 +1218,16 @@ def check_sanitizer(
             f"no {runtime} report; {detail}"
         )
     elif passed:
-        detail = f"{detail} under {runtime}, with no report"
+        suffix = ""
+        if ctx.cfg.runtime_target:
+            info = ", ".join(
+                f"{target} {val:.3f} s"
+                for target, val in (result.get("times") or {}).items()
+                if val is not None
+            )
+            if info:
+                suffix = f" (info only: {info})"
+        detail = f"{detail} under {runtime}, with no report{suffix}"
     if not passed:
         detail += note + timeout_note(result.get("timeouts") or [])
     return passed, detail
@@ -2779,6 +2796,105 @@ def check_repeat(ctx: Context) -> tuple:
     if problems:
         return False, "; ".join(problems)
     return True, "; ".join(passed_details)
+
+
+def _parse_nonneg_float(raw: str | None) -> float | None:
+    if raw is None:
+        return None
+    try:
+        value = float(raw)
+    except ValueError:
+        return None
+    if not math.isfinite(value) or value < 0.0:
+        return None
+    return value
+
+
+def gtest_time_seconds(xml_path: Path) -> float | None:
+    """Returns the total runtime in seconds from a gtest XML file, or None.
+
+    Returns None when the file is missing, invalid, empty, or holds only an
+    ament missing_result placeholder.
+    """
+    try:
+        root = ElementTree.parse(xml_path).getroot()
+    except (OSError, ElementTree.ParseError):
+        return None
+    cases = list(root.iter("testcase"))
+    if not cases or any(
+        (case.get("name") or "").endswith(".missing_result") for case in cases
+    ):
+        return None
+    top = _parse_nonneg_float(root.get("time"))
+    if top is not None:
+        return top
+    suites = list(root.iter("testsuite"))
+    if suites:
+        suite_times = [_parse_nonneg_float(s.get("time")) for s in suites]
+        if all(t is not None for t in suite_times):
+            return sum(t for t in suite_times if t is not None)
+    case_times = [_parse_nonneg_float(c.get("time")) for c in cases]
+    if all(t is not None for t in case_times):
+        return sum(t for t in case_times if t is not None)
+    return None
+
+
+def check_runtime(ctx: Context) -> tuple:
+    """Enforces < cfg.runtime_limit_s on plain main and plain repeat runs of
+    cfg.runtime_target. Records other repeat targets' plain main times for
+    information only."""
+    cfg = ctx.cfg
+    target = cfg.runtime_target
+    limit = float(cfg.runtime_limit_s)
+    if not target or limit <= 0.0:
+        return True, "no runtime limit configured"
+    runs = int(ctx.settings["test_repeat_runs"])
+    gtest_dir = ctx.log_dir / "gtest"
+    # Never overwrite saved main gtest XMLs with post-repeat worktree XMLs
+    # (check_repeat runs colcon test again in the worktree build folder).
+    if not (gtest_dir / f"{target}.gtest.xml").is_file() and "repeat" not in ctx.facts:
+        keep_results(ctx, ctx.worktree / "build", ctx.cfg.targets)
+    main_s = gtest_time_seconds(gtest_dir / f"{target}.gtest.xml")
+    other_targets = [t for t in cfg.repeat_targets if t != target]
+    other_main = {
+        other: gtest_time_seconds(gtest_dir / f"{other}.gtest.xml")
+        for other in other_targets
+    }
+    repeat_dir = (
+        ctx.log_dir / "repeat" / target if cfg.repeat_targets else ctx.log_dir / "repeat"
+    )
+    repeat_times = [
+        gtest_time_seconds(repeat_dir / f"{target}.run{n}.gtest.xml")
+        for n in range(1, runs + 1)
+    ]
+    ctx.facts["runtime"] = {
+        "target": target,
+        "limit_s": limit,
+        "main": main_s,
+        "repeats": repeat_times,
+        "other_main": other_main,
+    }
+    problems = []
+    if main_s is None:
+        problems.append(f"main {target}.gtest.xml has no valid runtime")
+    elif main_s >= limit:
+        problems.append(f"main {target} took {main_s:.3f} s (limit < {limit:.1f} s)")
+    for number, seconds in enumerate(repeat_times, 1):
+        if seconds is None:
+            problems.append(f"repeat run {number} of {target} has no valid runtime")
+        elif seconds >= limit:
+            problems.append(
+                f"repeat run {number} of {target} took {seconds:.3f} s "
+                f"(limit < {limit:.1f} s)"
+            )
+    fmt_main = f"{main_s:.3f} s" if main_s is not None else "missing"
+    fmt_repeats = ", ".join(
+        f"{s:.3f} s" if s is not None else "missing" for s in repeat_times
+    )
+    summary = f"main {fmt_main}; repeats [{fmt_repeats}]"
+    if problems:
+        return False, "; ".join(problems) + f" ({summary})"
+    return True, f"{summary} (all < {limit:.1f} s)"
 
 
 def check_test_env(ctx: Context) -> tuple:

@@ -1,0 +1,68 @@
+{
+  "run_dir": "/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality-b-run",
+  "remote": "origin",
+  "branch": "feat/image-acquisition-step-6-7-quality",
+  "env_script": "scripts/env.sh",
+  "read_roots": [
+    "/home/labuser/workspace/upstream/ros2-jazzy/src"
+  ],
+  "driver_source": "/home/labuser/workspace/upstream/vimbax-ros2-driver/src/vimbax_ros2_driver",
+  "claude": {
+    "command": ["claude"],
+    "model": "claude-opus-5-5",
+    "timeout_s": 3600,
+    "accounts": [
+      {"name": "personal", "config_dir": null},
+      {"name": "work", "config_dir": "~/.claude-work"}
+    ]
+  },
+  "codex": {
+    "command": ["codex"],
+    "model": "gpt-6.3-astra",
+    "reasoning_effort": "high",
+    "timeout_s": 3600
+  },
+  "gemini": {
+    "command": ["agy"],
+    "model": "gemini-4-neon-xhigh",
+    "timeout_s": 3600
+  },
+  "build": {
+    "colcon": ["colcon"],
+    "timeout_s": 1800
+  },
+  "sanitize": {
+    "prefix": ["setarch", "x86_64", "-R"]
+  },
+  "test_env": {
+    "ROS_DOMAIN_ID": "42",
+    "ROS_AUTOMATIC_DISCOVERY_RANGE": "LOCALHOST"
+  },
+  "test_repeat_runs": 5,
+  "tidy": {
+    "command": ["scripts/tidy.sh", "check"],
+    "report": "build/venimapping_camera/tidy/report.txt",
+    "timeout_s": 1800
+  },
+  "includes": {
+    "command": ["scripts/audit-includes.sh"],
+    "report": "build/include-audit/report.txt",
+    "timeout_s": 2400
+  },
+  "interface": {
+    "clang": ["clang++-20"]
+  },
+  "build_model": {
+    "cmake": ["cmake"]
+  },
+  "complexity": {
+    "clang_tidy": ["clang-tidy-20"]
+  },
+  "transient_backoff_s": [30, 90, 270],
+  "quota_backoff_s": [900, 1800, 3600],
+  "quota_margin_s": 300,
+  "max_sleep_chunk_s": 600,
+  "max_fix_repairs": 3,
+  "max_static_repairs": 3,
+  "max_sanitize_repairs": 2
+}

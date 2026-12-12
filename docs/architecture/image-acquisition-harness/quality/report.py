@@ -395,6 +395,8 @@ def render(run, cfg: QualityStep) -> str:
         lines += round_section(run, stages, number, cfg)
     if cfg.metric_groups:
         lines += measure_section(run, stages, cfg, baseline)
+    if cfg.runtime_target:
+        lines += runtime_lines(stages, cfg, baseline)
     if cfg.cited_file:
         lines += citation_lines(run, cfg, baseline)
     if cfg.deltas:
@@ -675,3 +677,56 @@ def removed_lines(stages: list[dict]) -> list[str]:
         "",
     ]
     return lines + [f"- {item}" for item in removed] + [""]
+
+
+def fmt_seconds(value) -> str:
+    return f"{value:.3f} s" if isinstance(value, (int, float)) else "-"
+
+
+def runtime_lines(stages: list[dict], cfg: QualityStep, baseline: dict) -> list[str]:
+    """Renders the opt-in plain runtime gate and informational sanitizer times."""
+    last_rt = baseline.get("runtime") or {}
+    for stage in stages:
+        if stage["status"] == "done" and (stage.get("result") or {}).get("runtime"):
+            last_rt = stage["result"]["runtime"]
+    san_kinds = tuple(
+        s["kind"] for s in stages if s["kind"].endswith("-sanitize")
+    )
+    san_stage = last_ran(stages, san_kinds) if san_kinds else None
+    sanitized = (san_stage or {}).get("result") or {}
+    target = last_rt.get("target") or cfg.runtime_target
+    limit = float(last_rt.get("limit_s") or cfg.runtime_limit_s)
+    repeats = last_rt.get("repeats") or []
+    other_main = last_rt.get("other_main") or {}
+    lines = [
+        "## Runtime summary",
+        "",
+        (
+            f"The `< {limit:.1f} s` gate applies only to plain `{target}` runs. "
+            "Other targets and sanitizer times are recorded for information only."
+        ),
+        "",
+        "| Run | Target | Mode | Gtest time | Gated |",
+        "|---|---|---|---|---|",
+        (
+            f"| main | `{target}` | plain | {fmt_seconds(last_rt.get('main'))} | "
+            f"yes (< {limit:.1f} s) |"
+        ),
+    ]
+    for index, seconds in enumerate(repeats, 1):
+        lines.append(
+            f"| repeat {index} | `{target}` | plain | {fmt_seconds(seconds)} | "
+            f"yes (< {limit:.1f} s) |"
+        )
+    for other, seconds in other_main.items():
+        lines.append(
+            f"| main | `{other}` | plain | {fmt_seconds(seconds)} | no (info only) |"
+        )
+    for key, label in (("tsan", "ThreadSanitizer"), ("asan", "AddressSanitizer")):
+        times = (sanitized.get(key) or {}).get("times") or {}
+        for san_target in cfg.sanitize_targets:
+            lines.append(
+                f"| sanitize | `{san_target}` | {label} | "
+                f"{fmt_seconds(times.get(san_target))} | no (info only) |"
+            )
+    return lines + [""]

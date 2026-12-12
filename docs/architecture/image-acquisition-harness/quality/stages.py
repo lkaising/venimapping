@@ -519,6 +519,8 @@ def baseline_checks(cfg: QualityStep, run, ctx: Context, found: list[dict]) -> N
         extra["metrics"] = measured
     if cfg.cited_file:
         extra["citations"] = checks.citations(ctx)
+    if cfg.runtime_target and "runtime" in ctx.facts:
+        extra["runtime"] = ctx.facts["runtime"]
     ctx.facts["baseline"] = extra
 
 
@@ -564,6 +566,8 @@ def check_stage(
         write_metrics(cfg, run, out_dir, stage, extra["metrics"])
     if cfg.build_model:
         extra["model_removed"] = ctx.facts.get("model_removed")
+    if cfg.runtime_target and "runtime" in ctx.facts:
+        extra["runtime"] = ctx.facts["runtime"]
     finish_checks(cfg, run, stage, attempt, found, extra, shell.cwd)
 
 
@@ -633,8 +637,13 @@ def sanitize_stage(
                     "detail": detail,
                 },
             )
+    san_keys = (
+        ("cases", "reports", "fatal", "times")
+        if cfg.runtime_target
+        else ("cases", "reports", "fatal")
+    )
     extra = {
-        name: {key: ctx.facts[name].get(key) for key in ("cases", "reports", "fatal")}
+        name: {key: ctx.facts[name].get(key) for key in san_keys}
         for name in ("tsan", "asan")
         if name in ctx.facts
     }
