@@ -104,7 +104,7 @@ below are the minimum.
    2. Split a long or complex function into helpers with clear names when
       that reduces complexity without obscuring control flow.
    3. Merge duplicated logic into one helper. Never duplicate a helper across
-      the 3 `StreamSession` TUs; shared helpers belong in
+      the 3 `StreamSession` TUs. Shared helpers belong in
       `stream_session_helpers.hpp`, and single-TU helpers stay with their
       sole user.
    4. Check const correctness, `noexcept`, and `[[nodiscard]]`.

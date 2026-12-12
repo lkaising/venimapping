@@ -108,6 +108,22 @@ def test_gtest_time_seconds_parses_root_suite_and_case_times(tmp_path: Path) -> 
             "</testsuite>"
         ),
         '<testsuites time="-1.0"><testsuite><testcase name="a"/></testsuite></testsuites>',
+        (
+            '<testsuites time="-1.0">'
+            '<testsuite name="A" time="1.5"><testcase name="a" time="1.5"/></testsuite>'
+            "</testsuites>"
+        ),
+        (
+            '<testsuites name="AllTests">'
+            '<testsuite name="A" time="nan"><testcase name="a" time="1.5"/></testsuite>'
+            "</testsuites>"
+        ),
+        (
+            '<testsuites name="AllTests">'
+            '<testsuite name="A" time="1.0"><testcase name="a" time="1.0"/></testsuite>'
+            '<testsuite name="B"><testcase name="b" time="0.5"/></testsuite>'
+            "</testsuites>"
+        ),
         '<testsuites time="nan"><testsuite><testcase name="a"/></testsuite></testsuites>',
         '<testsuites time="inf"><testsuite><testcase name="a"/></testsuite></testsuites>',
         '<testsuites time="oops"><testsuite><testcase name="a"/></testsuite></testsuites>',
@@ -273,6 +289,45 @@ def test_check_runtime_does_not_overwrite_saved_main_xml_after_repeat(
     assert ctx.facts["runtime"]["main"] == pytest.approx(31.5)
 
 
+def test_check_repeat_preserves_main_xml_before_overwriting_worktree(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """Even if Q6 runs before Q5, check_repeat preserves the main run's gtest
+    XML before repeat_test overwrites worktree/build/.../test_results/."""
+    cfg = dataclasses.replace(
+        CFG,
+        cases={"test_a": ["S.One"]},
+        repeat_targets=("test_a",),
+        runtime_target="test_a",
+        runtime_limit_s=30.0,
+    )
+    ctx = make_ctx(tmp_path, cfg=cfg, settings={"test_repeat_runs": 1})
+    wt_xml = (
+        ctx.worktree
+        / "build"
+        / cfg.package
+        / "test_results"
+        / cfg.package
+        / "test_a.gtest.xml"
+    )
+    write_gtest_xml(wt_xml, 35.0)
+
+    def fake_repeat(
+        shell, colcon, worktree, pkg, target, runs, cases, timeout_s, out_dir, guard
+    ):
+        write_gtest_xml(wt_xml, 10.0)
+        write_gtest_xml(out_dir / f"{target}.run1.gtest.xml", 10.0)
+        return {"passed": True, "guard": "", "runs": [{"exit": 0}]}
+
+    monkeypatch.setattr(build, "repeat_test", fake_repeat)
+    rep_ok, _ = checks.check_repeat(ctx)
+    assert rep_ok
+    rt_ok, rt_detail = checks.check_runtime(ctx)
+    assert not rt_ok
+    assert "main test_a took 35.000 s" in rt_detail
+    assert ctx.facts["runtime"]["main"] == pytest.approx(35.0)
+
+
 # --- Opt-in sanitizer informational times & report rendering ------------------
 
 
@@ -373,6 +428,16 @@ def test_report_renders_runtime_summary_only_when_opt_in(tmp_path: Path) -> None
     assert "| main | `test_b` | plain | 12.500 s | no (info only) |" in text
     assert "| sanitize | `test_a` | ThreadSanitizer | 26.000 s | no (info only) |" in text
     assert "| sanitize | `test_b` | AddressSanitizer | 14.000 s | no (info only) |" in text
+
+    # A single-sanitizer config renders only its configured sanitizer rows,
+    # and fmt_seconds rejects bool values.
+    assert report.fmt_seconds(True) == "-"
+    cfg_tsan_only = dataclasses.replace(cfg_on, sanitizers=("thread",))
+    run_tsan = make_fake_run(tmp_path / "tsan_only", {}, {}, all_stages)
+    run_tsan.step = stages.make_step(cfg_tsan_only)
+    tsan_text = report.render(run_tsan, cfg_tsan_only)
+    assert "ThreadSanitizer" in tsan_text
+    assert "AddressSanitizer" not in tsan_text
 
 
 # --- Step-local Q17: 500-line ceiling -----------------------------------------

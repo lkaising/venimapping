@@ -64,9 +64,9 @@ uses the camera.
    enforces `<= 500` lines across all 9 Pass A files on every check stage.
 3. **Two rounds and rotation.** Round 1 uses focus `full`. Round 2 uses focus
    `reduction`. No tool audits its own round 1 fixes or static fixes.
-4. **Pinned models.** `claude`: `claude-opus-5-5` (`personal` + `work`);
-   `codex`: `gpt-6.3-astra` (`reasoning_effort = "high"`); `gemini`: `agy`
-   with `gemini-4-neon-xhigh`. All agent timeouts are 3600 s.
+4. **Pinned models.** `claude` uses `claude-opus-5-5` (`personal` and `work`).
+   `codex` uses `gpt-6.3-astra` (`reasoning_effort = "high"`). `gemini` uses
+   `agy` with `gemini-4-neon-xhigh`. All agent timeouts are 3600 s.
 5. **Combined sanitizers.** Each round ends with `rN-sanitize` running
    ThreadSanitizer (`detect_deadlocks=1:second_deadlock_stack=1:halt_on_error=1`)
    and AddressSanitizer (`detect_leaks=1:strict_string_checks=1`) under

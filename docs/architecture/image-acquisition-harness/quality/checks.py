@@ -2737,6 +2737,13 @@ def check_repeat(ctx: Context) -> tuple:
     each read from its own gtest XML."""
     cfg = ctx.cfg
     runs = int(ctx.settings["test_repeat_runs"])
+    # Preserve the main run's gtest XMLs before repeat_test overwrites
+    # worktree/build/.../test_results/ (even if Q6 runs before Q5).
+    if (
+        cfg.runtime_target
+        and not (ctx.log_dir / "gtest" / f"{cfg.runtime_target}.gtest.xml").is_file()
+    ):
+        keep_results(ctx, ctx.worktree / "build", cfg.targets)
     if not cfg.repeat_targets:
         result = build.repeat_test(
             ctx.shell,
@@ -2825,14 +2832,15 @@ def gtest_time_seconds(xml_path: Path) -> float | None:
         (case.get("name") or "").endswith(".missing_result") for case in cases
     ):
         return None
-    top = _parse_nonneg_float(root.get("time"))
-    if top is not None:
-        return top
+    top_raw = root.get("time")
+    if top_raw is not None:
+        return _parse_nonneg_float(top_raw)
     suites = list(root.iter("testsuite"))
-    if suites:
+    if suites and any(s.get("time") is not None for s in suites):
         suite_times = [_parse_nonneg_float(s.get("time")) for s in suites]
         if all(t is not None for t in suite_times):
             return sum(t for t in suite_times if t is not None)
+        return None
     case_times = [_parse_nonneg_float(c.get("time")) for c in cases]
     if all(t is not None for t in case_times):
         return sum(t for t in case_times if t is not None)

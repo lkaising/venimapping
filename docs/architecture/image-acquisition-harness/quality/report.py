@@ -680,7 +680,9 @@ def removed_lines(stages: list[dict]) -> list[str]:
 
 
 def fmt_seconds(value) -> str:
-    return f"{value:.3f} s" if isinstance(value, (int, float)) else "-"
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return "-"
+    return f"{value:.3f} s"
 
 
 def runtime_lines(stages: list[dict], cfg: QualityStep, baseline: dict) -> list[str]:
@@ -722,7 +724,13 @@ def runtime_lines(stages: list[dict], cfg: QualityStep, baseline: dict) -> list[
         lines.append(
             f"| main | `{other}` | plain | {fmt_seconds(seconds)} | no (info only) |"
         )
-    for key, label in (("tsan", "ThreadSanitizer"), ("asan", "AddressSanitizer")):
+    san_map = (
+        ("thread", "tsan", "ThreadSanitizer"),
+        ("address", "asan", "AddressSanitizer"),
+    )
+    for san_name, key, label in san_map:
+        if san_name not in cfg.sanitizers:
+            continue
         times = (sanitized.get(key) or {}).get("times") or {}
         for san_target in cfg.sanitize_targets:
             lines.append(

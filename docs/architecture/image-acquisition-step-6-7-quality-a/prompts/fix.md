@@ -16,8 +16,10 @@ Do these steps in this order.
    match their naming, function shape, parameter passing, error handling,
    layout, and comment count.
 2. Read `{worktree}/{R}/findings.md` and `{worktree}/{R}/findings.json`.
-3. Read the review fixes of steps 5, 6, and 7 in
-   `{worktree}/docs/architecture/image-acquisition-step-{5,6,7}/output/fixes.md`.
+3. Read the review fixes of steps 5, 6, and 7 in:
+   - `{worktree}/docs/architecture/image-acquisition-step-5/output/fixes.md`
+   - `{worktree}/docs/architecture/image-acquisition-step-6/output/fixes.md`
+   - `{worktree}/docs/architecture/image-acquisition-step-7/output/fixes.md`
    No change may undo any of them.
 4. For each finding that this task answers, read the code that it names. Then
    apply it or reject it, with the rules below.

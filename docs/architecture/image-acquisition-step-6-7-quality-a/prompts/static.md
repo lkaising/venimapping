@@ -32,8 +32,8 @@ interfaces, and the 500-line ceiling (Q17) intact.
 2. Do not add a `NOLINT` or a pragma. Q11 fails on a new one.
 3. Follow the naming rules in `.clang-tidy` and the reference code.
 4. A fix in `acquisition_controller.hpp` must keep each declaration that Q7
-   compares. If the only fix changes the frozen interface, do not apply it;
-   write it in `static-fixes.md`.
+   compares. If the only fix changes the frozen interface, do not apply it.
+   Write it in `static-fixes.md`.
 5. If a finding is in a file out of scope, do not change the file. Write it
    in `static-fixes.md`.
 6. Do not add a comment. Q12 fails if comments grow in the round.

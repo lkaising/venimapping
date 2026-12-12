@@ -155,8 +155,8 @@ check starts a repair on the account of the stage that made the change.
    `test_acquisition_controller_stress` pass 5 runs in a row.
 7. Q7, frozen contracts: a clang AST dump of `fake_frame_source.hpp`,
    `fake_camera_gateway.hpp`, `acquisition_controller.hpp`, and
-   `controller_test_access.hpp` matches the run base (all 4 files are read-only
-   in Pass B; `controller_test_support.hpp` stays unfrozen).
+   `controller_test_access.hpp` matches the run base. All 4 files are read-only
+   in Pass B. `controller_test_support.hpp` stays unfrozen.
 8. Q8, multi-file helper-aware test strength: all 41 frozen constants stay at
    file scope with their exact names, types, and evaluated values:
    - `controller_test_support.hpp` (5): `kTolerance`, `kWaitLimit`,
