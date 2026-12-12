@@ -1,0 +1,61 @@
+-- run_test.py: invoking following command in '/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality-a-run/sanitize-address/b/venimapping_camera':
+ - /home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality-a-run/sanitize-address/b/venimapping_camera/test_acquisition_controller_stress --gtest_output=xml:/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality-a-run/sanitize-address/b/venimapping_camera/test_results/venimapping_camera/test_acquisition_controller_stress.gtest.xml
+
+Running main() from /home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/src/gtest_main.cc
+[==========] Running 22 tests from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 22 tests from ControllerStress
+[ RUN      ] ControllerStress.TakeCloseConcurrent
+[       OK ] ControllerStress.TakeCloseConcurrent (112 ms)
+[ RUN      ] ControllerStress.ShutdownSweep
+[       OK ] ControllerStress.ShutdownSweep (816 ms)
+[ RUN      ] ControllerStress.OptionValidation
+[       OK ] ControllerStress.OptionValidation (0 ms)
+[ RUN      ] ControllerStress.DuplicateAndEmptyStart
+[       OK ] ControllerStress.DuplicateAndEmptyStart (0 ms)
+[ RUN      ] ControllerStress.EmptyFeedAndBadOptions
+[       OK ] ControllerStress.EmptyFeedAndBadOptions (1 ms)
+[ RUN      ] ControllerStress.DriverNotFound
+[       OK ] ControllerStress.DriverNotFound (2 ms)
+[ RUN      ] ControllerStress.CreatedConcurrentShutdown
+[       OK ] ControllerStress.CreatedConcurrentShutdown (382 ms)
+[ RUN      ] ControllerStress.DestroyDuringPost
+[       OK ] ControllerStress.DestroyDuringPost (775 ms)
+[ RUN      ] ControllerStress.CloseVsOpenRace
+[       OK ] ControllerStress.CloseVsOpenRace (1288 ms)
+[ RUN      ] ControllerStress.RecoveryChecksShutdown
+[       OK ] ControllerStress.RecoveryChecksShutdown (0 ms)
+[ RUN      ] ControllerStress.TriggerSelectorDriverRefusalSkipsMode
+[       OK ] ControllerStress.TriggerSelectorDriverRefusalSkipsMode (0 ms)
+[ RUN      ] ControllerStress.TriggerSelectorTimeoutContinues
+[       OK ] ControllerStress.TriggerSelectorTimeoutContinues (0 ms)
+[ RUN      ] ControllerStress.GetImageBusyMessage
+[       OK ] ControllerStress.GetImageBusyMessage (0 ms)
+[ RUN      ] ControllerStress.WedgeMessageNamesBothErrors
+[       OK ] ControllerStress.WedgeMessageNamesBothErrors (0 ms)
+[ RUN      ] ControllerStress.ShutdownFalseWedgeStopsStream
+[       OK ] ControllerStress.ShutdownFalseWedgeStopsStream (0 ms)
+[ RUN      ] ControllerStress.ShutdownDuringReconciliation
+[       OK ] ControllerStress.ShutdownDuringReconciliation (200 ms)
+[ RUN      ] ControllerStress.ShutdownTrueWedgeKeepsLastError
+[       OK ] ControllerStress.ShutdownTrueWedgeKeepsLastError (1 ms)
+[ RUN      ] ControllerStress.ColdStartFailureMatrix
+[       OK ] ControllerStress.ColdStartFailureMatrix (1065 ms)
+[ RUN      ] ControllerStress.RandomizedChaos
+[       OK ] ControllerStress.RandomizedChaos (3674 ms)
+[ RUN      ] ControllerStress.GetImageShutdownDestroyRace
+[       OK ] ControllerStress.GetImageShutdownDestroyRace (76 ms)
+[ RUN      ] ControllerStress.SilenceThresholdScaling
+[       OK ] ControllerStress.SilenceThresholdScaling (701 ms)
+[ RUN      ] ControllerStress.RecoveryLingerShutdownRace
+[       OK ] ControllerStress.RecoveryLingerShutdownRace (4432 ms)
+[----------] 22 tests from ControllerStress (13534 ms total)
+
+[----------] Global test environment tear-down
+[==========] 22 tests from 1 test suite ran. (13534 ms total)
+[  PASSED  ] 22 tests.
+
+
+-- run_test.py: return code 0
+-- run_test.py: inject classname prefix into gtest result file '/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality-a-run/sanitize-address/b/venimapping_camera/test_results/venimapping_camera/test_acquisition_controller_stress.gtest.xml'
+-- run_test.py: verify result file '/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality-a-run/sanitize-address/b/venimapping_camera/test_results/venimapping_camera/test_acquisition_controller_stress.gtest.xml'
