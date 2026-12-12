@@ -1,0 +1,9 @@
+$ scripts/tidy.sh check
+[venimapping] running clang-tidy...
+
+[venimapping] no findings
+
+[venimapping] report: build/venimapping_camera/tidy/report.txt
+[venimapping] fixes: build/venimapping_camera/tidy/fixes.yaml
+[exit 0, 66.95 s]
+
