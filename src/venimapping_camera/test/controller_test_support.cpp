@@ -36,7 +36,7 @@ struct ExitGuard {
 
 }  // namespace
 
-ControllerOptions phase1_options()
+ControllerOptions phase1_options(double frame_rate_hz)
 {
   return ControllerOptions{
       .profile = {
@@ -45,18 +45,11 @@ ControllerOptions phase1_options()
           .height = 1032,
           .trigger_mode = "Off",
           .frame_rate_enable = true,
-          .frame_rate_hz = 30.0,
+          .frame_rate_hz = frame_rate_hz,
           .exposure_time_us = 4999.455,
           .allowed_formats = {"Mono8"},
       },
   };
-}
-
-ControllerOptions options_at_rate(double frame_rate_hz)
-{
-  ControllerOptions options = phase1_options();
-  options.profile.frame_rate_hz = frame_rate_hz;
-  return options;
 }
 
 ControllerOptions options_with_linger(std::chrono::milliseconds linger)
@@ -85,12 +78,12 @@ Expected<void> start_recording_thread(AcquisitionController& controller,
   });
 }
 
-bool is_error(const std::optional<Error>& error, ErrorDomain domain, std::int32_t code)
+bool is_error(const std::optional<Error>& error, ErrorDomain domain, std::int32_t code) noexcept
 {
   return error.has_value() && error->domain() == domain && error->code() == code;
 }
 
-std::optional<std::size_t> find_entry(const std::vector<std::string>& log,
+std::optional<std::size_t> find_entry(const CallLog& log,
                                       std::string_view entry,
                                       std::size_t from)
 {
@@ -102,30 +95,28 @@ std::optional<std::size_t> find_entry(const std::vector<std::string>& log,
   return std::nullopt;
 }
 
-std::optional<std::size_t> nth_entry(const std::vector<std::string>& log,
+std::optional<std::size_t> nth_entry(const CallLog& log,
                                      std::string_view entry,
-                                     std::size_t n)
+                                     std::size_t one_based_occurrence)
 {
-  std::optional<std::size_t> found;
-  std::size_t from = 0;
-  for (std::size_t i = 0; i < n; ++i) {
-    found = find_entry(log, entry, from);
-    if (!found) {
-      return std::nullopt;
-    }
-    from = *found + 1;
+  if (one_based_occurrence == 0) {
+    return std::nullopt;
+  }
+  auto found = find_entry(log, entry);
+  for (std::size_t i = 1; found && i < one_based_occurrence; ++i) {
+    found = find_entry(log, entry, *found + 1);
   }
   return found;
 }
 
-std::size_t count_entry(const std::vector<std::string>& log, std::string_view entry)
+std::size_t count_entry(const CallLog& log, std::string_view entry)
 {
   return static_cast<std::size_t>(std::ranges::count(log, entry));
 }
 
-std::vector<std::string> entries_between(const std::vector<std::string>& log,
-                                         std::size_t first,
-                                         std::size_t last)
+CallLog entries_between(const CallLog& log,
+                        std::size_t first,
+                        std::size_t last)
 {
   if (first >= last || last > log.size()) {
     return {};
@@ -134,7 +125,7 @@ std::vector<std::string> entries_between(const std::vector<std::string>& log,
           log.begin() + static_cast<std::ptrdiff_t>(last)};
 }
 
-std::vector<std::string> readback_calls()
+CallLog readback_calls()
 {
   return {
       "enum_get PixelFormat",
@@ -148,9 +139,9 @@ std::vector<std::string> readback_calls()
   };
 }
 
-std::vector<std::string> joined(std::vector<std::vector<std::string>> parts)
+CallLog joined(std::vector<CallLog> parts)
 {
-  std::vector<std::string> all;
+  CallLog all;
   for (auto& part : parts) {
     std::ranges::move(part, std::back_inserter(all));
   }
@@ -233,6 +224,11 @@ Rig::Rig(ControllerOptions options)
   controller = std::move(*created);
 }
 
+Rig::Rig(double frame_rate_hz) : Rig{phase1_options(frame_rate_hz)}
+{
+  gateway.set_float("AcquisitionFrameRate", frame_rate_hz);
+}
+
 bool Rig::start()
 {
   const Expected<void> started = controller->start(bound_init(gateway));
@@ -243,22 +239,7 @@ bool Rig::start()
   return true;
 }
 
-Expected<Feed> Rig::open(const FeedOptions& options) const
-{
-  return controller->feed_open(options);
-}
-
-Expected<ImageFrame> Rig::get_image(const GetImageOptions& options) const
-{
-  return controller->get_image(options);
-}
-
-ControllerStatus Rig::status() const
-{
-  return controller->status();
-}
-
-std::vector<std::string> Rig::gateway_calls() const
+CallLog Rig::gateway_calls() const
 {
   auto calls = gateway.calls();
   std::erase_if(calls, [](const auto& entry) { return entry.starts_with("source "); });
@@ -275,34 +256,40 @@ ImageCaller::ImageCaller(const Rig& rig, GetImageOptions options)
 {
 }
 
-void ImageCaller::join_within(std::chrono::milliseconds limit, std::string_view what)
+void feed_frames(Rig& rig, const std::atomic<bool>& feeding, std::chrono::milliseconds period)
 {
-  thread_.join_within(limit, what);
+  const auto give_up = SteadyClock::now() + kWaitLimit;
+  while (feeding.load() && SteadyClock::now() < give_up) {
+    rig.source.inject(kFrameWidth, kFrameHeight);
+    std::this_thread::sleep_for(period);
+  }
 }
 
-const std::optional<Expected<ImageFrame>>& ImageCaller::result() const
+void shutdown_within_limit(AcquisitionController& controller)
 {
-  return result_;
+  LimitedThread stopper{[&controller] { controller.shutdown(); }};
+  stopper.join_within(kWaitLimit, "shutdown");
 }
 
-SteadyClock::time_point ImageCaller::began() const
+void expect_start_refused(AcquisitionController& controller, AcquisitionCode code)
 {
-  return began_;
-}
-
-SteadyClock::duration ImageCaller::elapsed() const
-{
-  return returned_ - began_;
-}
-
-std::uint64_t image_seq(const std::optional<Expected<ImageFrame>>& result)
-{
-  return result.has_value() && result->has_value() ? (*result)->receive_seq() : 0U;
+  std::atomic<bool> init_ran{false};
+  const auto started = controller.start([&init_ran] {
+    init_ran.store(true);
+    return Expected<void>{};
+  });
+  EXPECT_TRUE(is_code(started, code)) << describe(started);
+  EXPECT_FALSE(init_ran.load());
 }
 
 bool wait_for_state(const Rig& rig, StreamState state, std::chrono::milliseconds limit)
 {
   return wait_for([&rig, state] { return rig.status().state == state; }, limit);
+}
+
+bool wait_for_leases(const Rig& rig, std::uint32_t count)
+{
+  return wait_for([&rig, count] { return rig.status().leases == count; });
 }
 
 }  // namespace venimapping::camera::test_support

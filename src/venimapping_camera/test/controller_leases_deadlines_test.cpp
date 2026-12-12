@@ -18,6 +18,15 @@ constexpr std::chrono::milliseconds kExpiredMatchLastPoll{350};
 constexpr std::chrono::milliseconds kExpiredMatchQuietTime{200};
 constexpr std::chrono::milliseconds kStopOutsideBlock{500};
 
+template <typename T>
+void expect_deadline(const Expected<T>& result,
+                     SteadyClock::duration elapsed,
+                     std::chrono::milliseconds deadline)
+{
+  EXPECT_TRUE(is_code(result, AcquisitionCode::kDeadlinePassed)) << describe(result);
+  expect_about(elapsed, deadline);
+}
+
 TEST_F(Controller, Busy)
 {
   ASSERT_TRUE(rig_.start());
@@ -33,7 +42,6 @@ TEST_F(Controller, Busy)
   EXPECT_EQ(rig_.source.subscriptions_opened(), opened_before);
   EXPECT_EQ(rig_.status().leases, 1U);
 
-  // Step 6: the same check for a second get_image while one get_image holds its lease.
   ImageCaller holder{rig_, GetImageOptions{.deadline = 5000ms}};
   ASSERT_TRUE(rig_.source.wait_for_take_calls(1, 1, 1000ms)) << "the first get_image did not take";
   EXPECT_EQ(rig_.status().leases, 2U);
@@ -72,8 +80,7 @@ TEST_F(Controller, FeedOpenDeadline)
   const auto feed = rig_.open(FeedOptions{.deadline = kDeadline});
   const auto elapsed = SteadyClock::now() - began;
 
-  EXPECT_TRUE(is_code(feed, AcquisitionCode::kDeadlinePassed)) << describe(feed);
-  expect_about(elapsed, kDeadline);
+  expect_deadline(feed, elapsed, kDeadline);
 
   const bool stopped = wait_for(
       [this, kStartEnded] {
@@ -111,8 +118,7 @@ TEST_F(Controller, ExpiredDuringReadback)
   const auto feed = rig_.open(FeedOptions{.deadline = 300ms});
   const auto elapsed = SteadyClock::now() - began;
 
-  EXPECT_TRUE(is_code(feed, AcquisitionCode::kDeadlinePassed)) << describe(feed);
-  expect_about(elapsed, 300ms);
+  expect_deadline(feed, elapsed, 300ms);
   EXPECT_EQ(rig_.status().leases, 0U);
 
   // The next feed orders its log after the expired request.
@@ -136,8 +142,7 @@ TEST_F(Controller, ExpiredBeforeStart)
   const auto feed = rig_.open(FeedOptions{.deadline = 300ms});
   const auto elapsed = SteadyClock::now() - began;
 
-  EXPECT_TRUE(is_code(feed, AcquisitionCode::kDeadlinePassed)) << describe(feed);
-  expect_about(elapsed, 300ms);
+  expect_deadline(feed, elapsed, 300ms);
 
   ASSERT_TRUE(rig_.gateway.wait_for_call("source close_admission", kWaitLimit));
   EXPECT_FALSE(rig_.source.stats().admission_open);
@@ -155,13 +160,12 @@ TEST_F(Controller, ExpiredBeforeStart)
   const auto next_subscribe = find_entry(log, "source subscribe 1", *admission);
   ASSERT_TRUE(next_subscribe.has_value());
   EXPECT_EQ(entries_between(log, *admission, *next_subscribe),
-            (std::vector<std::string>{"source close_admission"}));
+            (CallLog{"source close_admission"}));
   EXPECT_EQ(count_entry(log, "stream_stop"), 0U);
   EXPECT_EQ(count_entry(log, "stream_start"), 1U);
 }
 
-// The stop of the shared stream must come after close_admission and after the start.
-void expect_stop_after_start(const std::vector<std::string>& log)
+void expect_stop_after_start(const CallLog& log)
 {
   const auto start = find_entry(log, "stream_start");
   ASSERT_TRUE(start.has_value());
@@ -181,7 +185,7 @@ TEST_F(Controller, LeaseCount)
   EXPECT_EQ(rig_.status().leases, 2U);
 
   feed->close();
-  ASSERT_TRUE(wait_for([this] { return rig_.status().leases == 1U; }));
+  ASSERT_TRUE(wait_for_leases(rig_, 1U));
   // The serial worker answers this refusal after it finished the feed release.
   EXPECT_TRUE(is_code(rig_.get_image(), AcquisitionCode::kRequestBusy));
   const auto before_frame = rig_.gateway.calls();
@@ -194,7 +198,7 @@ TEST_F(Controller, LeaseCount)
   EXPECT_TRUE(image.result()->has_value()) << describe(*image.result());
 
   ASSERT_TRUE(rig_.gateway.wait_for_call("stream_stop", kWaitLimit));
-  EXPECT_TRUE(wait_for([this] { return rig_.status().leases == 0U; }));
+  EXPECT_TRUE(wait_for_leases(rig_, 0U));
   const auto log = rig_.gateway.calls();
   EXPECT_EQ(count_entry(log, "stream_start"), 1U);
   EXPECT_EQ(count_entry(log, "stream_stop"), 1U);
@@ -206,9 +210,9 @@ TEST_F(Controller, WarmFreshness)
   ASSERT_TRUE(rig_.start());
   const auto feed = rig_.open();
   ASSERT_TRUE(feed.has_value()) << describe(feed);
-  // A get image queue that outlives this call would hold frame A at the next call.
+  // A reused queue could retain frame A between calls.
   {
-    ImageCaller earlier{rig_, GetImageOptions{}};
+    ImageCaller earlier{rig_};
     ASSERT_TRUE(rig_.source.wait_for_take_calls(1, 1, 1000ms))
         << "the first get_image did not take";
     rig_.source.inject(kFrameWidth, kFrameHeight);
@@ -220,88 +224,74 @@ TEST_F(Controller, WarmFreshness)
   const std::uint64_t frame_a = rig_.source.stats().frames_received;
   ASSERT_GT(frame_a, 0U);
 
-  ImageCaller image{rig_, GetImageOptions{}};
-  // Subscription 2 opens only for a new get image queue. A kept queue returns A at once.
+  ImageCaller image{rig_};
   EXPECT_TRUE(rig_.source.wait_for_take_calls(2, 1, 1000ms)) << "the get_image did not take";
   rig_.source.inject(kFrameWidth, kFrameHeight);
   image.join_within(kWaitLimit, "the warm get_image");
 
   ASSERT_TRUE(image.result().has_value());
   ASSERT_TRUE(image.result()->has_value()) << describe(*image.result());
-  EXPECT_GT(image_seq(image.result()), frame_a);
+  EXPECT_GT((*image.result())->receive_seq(), frame_a);
 }
 
 TEST_F(Controller, InFlightFrameSkipped)
 {
-  // Step 1. The feed is subscription 0.
   ASSERT_TRUE(rig_.start());
   const auto feed = rig_.open();
   ASSERT_TRUE(feed.has_value()) << describe(feed);
 
-  // Step 2. Frame N takes its sequence and stops before the fan-out lock.
-  LimitedThread helper{[this] {
+  // Hold N after sequence assignment and before the fan-out lock.
+  LimitedThread injector{[this] {
     rig_.clock.arm_hold(std::this_thread::get_id());
     rig_.source.inject(kFrameWidth, kFrameHeight);
   }};
   rig_.clock.wait_until_held();
   const std::uint64_t frame_n = rig_.source.stats().frames_received;
 
-  // Step 3. The get image subscription is 1.
-  ImageCaller image{rig_, GetImageOptions{}};
+  ImageCaller image{rig_};
   ASSERT_TRUE(wait_for([this] { return rig_.source.subscriptions_opened() == 2U; }, 1000ms))
       << "the get_image subscription did not open";
 
-  // Step 4. Frame N reaches both queues.
   rig_.clock.release_hold();
-  helper.join_within(kWaitLimit, "the held inject");
+  injector.join_within(kWaitLimit, "the held inject");
   EXPECT_FALSE(rig_.clock.hold_expired());
 
-  // Steps 5 and 6. The caller took N, skipped it, and called take again.
   ASSERT_TRUE(rig_.source.wait_for_take_calls(1, 2, 1000ms)) << "no second take after frame N";
   EXPECT_EQ(rig_.source.taken_seqs(1), std::vector<std::uint64_t>{frame_n});
 
-  // Steps 7 and 8.
   rig_.source.inject(kFrameWidth, kFrameHeight);
   image.join_within(kWaitLimit, "the get_image");
   ASSERT_TRUE(image.result().has_value());
   ASSERT_TRUE(image.result()->has_value()) << describe(*image.result());
-  EXPECT_EQ(image_seq(image.result()), frame_n + 1U);
+  EXPECT_EQ((*image.result())->receive_seq(), frame_n + 1U);
 }
 
 TEST_F(Controller, FrameAfterDeadlineRejected)
 {
   constexpr std::chrono::milliseconds kDeadline{300};
-  // At 5 Hz the 1000 ms silence threshold outlasts the 350 ms wait, so no stall cycle runs.
-  Rig rig{options_at_rate(kSlowRateHz)};
-  rig.gateway.set_float("AcquisitionFrameRate", kSlowRateHz);
-  // Step 1. The feed is subscription 0.
+  Rig rig{kSlowRateHz};
   ASSERT_TRUE(rig.start());
   const auto feed = rig.open();
   ASSERT_TRUE(feed.has_value()) << describe(feed);
   EXPECT_EQ(count_entry(rig.gateway_calls(), "stream_stop"), 0U) << "a corrective write ran";
 
-  // Steps 2 to 4.
   rig.source.arm_take_hold(1);
   ImageCaller image{rig, GetImageOptions{.deadline = kDeadline}};
   ASSERT_TRUE(rig.source.wait_until_take_held(1, 1000ms)) << "the first take did not start";
-  // get_image set its deadline before its first take, so a thread start delay cannot
-  // move the injection before the deadline.
+  // Measure from the held take so thread startup cannot shift the deadline past injection.
   const auto held_at = SteadyClock::now();
 
-  // Steps 5 to 7. Frame M is fresh, but take returns it after the deadline.
   std::this_thread::sleep_until(held_at + kFrameAfterDeadlineInject);
   rig.source.inject(kFrameWidth, kFrameHeight);
   const std::uint64_t frame_m = rig.source.stats().frames_received;
   rig.source.release_take_hold(1);
   image.join_within(kWaitLimit, "the get_image");
 
-  // Step 8.
   ASSERT_TRUE(image.result().has_value());
   EXPECT_TRUE(is_code(*image.result(), AcquisitionCode::kDeadlinePassed))
       << describe(*image.result());
   EXPECT_EQ(rig.source.taken_seqs(1), std::vector<std::uint64_t>{frame_m});
-  EXPECT_TRUE(wait_for([&rig] { return rig.status().leases == 1U; }))
-      << "the lease count is not 1, for the feed only";
+  EXPECT_TRUE(wait_for_leases(rig, 1U)) << "the lease count is not 1, for the feed only";
 }
 
 TEST_F(Controller, DeadlinePassed)
@@ -311,8 +301,7 @@ TEST_F(Controller, DeadlinePassed)
   rig_.gateway.delay(GatewayMethod::kStreamStart, kStartBlock);
   ASSERT_TRUE(rig_.start());
 
-  // A get image with no deadline fails at this join limit, and does not hang the test.
-  ImageCaller image{rig_, GetImageOptions{}};
+  ImageCaller image{rig_};
   image.join_within(GetImageOptions{}.deadline + kWaitLimit, "the get_image behind stream_start");
 
   ASSERT_TRUE(image.result().has_value());
@@ -320,10 +309,9 @@ TEST_F(Controller, DeadlinePassed)
       << describe(*image.result());
   expect_about(image.elapsed(), GetImageOptions{}.deadline);
 
-  // stream_start ends about 1 s later. The abandoned Feed then releases its lease.
   ASSERT_TRUE(rig_.gateway.wait_for_call("stream_stop", kStartBlock))
       << "no stream_stop after the blocked stream_start";
-  EXPECT_TRUE(wait_for([this] { return rig_.status().leases == 0U; }));
+  EXPECT_TRUE(wait_for_leases(rig_, 0U));
   expect_stop_after_start(rig_.gateway.calls());
 }
 
@@ -335,7 +323,7 @@ TEST_F(Controller, ExpiredInQueue)
   // A frame before the reply keeps the 250 ms silence threshold from firing after the block.
   rig_.gateway.on_stream_start([this] { rig_.source.inject(kFrameWidth, kFrameHeight); });
   ASSERT_TRUE(rig_.start());
-  std::optional<Expected<Feed>> feed;
+  PendingResult<Feed> feed;
   LimitedThread opener{[this, &feed] { feed.emplace(rig_.open()); }};
   ASSERT_TRUE(rig_.gateway.wait_for_call("stream_start", kWaitLimit));
   const auto log_at_start = rig_.gateway.calls();
@@ -345,8 +333,7 @@ TEST_F(Controller, ExpiredInQueue)
   const auto image = rig_.get_image(GetImageOptions{.deadline = kDeadline});
   const auto elapsed = SteadyClock::now() - began;
 
-  EXPECT_TRUE(is_code(image, AcquisitionCode::kDeadlinePassed)) << describe(image);
-  expect_about(elapsed, kDeadline);
+  expect_deadline(image, elapsed, kDeadline);
 
   opener.join_within(kWaitLimit, "the feed_open behind stream_start");
   ASSERT_TRUE(feed.has_value());
@@ -366,7 +353,6 @@ TEST_F(Controller, ExpiredDuringMatch)
     std::size_t count = 0;
     SteadyClock::time_point last;
   };
-  // A poll gets its time on the worker, so a late test thread cannot hide it.
   const auto polls = std::make_shared<PollRecord>();
   rig_.source.set_event_sink([this, polls, kPoll](std::string event) {
     if (event == kPoll) {
@@ -383,26 +369,21 @@ TEST_F(Controller, ExpiredDuringMatch)
   const auto image = rig_.get_image(GetImageOptions{.deadline = kDeadline});
   const auto elapsed = SteadyClock::now() - began;
 
-  EXPECT_TRUE(is_code(image, AcquisitionCode::kDeadlinePassed)) << describe(image);
-  expect_about(elapsed, kDeadline);
+  expect_deadline(image, elapsed, kDeadline);
 
-  // A worker that ignores the deadline keeps polling during this time.
   std::this_thread::sleep_for(kExpiredMatchQuietTime);
   EXPECT_EQ(rig_.status().leases, 0U);
   // The shutdown joins the worker, so each poll that it made is in the record.
   rig_.controller->shutdown();
 
-  std::size_t count = 0;
-  SteadyClock::time_point last;
   {
     const std::lock_guard lock{polls->mutex};
-    count = polls->count;
-    last = polls->last;
+    ASSERT_GT(polls->count, 0U) << "the worker never reached the match wait";
+    const auto last_poll =
+        std::chrono::duration_cast<std::chrono::milliseconds>(polls->last - began);
+    EXPECT_LE(last_poll.count(), kExpiredMatchLastPoll.count())
+        << "the worker polled after the deadline";
   }
-  ASSERT_GT(count, 0U) << "the worker never reached the match wait";
-  const auto last_poll = std::chrono::duration_cast<std::chrono::milliseconds>(last - began);
-  EXPECT_LE(last_poll.count(), kExpiredMatchLastPoll.count())
-      << "the worker polled after the deadline";
   const auto log = rig_.gateway.calls();
   EXPECT_EQ(count_entry(log, "source open_admission 8"), 0U);
   EXPECT_EQ(count_entry(log, "stream_start"), 0U);
@@ -412,14 +393,12 @@ TEST_F(Controller, StopOutsideDeadline)
 {
   constexpr std::string_view kStopEnded = "test stream_stop delay ended";
   rig_.gateway.delay(GatewayMethod::kStreamStop, kStopOutsideBlock);
-  // The stop ends only after the test saw the return, so the log check does not depend
-  // on the cold start time. A caller that waits for the stop fails at the gate limit.
+  // Hold stop completion until the caller captures the return log.
   const auto stop_gate = std::make_shared<Gate>();
   rig_.gateway.on_stream_stop([this, stop_gate, kStopEnded] {
     stop_gate->pass(kWaitLimit, "the stream_stop gate did not open");
     rig_.gateway.note(std::string{kStopEnded});
   });
-  // The camera sends its first frame before the stream_start reply.
   rig_.gateway.on_stream_start([this] { rig_.source.inject(kFrameWidth, kFrameHeight); });
   ASSERT_TRUE(rig_.start());
 
@@ -436,7 +415,7 @@ TEST_F(Controller, StopOutsideDeadline)
 
   ASSERT_TRUE(rig_.gateway.wait_for_call(std::string{kStopEnded}, kWaitLimit))
       << "the release did not stop the stream";
-  EXPECT_TRUE(wait_for([this] { return rig_.status().leases == 0U; }));
+  EXPECT_TRUE(wait_for_leases(rig_, 0U));
   EXPECT_EQ(count_entry(rig_.gateway.calls(), "stream_stop"), 1U);
 }
 

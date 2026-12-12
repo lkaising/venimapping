@@ -31,6 +31,10 @@ using fakes::ScriptedResult;
 using fakes::TestClock;
 using SteadyClock = std::chrono::steady_clock;
 using FrameResult = Expected<std::optional<ImageFrame>>;
+using CallLog = std::vector<std::string>;
+
+template <typename T>
+using PendingResult = std::optional<Expected<T>>;
 
 // Section 11 gives the controller timing checks a tolerance of 50 ms.
 inline constexpr std::chrono::milliseconds kTolerance{50};
@@ -40,11 +44,7 @@ inline constexpr std::uint32_t kFrameHeight = 4;
 // Five periods at 5 Hz give a 1000 ms silence threshold, above the 250 ms floor.
 inline constexpr double kSlowRateHz = 5.0;
 
-[[nodiscard]] ControllerOptions phase1_options();
-
-// The phase 1 profile at another frame rate. Set the same fake AcquisitionFrameRate before
-// start, so the readback makes no corrective write.
-[[nodiscard]] ControllerOptions options_at_rate(double frame_rate_hz);
+[[nodiscard]] ControllerOptions phase1_options(double frame_rate_hz = 30.0);
 
 [[nodiscard]] ControllerOptions options_with_linger(std::chrono::milliseconds linger);
 
@@ -68,19 +68,19 @@ template <typename Value>
 }
 
 template <typename Value>
-[[nodiscard]] bool is_code(const Expected<Value>& result, AcquisitionCode code)
+[[nodiscard]] bool is_code(const Expected<Value>& result, AcquisitionCode code) noexcept
 {
   return !result.has_value() && is_acquisition(result.error(), code);
 }
 
 template <typename Value>
-[[nodiscard]] bool is_code(const std::optional<Expected<Value>>& result, AcquisitionCode code)
+[[nodiscard]] bool is_code(const PendingResult<Value>& result, AcquisitionCode code) noexcept
 {
   return result.has_value() && is_code(*result, code);
 }
 
 template <typename Value>
-[[nodiscard]] bool is_driver(const Expected<Value>& result, std::int32_t code)
+[[nodiscard]] bool is_driver(const Expected<Value>& result, std::int32_t code) noexcept
 {
   return !result.has_value() && result.error().domain() == ErrorDomain::kDriver &&
          result.error().code() == code;
@@ -88,27 +88,26 @@ template <typename Value>
 
 [[nodiscard]] bool is_error(const std::optional<Error>& error,
                             ErrorDomain domain,
-                            std::int32_t code);
+                            std::int32_t code) noexcept;
 
-[[nodiscard]] std::optional<std::size_t> find_entry(const std::vector<std::string>& log,
+[[nodiscard]] std::optional<std::size_t> find_entry(const CallLog& log,
                                                     std::string_view entry,
                                                     std::size_t from = 0);
 
-// The index of entry number n, counted from 1.
-[[nodiscard]] std::optional<std::size_t> nth_entry(const std::vector<std::string>& log,
+[[nodiscard]] std::optional<std::size_t> nth_entry(const CallLog& log,
                                                    std::string_view entry,
-                                                   std::size_t n);
+                                                   std::size_t one_based_occurrence);
 
-[[nodiscard]] std::size_t count_entry(const std::vector<std::string>& log, std::string_view entry);
+[[nodiscard]] std::size_t count_entry(const CallLog& log, std::string_view entry);
 
-[[nodiscard]] std::vector<std::string> entries_between(const std::vector<std::string>& log,
-                                                       std::size_t first,
-                                                       std::size_t last);
+[[nodiscard]] CallLog entries_between(const CallLog& log,
+                                      std::size_t first,
+                                      std::size_t last);
 
 // The eight calls of design section 8, "Configuration order and readback".
-[[nodiscard]] std::vector<std::string> readback_calls();
+[[nodiscard]] CallLog readback_calls();
 
-[[nodiscard]] std::vector<std::string> joined(std::vector<std::vector<std::string>> parts);
+[[nodiscard]] CallLog joined(std::vector<CallLog> parts);
 
 void expect_about(SteadyClock::duration elapsed, std::chrono::milliseconds expected);
 
@@ -174,19 +173,18 @@ class WorkerExitMark final {
 // Destroy the controller before its source, gateway and clock.
 struct Rig {
   explicit Rig(ControllerOptions options = phase1_options());
-
-  Rig(const Rig&) = delete;
-  Rig(Rig&&) = delete;
-  Rig& operator=(const Rig&) = delete;
-  Rig& operator=(Rig&&) = delete;
-  ~Rig() = default;
+  explicit Rig(double frame_rate_hz);
 
   [[nodiscard]] bool start();
-  [[nodiscard]] Expected<Feed> open(const FeedOptions& options = FeedOptions{}) const;
+  [[nodiscard]] Expected<Feed> open(const FeedOptions& options = FeedOptions{}) const {
+    return controller->feed_open(options);
+  }
   [[nodiscard]] Expected<ImageFrame> get_image(
-      const GetImageOptions& options = GetImageOptions{}) const;
-  [[nodiscard]] ControllerStatus status() const;
-  [[nodiscard]] std::vector<std::string> gateway_calls() const;
+      const GetImageOptions& options = GetImageOptions{}) const {
+    return controller->get_image(options);
+  }
+  [[nodiscard]] ControllerStatus status() const { return controller->status(); }
+  [[nodiscard]] CallLog gateway_calls() const;
 
   TestClock clock;
   FakeCameraGateway gateway;
@@ -194,38 +192,37 @@ struct Rig {
   std::unique_ptr<AcquisitionController> controller;
 };
 
-// Runs one get_image on its own thread, so the test can drive frames and shutdown meanwhile.
-// Destroy it before the controller.
+// Destroy ImageCaller before its controller.
 class ImageCaller final {
  public:
-  ImageCaller(const Rig& rig, GetImageOptions options);
+  explicit ImageCaller(const Rig& rig, GetImageOptions options = {});
 
-  ImageCaller(const ImageCaller&) = delete;
-  ImageCaller(ImageCaller&&) = delete;
-  ImageCaller& operator=(const ImageCaller&) = delete;
-  ImageCaller& operator=(ImageCaller&&) = delete;
-  ~ImageCaller() = default;
-
-  void join_within(std::chrono::milliseconds limit, std::string_view what);
+  void join_within(std::chrono::milliseconds limit, std::string_view what) {
+    thread_.join_within(limit, what);
+  }
   // Valid after join_within.
-  [[nodiscard]] const std::optional<Expected<ImageFrame>>& result() const;
-  [[nodiscard]] SteadyClock::time_point began() const;
-  [[nodiscard]] SteadyClock::duration elapsed() const;
+  [[nodiscard]] const PendingResult<ImageFrame>& result() const noexcept { return result_; }
+  [[nodiscard]] SteadyClock::duration elapsed() const noexcept { return returned_ - began_; }
 
  private:
   SteadyClock::time_point began_;
   SteadyClock::time_point returned_;
-  std::optional<Expected<ImageFrame>> result_;
+  PendingResult<ImageFrame> result_;
   // Declared last, so the fields exist when the body runs.
   LimitedThread thread_;
 };
 
-// The receive_seq of a get_image result, or 0 for an error.
-[[nodiscard]] std::uint64_t image_seq(const std::optional<Expected<ImageFrame>>& result);
+void feed_frames(Rig& rig, const std::atomic<bool>& feeding, std::chrono::milliseconds period);
+
+void shutdown_within_limit(AcquisitionController& controller);
+
+void expect_start_refused(AcquisitionController& controller, AcquisitionCode code);
 
 [[nodiscard]] bool wait_for_state(const Rig& rig,
                                   StreamState state,
                                   std::chrono::milliseconds limit = kWaitLimit);
+
+[[nodiscard]] bool wait_for_leases(const Rig& rig, std::uint32_t count);
 
 class Controller : public ::testing::Test {
  protected:

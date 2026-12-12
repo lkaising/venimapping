@@ -7,6 +7,7 @@
 //  Copyright (C) 2026 Logan Kaising.  All rights reserved.
 // -----------------------------------------------------------------------------
 
+#include <algorithm>
 #include <random>
 
 #include "acquisition_support/controller_test_access.hpp"
@@ -22,7 +23,6 @@ using namespace std::chrono_literals;
 // Long enough that the test sees the call in flight and calls shutdown() during it.
 constexpr std::chrono::milliseconds kBlockedCall{200};
 
-// Vary the delay before the competing calls in each run.
 void spin(int iterations)
 {
   std::atomic<int> count{0};
@@ -31,7 +31,6 @@ void spin(int iterations)
   }
 }
 
-// Through references, so the compiler sees no self-move when both name one Feed.
 void move_assign(Feed& target, Feed& source)
 {
   target = std::move(source);
@@ -63,6 +62,7 @@ void run_take_close_concurrent(int run)
   Gate go;
   std::optional<FrameResult> last;
   std::size_t frames = 0;
+  constexpr std::size_t kFrames = 4;
   LimitedThread consumer{[&] {
     go.pass();
     while (true) {
@@ -71,12 +71,12 @@ void run_take_close_concurrent(int run)
         last.emplace(std::move(taken));
         return;
       }
-      frames += taken->has_value() ? 1U : 0U;
+      frames += static_cast<std::size_t>(taken->has_value());
     }
   }};
   LimitedThread producer{[&] {
     go.pass();
-    for (int i = 0; i < 4; ++i) {
+    for (std::size_t i = 0; i < kFrames; ++i) {
       rig.source.inject(kFrameWidth, kFrameHeight);
     }
   }};
@@ -104,7 +104,7 @@ void run_take_close_concurrent(int run)
   stopper.join_within(kWaitLimit, "shutdown");
 
   EXPECT_TRUE(is_code(last, AcquisitionCode::kFeedClosed));
-  EXPECT_LE(frames, 4U);
+  EXPECT_LE(frames, kFrames);
   const ControllerStatus status = rig.status();
   EXPECT_EQ(status.state, StreamState::kShutDown);
   EXPECT_EQ(status.leases, 0U);
@@ -139,13 +139,12 @@ void run_shutdown_at(const SweepPoint& point)
   Rig rig;
   point.arm(rig);
   ASSERT_TRUE(rig.start());
-  std::optional<Expected<Feed>> result;
+  PendingResult<Feed> result;
   LimitedThread opener{[&] { result.emplace(rig.open()); }};
   ASSERT_TRUE(rig.gateway.wait_for_call(point.entry, kWaitLimit))
       << "the worker did not reach " << point.name;
 
-  LimitedThread stopper{[&] { rig.controller->shutdown(); }};
-  stopper.join_within(kWaitLimit, "shutdown");
+  shutdown_within_limit(*rig.controller);
   opener.join_within(kWaitLimit, "feed_open");
 
   ASSERT_TRUE(result.has_value());
@@ -163,8 +162,7 @@ void run_shutdown_at_last_release()
   feed->close();
   ASSERT_TRUE(rig.gateway.wait_for_call("stream_stop", kWaitLimit));
 
-  LimitedThread stopper{[&] { rig.controller->shutdown(); }};
-  stopper.join_within(kWaitLimit, "shutdown");
+  shutdown_within_limit(*rig.controller);
 
   EXPECT_EQ(count_entry(rig.gateway_calls(), "stream_stop"), 1U);
   expect_stopped_after_shutdown(rig);
@@ -214,28 +212,34 @@ TEST(ControllerStress, OptionValidation)
   constexpr double kInfinity = std::numeric_limits<double>::infinity();
   const std::vector<BadOptions> cases{
       {.name = "no allowed format",
-       .change = [](ControllerOptions& o) { o.profile.allowed_formats.clear(); }},
+       .change = [](ControllerOptions& options) { options.profile.allowed_formats.clear(); }},
       {.name = "an allowed format off the driver gate",
-       .change = [](ControllerOptions& o) { o.profile.allowed_formats = {"Mono8", "Mono10"}; },
+       .change =
+           [](ControllerOptions& options) {
+             options.profile.allowed_formats = {"Mono8", "Mono10"};
+           },
        .code = AcquisitionCode::kFormatNotStreamable},
       {.name = "a pixel format that is not allowed",
-       .change = [](ControllerOptions& o) { o.profile.pixel_format = "Mono12"; }},
+       .change = [](ControllerOptions& options) { options.profile.pixel_format = "Mono12"; }},
       {.name = "width 0",
-       .change = [](ControllerOptions& o) { o.profile.width = 0; }},
+       .change = [](ControllerOptions& options) { options.profile.width = 0; }},
       {.name = "a negative height",
-       .change = [](ControllerOptions& o) { o.profile.height = -1; }},
+       .change = [](ControllerOptions& options) { options.profile.height = -1; }},
       {.name = "no trigger mode",
-       .change = [](ControllerOptions& o) { o.profile.trigger_mode.clear(); }},
+       .change = [](ControllerOptions& options) { options.profile.trigger_mode.clear(); }},
       {.name = "frame rate 0",
-       .change = [](ControllerOptions& o) { o.profile.frame_rate_hz = 0.0; }},
+       .change = [](ControllerOptions& options) { options.profile.frame_rate_hz = 0.0; }},
       {.name = "a frame rate that is not a number",
-       .change = [kNan](ControllerOptions& o) { o.profile.frame_rate_hz = kNan; }},
+       .change = [kNan](ControllerOptions& options) { options.profile.frame_rate_hz = kNan; }},
       {.name = "a negative exposure",
-       .change = [](ControllerOptions& o) { o.profile.exposure_time_us = -1.0; }},
+       .change = [](ControllerOptions& options) { options.profile.exposure_time_us = -1.0; }},
       {.name = "an infinite exposure",
-       .change = [kInfinity](ControllerOptions& o) { o.profile.exposure_time_us = kInfinity; }},
+       .change =
+           [kInfinity](ControllerOptions& options) {
+             options.profile.exposure_time_us = kInfinity;
+           }},
       {.name = "a negative linger",
-       .change = [](ControllerOptions& o) { o.linger = -1ms; }},
+       .change = [](ControllerOptions& options) { options.linger = -1ms; }},
   };
 
   TestClock clock;
@@ -267,13 +271,7 @@ TEST(ControllerStress, DuplicateAndEmptyStart)
   EXPECT_EQ(rig.status().state, StreamState::kIdle);
 
   ASSERT_TRUE(rig.start());
-  std::atomic<bool> second_ran{false};
-  const auto second = rig.controller->start([&second_ran] {
-    second_ran.store(true);
-    return Expected<void>{};
-  });
-  EXPECT_TRUE(is_code(second, AcquisitionCode::kInvalidArgument)) << describe(second);
-  EXPECT_FALSE(second_ran.load());
+  expect_start_refused(*rig.controller, AcquisitionCode::kInvalidArgument);
 
   const auto feed = rig.open();
   EXPECT_TRUE(feed.has_value()) << describe(feed);
@@ -303,11 +301,10 @@ TEST(ControllerStress, EmptyFeedAndBadOptions)
   EXPECT_EQ(rig.status().leases, 1U);
 
   live.close();
-  ASSERT_TRUE(wait_for([&rig] { return rig.status().leases == 0U; }));
-  // The data plane refuses a capacity outside 1 to 4. The serial worker answers this
-  // refusal after the stop of the last release, so the log is complete here.
+  ASSERT_TRUE(wait_for_leases(rig, 0U));
+  // The two capacity refusals bracket expired requests on the serial worker.
   EXPECT_TRUE(is_code(rig.open(FeedOptions{.capacity = 0}), AcquisitionCode::kInvalidArgument));
-  const auto log_before = rig.gateway.calls();
+  auto expected_log = rig.gateway.calls();
   const std::size_t opened_before = rig.source.subscriptions_opened();
 
   EXPECT_TRUE(is_code(rig.open(FeedOptions{.deadline = 0ms}), AcquisitionCode::kDeadlinePassed));
@@ -318,9 +315,6 @@ TEST(ControllerStress, EmptyFeedAndBadOptions)
         << deadline.count() << " ms: " << describe(image);
   }
   EXPECT_TRUE(is_code(rig.open(FeedOptions{.capacity = 5}), AcquisitionCode::kInvalidArgument));
-  // The serial worker took the expired requests before it answered this refusal. Only the
-  // refused subscribe follows the earlier log.
-  auto expected_log = log_before;
   expected_log.emplace_back("source subscribe 5");
   EXPECT_EQ(rig.gateway.calls(), expected_log) << "an expired request caused a call";
   EXPECT_EQ(rig.source.subscriptions_opened(), opened_before);
@@ -334,6 +328,12 @@ TEST(ControllerStress, EmptyFeedAndBadOptions)
   }
   EXPECT_EQ(rig.source.subscriptions_opened(), opened_before);
   EXPECT_EQ(count_entry(rig.gateway_calls(), "stream_start"), 1U);
+}
+
+void expect_not_found(const ControllerStatus& status)
+{
+  EXPECT_TRUE(is_error(status.last_error, ErrorDomain::kDriver, fakes::kVmbErrorNotFound));
+  EXPECT_FALSE(status.last_reconciliation.has_value());
 }
 
 void run_minus3_at_stream_start()
@@ -350,16 +350,14 @@ void run_minus3_at_stream_start()
     const ControllerStatus status = rig.status();
     return status.leases == 0U && status.state == StreamState::kIdle;
   }));
-  ControllerStatus status = rig.status();
-  EXPECT_TRUE(is_error(status.last_error, ErrorDomain::kDriver, fakes::kVmbErrorNotFound));
-  EXPECT_FALSE(status.last_reconciliation.has_value());
+  expect_not_found(rig.status());
 
   const auto retry = rig.open();
   ASSERT_TRUE(retry.has_value()) << describe(retry);
   const auto calls = rig.gateway_calls();
   EXPECT_EQ(count_entry(calls, "stream_stop"), 0U);
   EXPECT_EQ(count_entry(calls, "stream_start"), 2U);
-  status = rig.status();
+  const ControllerStatus status = rig.status();
   EXPECT_EQ(status.state, StreamState::kStreaming);
   EXPECT_EQ(status.leases, 1U);
 }
@@ -384,16 +382,14 @@ void run_minus3_at_last_release()
   const auto retry = rig.open();
   ASSERT_TRUE(retry.has_value()) << describe(retry);
   EXPECT_EQ(count_entry(rig.gateway_calls(), "stream_stop"), 1U);
-  const ControllerStatus status = rig.status();
-  EXPECT_TRUE(is_error(status.last_error, ErrorDomain::kDriver, fakes::kVmbErrorNotFound));
-  EXPECT_FALSE(status.last_reconciliation.has_value());
+  expect_not_found(rig.status());
 }
 
 void run_minus3_at_shutdown()
 {
   Rig rig;
   ASSERT_TRUE(rig.start());
-  auto feed = rig.open();
+  const auto feed = rig.open();
   ASSERT_TRUE(feed.has_value()) << describe(feed);
   rig.gateway.script(GatewayMethod::kStreamStop,
                      {ScriptedResult::fail(fake_driver_error(fakes::kVmbErrorNotFound))});
@@ -403,8 +399,7 @@ void run_minus3_at_shutdown()
   EXPECT_EQ(count_entry(rig.gateway_calls(), "stream_stop"), 1U);
   const ControllerStatus status = rig.status();
   EXPECT_EQ(status.state, StreamState::kShutDown);
-  EXPECT_TRUE(is_error(status.last_error, ErrorDomain::kDriver, fakes::kVmbErrorNotFound));
-  EXPECT_FALSE(status.last_reconciliation.has_value());
+  expect_not_found(status);
 }
 
 TEST(ControllerStress, DriverNotFound)
@@ -438,8 +433,7 @@ TEST(ControllerStress, CreatedConcurrentShutdown)
   }
 }
 
-// ControlBlock::post_request() must notify worker_wake_ inside mutex_ and Impl::open()
-// must pin ControlBlock across post_request(), or the destructor frees ControlBlock first.
+// Pin ControlBlock through post_request and notify under its lock before destruction.
 constexpr int kDestroyDuringPostRuns = 10000;
 
 TEST(ControllerStress, DestroyDuringPost)
@@ -448,7 +442,7 @@ TEST(ControllerStress, DestroyDuringPost)
     Rig rig;
     ASSERT_NE(rig.controller, nullptr);
     AcquisitionController* const controller = rig.controller.get();
-    std::optional<Expected<Feed>> result;
+    PendingResult<Feed> result;
     std::jthread caller{[&] { result.emplace(controller->feed_open(FeedOptions{})); }};
     spin_until(
         [controller] { return detail::ControllerTestAccess::queued_requests(*controller) == 1U; },
@@ -491,13 +485,13 @@ TEST(ControllerStress, CloseVsOpenRace)
     watcher.join();
 
     EXPECT_LE(most_leases, 1U) << "run " << run;
-    two_leases += most_leases > 1U ? 1 : 0;
+    two_leases += static_cast<int>(most_leases > 1U);
     if (!second.has_value()) {
       EXPECT_TRUE(is_code(second, AcquisitionCode::kRequestBusy)) << describe(second);
       ++busy;
       continue;
     }
-    attached += count_entry(rig.gateway_calls(), "stream_start") == 1U ? 1 : 0;
+    attached += static_cast<int>(count_entry(rig.gateway_calls(), "stream_start") == 1U);
   }
   EXPECT_EQ(two_leases, 0) << "status() showed two leases in " << two_leases << " of "
                            << kCloseOpenRuns << " runs";
@@ -511,8 +505,8 @@ TEST(ControllerStress, RecoveryChecksShutdown)
   EXPECT_EQ(detail::check_point(nullptr, true), detail::CheckPoint::kShutdown);
   EXPECT_EQ(detail::check_point(nullptr, false), detail::CheckPoint::kContinue);
 
-  const auto now = std::chrono::steady_clock::now();
-  detail::RequestState pending{detail::LeaseKind::kFeed, 1, now + std::chrono::hours{1}};
+  const auto now = SteadyClock::now();
+  detail::RequestState pending{detail::LeaseKind::kFeed, 1, now + 1h};
   EXPECT_EQ(detail::check_point(&pending, true), detail::CheckPoint::kShutdown);
   EXPECT_EQ(detail::check_point(&pending, false), detail::CheckPoint::kContinue);
 
@@ -525,7 +519,6 @@ TEST(ControllerStress, RecoveryChecksShutdown)
   EXPECT_EQ(detail::check_point(&expired, false), detail::CheckPoint::kExpired);
 }
 
-// A refused selector write leaves TriggerMode targeting AcquisitionStart.
 TEST(ControllerStress, TriggerSelectorDriverRefusalSkipsMode)
 {
   Rig rig;
@@ -545,7 +538,6 @@ TEST(ControllerStress, TriggerSelectorDriverRefusalSkipsMode)
   EXPECT_EQ(status.state, StreamState::kStreaming);
 }
 
-// A timed-out selector write can still reach the camera.
 TEST(ControllerStress, TriggerSelectorTimeoutContinues)
 {
   Rig rig;
@@ -614,7 +606,6 @@ TEST(ControllerStress, WedgeMessageNamesBothErrors)
   EXPECT_EQ(refused.error().text(), wedged.text());
 }
 
-// An applied timeout can leave a live stream behind kWedged.
 TEST(ControllerStress, ShutdownFalseWedgeStopsStream)
 {
   Rig rig;
@@ -645,12 +636,11 @@ TEST(ControllerStress, ShutdownDuringReconciliation)
                      std::vector<ScriptedResult>(3, ScriptedResult::fail(fake_gateway_timeout())));
   rig.gateway.delay(GatewayMethod::kStreamStop, kBlockedCall);
   ASSERT_TRUE(rig.start());
-  std::optional<Expected<Feed>> result;
+  PendingResult<Feed> result;
   LimitedThread opener{[&] { result.emplace(rig.open()); }};
   ASSERT_TRUE(rig.gateway.wait_for_call("stream_stop", kWaitLimit));
 
-  LimitedThread stopper{[&] { rig.controller->shutdown(); }};
-  stopper.join_within(kWaitLimit, "shutdown");
+  shutdown_within_limit(*rig.controller);
   opener.join_within(kWaitLimit, "feed_open");
 
   EXPECT_TRUE(is_code(result, AcquisitionCode::kFeedClosed));
@@ -661,7 +651,6 @@ TEST(ControllerStress, ShutdownDuringReconciliation)
                        fakes::kGatewayResponseTimeout));
 }
 
-// A driver stuck in kStarting refuses each stop with -15.
 TEST(ControllerStress, ShutdownTrueWedgeKeepsLastError)
 {
   Rig rig;
@@ -693,7 +682,6 @@ struct ColdFailure {
   std::size_t starts_after_retry = 1;
 };
 
-// A spurious stop consumes the scripted timeout and can wedge the retry.
 void run_cold_start_failure(const ColdFailure& failure)
 {
   Rig rig;
@@ -708,9 +696,9 @@ void run_cold_start_failure(const ColdFailure& failure)
   std::jthread watcher{[&](const std::stop_token& stop) {
     while (!stop.stop_requested()) {
       const ControllerStatus status = rig.status();
-      lease_seen += status.leases > 0U ? 1 : 0;
-      outage_seen += status.state == StreamState::kOutage ? 1 : 0;
-      wedge_seen += status.state == StreamState::kWedged ? 1 : 0;
+      lease_seen += static_cast<int>(status.leases > 0U);
+      outage_seen += static_cast<int>(status.state == StreamState::kOutage);
+      wedge_seen += static_cast<int>(status.state == StreamState::kWedged);
     }
   }};
   const auto failed = rig.open();
@@ -738,12 +726,15 @@ void run_cold_start_failure(const ColdFailure& failure)
 
 TEST(ControllerStress, ColdStartFailureMatrix)
 {
-  const auto slow_failing_read = [](const Error& error) {
-    return [error](Rig& rig) {
+  const auto slow_failing_read = [](Error error) {
+    return [error = std::move(error)](Rig& rig) {
       rig.gateway.delay(GatewayMethod::kFeatureEnumGet, "PixelFormat", kSlowRead);
       rig.gateway.script(GatewayMethod::kFeatureEnumGet, "PixelFormat",
                          {ScriptedResult::fail(error)});
     };
+  };
+  const auto not_found = [](const Expected<Feed>& result) {
+    return is_driver(result, fakes::kVmbErrorNotFound);
   };
   const std::vector<ColdFailure> failures{
       {.name = "a readback timeout",
@@ -755,10 +746,7 @@ TEST(ControllerStress, ColdStartFailureMatrix)
            }},
       {.name = "a readback -3",
        .arm = slow_failing_read(fake_driver_error(fakes::kVmbErrorNotFound)),
-       .failed_as_expected =
-           [](const Expected<Feed>& result) {
-             return is_driver(result, fakes::kVmbErrorNotFound);
-           }},
+       .failed_as_expected = not_found},
       {.name = "a match timeout",
        .arm = [](Rig& rig) { rig.source.set_matched_publishers(0); },
        .failed_as_expected =
@@ -774,8 +762,7 @@ TEST(ControllerStress, ColdStartFailureMatrix)
                  GatewayMethod::kStreamStart,
                  {ScriptedResult::fail(fake_driver_error(fakes::kVmbErrorNotFound))});
            },
-       .failed_as_expected =
-           [](const Expected<Feed>& result) { return is_driver(result, fakes::kVmbErrorNotFound); },
+       .failed_as_expected = not_found,
        .starts_after_retry = 2},
   };
   for (const ColdFailure& failure : failures) {
@@ -786,10 +773,8 @@ TEST(ControllerStress, ColdStartFailureMatrix)
 
 constexpr std::uint32_t kChaosSeed = 20261207;
 constexpr int kChaosRounds = 8;
-// Wall time of the churn in one round. No check reads a time.
 constexpr std::chrono::milliseconds kChaosChurn{150};
-// A round takes about 250 ms, and a quiet round about 1 s more. The limit allows a slow
-// sanitizer build.
+// Allow sanitizer overhead and the extra quiet phase within each round.
 constexpr std::chrono::milliseconds kChaosRoundLimit{20000};
 // Enough attempts to use up the faults that stay queued after the fault thread stops.
 constexpr int kQuietOpenAttempts = 40;
@@ -802,20 +787,15 @@ struct ChaosRound {
   explicit ChaosRound(ControllerOptions options) : rig{std::move(options)} {}
 
   Rig rig;
-  // Set after a shutdown() call returned. A later call must then see a closed controller.
   std::atomic<bool> shut_down{false};
   std::atomic<int> state_after_shutdown{0};
-  // One feed and one get image can each hold a lease.
   std::atomic<int> leases_over_two{0};
-  // Live feed slots across both churn threads. A slot leaves the count before its close, so
-  // the count never runs ahead of the leases that the controller holds.
   std::atomic<int> live_feeds{0};
   std::atomic<int> feeds_over_one{0};
   std::atomic<int> open_after_shutdown{0};
   std::atomic<int> take_after_shutdown{0};
   std::atomic<int> image_after_shutdown{0};
-  // A get image lease ends before its call returns, and the worker reads the next R after
-  // that release. So two results with one receive_seq show two get image leases at once.
+  // Release precedes the next cutoff, so two image leases must never return one sequence.
   std::mutex image_mutex;
   std::vector<std::uint64_t> image_seqs;
   std::atomic<int> images_over_one{0};
@@ -839,33 +819,38 @@ void leave_live_count(ChaosRound& round, FeedSlot& slot)
   }
 }
 
+[[nodiscard]] std::size_t chaos_capacity(int roll) noexcept
+{
+  if (roll == 0) {
+    return 0U;
+  }
+  if (roll == 15) {
+    return 5U;
+  }
+  return static_cast<std::size_t>(1 + roll % 4);
+}
+
 void open_chaos_feed(ChaosRound& round,
                      FeedSlot& slot,
                      std::mt19937& random,
                      bool closed_before)
 {
-  const int roll = pick(random, 0, 15);
-  std::size_t capacity = 0;
-  if (roll == 15) {
-    capacity = 5U;
-  } else if (roll != 0) {
-    capacity = static_cast<std::size_t>(1 + (roll % 4));
-  }
   const FeedOptions options{
-      .capacity = capacity,
+      .capacity = chaos_capacity(pick(random, 0, 15)),
       .deadline = std::chrono::milliseconds{pick(random, -1, 200)}};
   auto opened = round.rig.controller->feed_open(options);
   if (closed_before && !is_code(opened, AcquisitionCode::kFeedClosed)) {
     ++round.open_after_shutdown;
   }
-  if (opened) {
-    if (round.live_feeds.fetch_add(1) + 1 > 1) {
-      ++round.feeds_over_one;
-    }
-    leave_live_count(round, slot);
-    slot.feed = std::move(*opened);
-    slot.live = true;
+  if (!opened) {
+    return;
   }
+  if (round.live_feeds.fetch_add(1) > 0) {
+    ++round.feeds_over_one;
+  }
+  leave_live_count(round, slot);
+  slot.feed = std::move(*opened);
+  slot.live = true;
 }
 
 void chaos_get_image(ChaosRound& round, std::mt19937& random, bool closed_before)
@@ -875,13 +860,30 @@ void chaos_get_image(ChaosRound& round, std::mt19937& random, bool closed_before
   if (closed_before && !is_code(image, AcquisitionCode::kFeedClosed)) {
     ++round.image_after_shutdown;
   }
-  if (image) {
-    const std::uint64_t seq = image->receive_seq();
-    const std::lock_guard lock{round.image_mutex};
-    if (std::ranges::find(round.image_seqs, seq) != round.image_seqs.end()) {
-      ++round.images_over_one;
-    }
-    round.image_seqs.push_back(seq);
+  if (!image) {
+    return;
+  }
+  const std::uint64_t seq = image->receive_seq();
+  const std::lock_guard lock{round.image_mutex};
+  if (std::ranges::contains(round.image_seqs, seq)) {
+    ++round.images_over_one;
+  }
+  round.image_seqs.push_back(seq);
+}
+
+void take_chaos_feed(ChaosRound& round,
+                     FeedSlot& slot,
+                     std::mt19937& random,
+                     bool closed_before,
+                     bool wait)
+{
+  if (!slot.feed) {
+    return;
+  }
+  const auto taken = wait ? slot.feed->take(std::chrono::milliseconds{pick(random, 0, 10)})
+                          : slot.feed->try_take();
+  if (closed_before && !is_code(taken, AcquisitionCode::kFeedClosed)) {
+    ++round.take_after_shutdown;
   }
 }
 
@@ -901,14 +903,7 @@ void churn_feeds(const std::stop_token& stop, ChaosRound& round, std::uint32_t s
         break;
       case 2:
       case 3:
-        if (slot.feed) {
-          const auto taken = operation == 2
-                                 ? slot.feed->take(std::chrono::milliseconds{pick(random, 0, 10)})
-                                 : slot.feed->try_take();
-          if (closed_before && !is_code(taken, AcquisitionCode::kFeedClosed)) {
-            ++round.take_after_shutdown;
-          }
-        }
+        take_chaos_feed(round, slot, random, closed_before, operation == 2);
         break;
       case 4:
         if (slot.feed) {
@@ -922,7 +917,6 @@ void churn_feeds(const std::stop_token& stop, ChaosRound& round, std::uint32_t s
         }
         break;
       case 6:
-        // The move assignment closes the Feed in slot 0 first.
         leave_live_count(round, feeds.at(0));
         feeds.at(0).feed = std::move(feeds.at(1).feed);
         feeds.at(0).live = std::exchange(feeds.at(1).live, false);
@@ -936,7 +930,6 @@ void churn_feeds(const std::stop_token& stop, ChaosRound& round, std::uint32_t s
         break;
     }
   }
-  // The other churn thread can open a feed as soon as these slots release theirs.
   for (auto& slot : feeds) {
     leave_live_count(round, slot);
   }
@@ -989,7 +982,6 @@ void inject_faults(const std::stop_token& stop, ChaosRound& round, std::uint32_t
       {.method = GatewayMethod::kFeatureEnumGet,
        .feature = "PixelFormat",
        .result = driver_fail(fakes::kVmbErrorNotFound)},
-      // Silence checks, polls, and the wedge change signal read these.
       {.method = GatewayMethod::kConnectionStatus,
        .feature = {},
        .result = ScriptedResult::returns(false)},
@@ -1006,8 +998,7 @@ void inject_faults(const std::stop_token& stop, ChaosRound& round, std::uint32_t
   std::mt19937 random{seed};
   FakeCameraGateway& gateway = round.rig.gateway;
   while (!stop.stop_requested()) {
-    // Stop faults are rare, because two in a row wedge the controller for the rest of the round.
-    switch (const int fault = pick(random, 0, 19); fault) {
+    switch (const int fault = pick(random, 0, 19)) {
       case 13:
       case 14:
         gateway.set_float("ExposureTime", 5000.0);
@@ -1048,8 +1039,6 @@ void watch_status(const std::stop_token& stop, ChaosRound& round)
   }
 }
 
-// Silence with a held feed and no frames reaches connection_status, and so does a wedge
-// poll. Either call takes a scripted connection fault from the queue.
 void run_quiet_phase(Rig& rig)
 {
   // Two more results keep the queue long enough for the first call and one poll.
@@ -1062,20 +1051,18 @@ void run_quiet_phase(Rig& rig)
     if (opened) {
       held = std::move(*opened);
     } else if (is_code(opened, AcquisitionCode::kStreamWedged)) {
-      // A wedge polls with no lease.
       break;
     }
   }
   ASSERT_TRUE(rig.gateway.wait_for_call_count("connection_status", calls_before + 1,
                                               kQuietCallLimit))
       << "no silence check or poll used a scripted connection fault";
-  // The state changes after the reply. Silence always leaves kStreaming.
-  StreamState state = rig.status().state;
+  // The fake logs the call before the worker publishes its new state.
+  StreamState state{};
   EXPECT_TRUE(wait_for([&rig, &state] {
     state = rig.status().state;
     return state != StreamState::kStreaming;
   }));
-  // A poll state polls again within 250 ms, so a scripted poll result also gets used.
   if (state == StreamState::kOutage || state == StreamState::kConnectionUnknown ||
       state == StreamState::kWedged) {
     EXPECT_TRUE(rig.gateway.wait_for_call_count("connection_status", calls_before + 2,
@@ -1084,12 +1071,25 @@ void run_quiet_phase(Rig& rig)
   }
 }
 
+void expect_chaos_results(const ChaosRound& round)
+{
+  EXPECT_EQ(round.state_after_shutdown.load(), 0) << "a status left kShutDown";
+  EXPECT_EQ(round.leases_over_two.load(), 0) << "a status showed more than two leases";
+  EXPECT_EQ(round.feeds_over_one.load(), 0) << "two feeds were open at once";
+  EXPECT_EQ(round.live_feeds.load(), 0) << "a feed slot stayed in the count after thread exit";
+  EXPECT_EQ(round.open_after_shutdown.load(), 0) << "a feed_open after shutdown did not fail";
+  EXPECT_EQ(round.take_after_shutdown.load(), 0) << "a take after shutdown did not fail";
+  EXPECT_EQ(round.image_after_shutdown.load(), 0) << "a get_image after shutdown did not fail";
+  EXPECT_EQ(round.images_over_one.load(), 0) << "two get_image calls returned one frame";
+  const ControllerStatus status = round.rig.status();
+  EXPECT_EQ(status.state, StreamState::kShutDown);
+  EXPECT_EQ(status.leases, 0U);
+}
+
 void run_chaos_round(int index)
 {
   const std::uint32_t seed = kChaosSeed + (static_cast<std::uint32_t>(index) * 16U);
   std::mt19937 random{seed};
-  // Alternate rounds linger, so the release, linger, and attach paths meet the faults. Each
-  // linger round also ends quiet, so the scripted connection faults reach the worker.
   const bool quiet = index % 2 == 1;
   ChaosRound round{quiet ? options_with_linger(kChaosLinger) : phase1_options()};
   ASSERT_NE(round.rig.controller, nullptr);
@@ -1107,7 +1107,6 @@ void run_chaos_round(int index)
       round.rig.controller->shutdown();
       round.shut_down.store(true);
     };
-    // A quiet round needs a running controller after the churn.
     if (!quiet && pick(random, 0, 1) == 1) {
       stoppers.emplace_back(stop_after, std::chrono::milliseconds{pick(random, 0, 15)});
       stoppers.emplace_back(stop_after, std::chrono::milliseconds{pick(random, 0, 15)});
@@ -1118,7 +1117,7 @@ void run_chaos_round(int index)
         << describe(started);
     std::this_thread::sleep_for(kChaosChurn);
     if (quiet) {
-      // The churn, the frames, and new faults stop. The destructors join each thread.
+      // Join users before silence so no new frame or fault can interrupt the quiet phase.
       users.clear();
       ASSERT_NO_FATAL_FAILURE(run_quiet_phase(round.rig));
     }
@@ -1129,27 +1128,14 @@ void run_chaos_round(int index)
     // The churn threads can miss the time after shutdown, so each round makes this call.
     const auto late_image = round.rig.controller->get_image(GetImageOptions{});
     EXPECT_TRUE(is_code(late_image, AcquisitionCode::kFeedClosed)) << describe(late_image);
-    // The users keep calling into the shut-down controller for a short time.
     std::this_thread::sleep_for(20ms);
   }
-  // Each thread that used the controller has joined, so it can go away after this.
-  EXPECT_EQ(round.state_after_shutdown.load(), 0) << "a status left kShutDown";
-  EXPECT_EQ(round.leases_over_two.load(), 0) << "a status showed more than two leases";
-  EXPECT_EQ(round.feeds_over_one.load(), 0) << "two feeds were open at once";
-  EXPECT_EQ(round.live_feeds.load(), 0) << "a feed slot stayed in the count after thread exit";
-  EXPECT_EQ(round.open_after_shutdown.load(), 0) << "a feed_open after shutdown did not fail";
-  EXPECT_EQ(round.take_after_shutdown.load(), 0) << "a take after shutdown did not fail";
-  EXPECT_EQ(round.image_after_shutdown.load(), 0) << "a get_image after shutdown did not fail";
-  EXPECT_EQ(round.images_over_one.load(), 0) << "two get_image calls returned one frame";
-  const ControllerStatus status = round.rig.status();
-  EXPECT_EQ(status.state, StreamState::kShutDown);
-  EXPECT_EQ(status.leases, 0U);
+  expect_chaos_results(round);
 }
 
 TEST(ControllerStress, RandomizedChaos)
 {
   for (int index = 0; index < kChaosRounds; ++index) {
-    // A stuck call fails the round at this join limit, and does not hang the test.
     LimitedThread round_thread{[index] {
       SCOPED_TRACE(std::format("round {}", index));
       run_chaos_round(index);
@@ -1165,25 +1151,48 @@ constexpr std::chrono::milliseconds kImageRaceDeadline{5000};
 
 struct ImageRaceCall {
   std::atomic<bool> returned{false};
-  std::optional<Expected<ImageFrame>> result;
+  PendingResult<ImageFrame> result;
 };
+
+void begin_shutdown(AcquisitionController& controller, std::optional<LimitedThread>& stopper)
+{
+  stopper.emplace([&controller] { controller.shutdown(); });
+  // kShutDown shows that shutdown() has pinned the control block, so destruction may overlap.
+  spin_until([&controller] { return controller.status().state == StreamState::kShutDown; },
+             "the kShutDown status");
+}
+
+void expect_image_race_results(const ImageRaceCall& first,
+                               const ImageRaceCall& second,
+                               bool require_closed)
+{
+  ASSERT_TRUE(first.result.has_value());
+  EXPECT_TRUE(is_code(*first.result, AcquisitionCode::kFeedClosed)) << describe(*first.result);
+  ASSERT_TRUE(second.result.has_value());
+  // With kShutDown seen before the gate opened, the queued second request cannot meet a lease.
+  if (require_closed) {
+    EXPECT_TRUE(is_code(*second.result, AcquisitionCode::kFeedClosed))
+        << describe(*second.result);
+  } else {
+    EXPECT_TRUE(is_code(*second.result, AcquisitionCode::kFeedClosed) ||
+                is_code(*second.result, AcquisitionCode::kRequestBusy))
+        << describe(*second.result);
+  }
+}
 
 void run_get_image_shutdown_destroy(int run)
 {
-  // Even runs race a request that the worker still runs, odd runs a caller inside take.
   const bool pending = run % 2 == 0;
-  // Half of the runs overlap a shutdown() on another thread with the destructor.
   const bool explicit_shutdown = (run / 2) % 2 == 0;
   Rig rig;
-  // The first request stays in stream_start until the teardown has begun, so both
-  // requests are still with the worker when the teardown starts.
+  // Hold the first start until teardown begins with the second request queued.
   const auto start_gate = std::make_shared<Gate>();
   if (pending) {
     rig.gateway.on_stream_start(
         [start_gate] { start_gate->pass(kWaitLimit, "the stream_start gate did not open"); });
   }
   ASSERT_TRUE(rig.start());
-  std::optional<Expected<Feed>> warm;
+  PendingResult<Feed> warm;
   if (!pending) {
     warm.emplace(rig.open());
     ASSERT_TRUE(warm->has_value()) << describe(*warm);
@@ -1200,12 +1209,10 @@ void run_get_image_shutdown_destroy(int run)
   if (pending) {
     ASSERT_TRUE(rig.gateway.wait_for_call("stream_start", kWaitLimit));
   } else {
-    // The warm feed is subscription 0, so the get_image takes on subscription 1.
     ASSERT_TRUE(rig.source.wait_for_take_calls(1, 1, kWaitLimit));
   }
   LimitedThread second_caller{[&] { call(second); }};
   if (pending) {
-    // The worker waits in stream_start, so the second request stays in the queue.
     spin_until(
         [controller] { return detail::ControllerTestAccess::queued_requests(*controller) == 1U; },
         "the queued second get_image");
@@ -1222,10 +1229,7 @@ void run_get_image_shutdown_destroy(int run)
 
   std::optional<LimitedThread> stopper;
   if (explicit_shutdown) {
-    stopper.emplace([controller] { controller->shutdown(); });
-    // kShutDown shows that shutdown() has pinned the control block, so destruction may overlap.
-    spin_until([controller] { return controller->status().state == StreamState::kShutDown; },
-               "the kShutDown status");
+    begin_shutdown(*controller, stopper);
   }
   std::atomic<bool> tearing_down{false};
   LimitedThread destroyer{[&rig, &tearing_down] {
@@ -1244,19 +1248,7 @@ void run_get_image_shutdown_destroy(int run)
     stopper->join_within(kWaitLimit, "shutdown");
   }
 
-  // No frame arrives, so shutdown is the only way for the first call to end in time.
-  ASSERT_TRUE(first.result.has_value());
-  EXPECT_TRUE(is_code(*first.result, AcquisitionCode::kFeedClosed)) << describe(*first.result);
-  ASSERT_TRUE(second.result.has_value());
-  // With kShutDown seen before the gate opened, the queued second request cannot meet a lease.
-  if (pending && explicit_shutdown) {
-    EXPECT_TRUE(is_code(*second.result, AcquisitionCode::kFeedClosed))
-        << describe(*second.result);
-  } else {
-    EXPECT_TRUE(is_code(*second.result, AcquisitionCode::kFeedClosed) ||
-                is_code(*second.result, AcquisitionCode::kRequestBusy))
-        << describe(*second.result);
-  }
+  expect_image_race_results(first, second, pending && explicit_shutdown);
 }
 
 TEST(ControllerStress, GetImageShutdownDestroyRace)
@@ -1279,9 +1271,8 @@ constexpr std::chrono::milliseconds kClampedQuietTime{400};
 
 void expect_silence_threshold(const SilenceCase& silence)
 {
-  Rig rig{options_at_rate(silence.frame_rate_hz)};
-  rig.gateway.set_float("AcquisitionFrameRate", silence.frame_rate_hz);
-  // The only frame arrives before the reply, so silence starts at the feed_open return.
+  Rig rig{silence.frame_rate_hz};
+  // The frame precedes the reply, so the return time only estimates the silence start.
   rig.gateway.on_stream_start([&rig] { rig.source.inject(kFrameWidth, kFrameHeight); });
   ASSERT_TRUE(rig.start());
   const auto feed = rig.open();
@@ -1289,7 +1280,6 @@ void expect_silence_threshold(const SilenceCase& silence)
   ASSERT_TRUE(feed.has_value()) << describe(feed);
 
   if (!silence.threshold) {
-    // An overflowed threshold would fire at the first tick.
     EXPECT_FALSE(rig.gateway.wait_for_call("connection_status", kClampedQuietTime))
         << "a clamped threshold fired";
     return;
@@ -1300,8 +1290,6 @@ void expect_silence_threshold(const SilenceCase& silence)
   const auto elapsed = SteadyClock::now() - opened_at;
   EXPECT_GE(elapsed, expected - kTolerance) << "silence fired early";
   EXPECT_LE(elapsed, expected + kSilenceLateMargin) << "silence fired late";
-  // A corrective write needs a stop before silence. The matching fake rate makes none. The
-  // stall cycle can add its own stop after the silence.
   const auto calls = rig.gateway_calls();
   const auto silence_at = find_entry(calls, "connection_status");
   const auto first_stop = find_entry(calls, "stream_stop");
@@ -1312,7 +1300,7 @@ void expect_silence_threshold(const SilenceCase& silence)
 
 TEST(ControllerStress, SilenceThresholdScaling)
 {
-  // max(250 ms, 5 frame periods): the floor at 60 Hz and 30 Hz, 5 periods at 10 Hz and 8 Hz.
+  // Section 8 uses the greater of 250 ms and five frame periods.
   const std::vector<SilenceCase> cases{
       {.frame_rate_hz = 60.0, .threshold = 250ms},
       {.frame_rate_hz = 30.0, .threshold = 250ms},
@@ -1320,7 +1308,6 @@ TEST(ControllerStress, SilenceThresholdScaling)
       {.frame_rate_hz = 8.0, .threshold = 625ms},
       {.frame_rate_hz = 1e-12, .threshold = std::nullopt},
   };
-  // Each rig is independent, so the cases run at once to save time.
   std::vector<std::unique_ptr<LimitedThread>> runs;
   runs.reserve(cases.size());
   for (const SilenceCase& silence : cases) {
@@ -1338,30 +1325,29 @@ TEST(ControllerStress, SilenceThresholdScaling)
 constexpr std::chrono::milliseconds kRaceLinger{20};
 constexpr int kLingerRaceRuns = 12;
 constexpr std::chrono::milliseconds kRaceFramePeriod{2};
-// Run n waits n steps after the last release: 0 to 33 ms, before, at, and after the deadline.
+// Offsets of 18 and 21 ms bracket the 20 ms linger.
 constexpr std::chrono::milliseconds kRaceStep{3};
 
-[[nodiscard]] std::chrono::milliseconds race_offset(int run)
+void release_for_linger(Rig& rig, std::chrono::milliseconds offset)
 {
-  return kRaceStep * run;
+  ASSERT_TRUE(rig.start());
+  {
+    const auto feed = rig.open();
+    ASSERT_TRUE(feed.has_value()) << describe(feed);
+  }
+  // The release count is the point where the worker starts the linger.
+  ASSERT_TRUE(wait_for_leases(rig, 0U));
+  std::this_thread::sleep_for(offset);
+  if (offset > kRaceLinger) {
+    ASSERT_TRUE(rig.gateway.wait_for_call("stream_stop", kWaitLimit)) << "the linger did not end";
+  }
 }
 
-// After the deadline, the test waits for the linger stop, so the expired side always runs.
-[[nodiscard]] bool after_linger(int run)
-{
-  return race_offset(run) > kRaceLinger;
-}
-
-// Half of the runs overlap a shutdown() on another thread with the destructor.
 void tear_down(Rig& rig, bool explicit_shutdown)
 {
-  AcquisitionController* const controller = rig.controller.get();
   std::optional<LimitedThread> stopper;
   if (explicit_shutdown) {
-    stopper.emplace([controller] { controller->shutdown(); });
-    // kShutDown shows that shutdown() has pinned the control block, so destruction may overlap.
-    spin_until([controller] { return controller->status().state == StreamState::kShutDown; },
-               "the kShutDown status");
+    begin_shutdown(*rig.controller, stopper);
   }
   LimitedThread destroyer{[&rig] { rig.controller.reset(); }};
   destroyer.join_within(kWaitLimit, "the controller destructor");
@@ -1371,50 +1357,32 @@ void tear_down(Rig& rig, bool explicit_shutdown)
   EXPECT_EQ(rig.gateway.stream_state(), FakeStreamState::kStopped);
 }
 
-// Scenario 1: the linger deadline races a new feed_open or get_image.
 void run_linger_vs_request(int run)
 {
   Rig rig{options_with_linger(kRaceLinger)};
   rig.gateway.on_stream_start([&rig] { rig.source.inject(kFrameWidth, kFrameHeight); });
-  ASSERT_TRUE(rig.start());
-  {
-    const auto feed = rig.open();
-    ASSERT_TRUE(feed.has_value()) << describe(feed);
-  }
-  // The release count is the point where the worker starts the linger.
-  ASSERT_TRUE(wait_for([&rig] { return rig.status().leases == 0U; }));
-  std::this_thread::sleep_for(race_offset(run));
-  if (after_linger(run)) {
-    ASSERT_TRUE(rig.gateway.wait_for_call("stream_stop", kWaitLimit)) << "the linger did not end";
-  }
+  const auto offset = kRaceStep * run;
+  ASSERT_NO_FATAL_FAILURE(release_for_linger(rig, offset));
   if (run % 2 == 0) {
     const auto again = rig.open();
     ASSERT_TRUE(again.has_value()) << describe(again);
   } else {
     // A warm attach needs a frame after R. A cold start gets one from on_stream_start.
     std::atomic<bool> feeding{true};
-    LimitedThread camera{[&rig, &feeding] {
-      const auto give_up = SteadyClock::now() + kWaitLimit;
-      while (feeding.load() && SteadyClock::now() < give_up) {
-        rig.source.inject(kFrameWidth, kFrameHeight);
-        std::this_thread::sleep_for(kRaceFramePeriod);
-      }
-    }};
+    LimitedThread camera{[&rig, &feeding] { feed_frames(rig, feeding, kRaceFramePeriod); }};
     const auto image = rig.get_image(GetImageOptions{.deadline = 1000ms});
     feeding.store(false);
     camera.join_within(kWaitLimit, "the frame thread");
     ASSERT_TRUE(image.has_value()) << describe(image);
   }
-  // Each lease is gone, so the linger ends in a confirmed stop.
   ASSERT_TRUE(wait_for([&rig] {
     const ControllerStatus status = rig.status();
     return status.leases == 0U && status.state == StreamState::kIdle;
   }));
   EXPECT_EQ(rig.gateway.stream_state(), FakeStreamState::kStopped);
-  // A warm attach makes no second start. A cold start must follow the stop of the linger.
   const auto log = rig.gateway_calls();
   const std::size_t starts = count_entry(log, "stream_start");
-  if (after_linger(run)) {
+  if (offset > kRaceLinger) {
     EXPECT_EQ(starts, 2U) << "a request after the linger stop did not start the stream";
   }
   ASSERT_GE(starts, 1U);
@@ -1428,26 +1396,15 @@ void run_linger_vs_request(int run)
   }
 }
 
-// Scenario 2: the linger deadline races shutdown() and the destructor.
 void run_linger_vs_shutdown(int run)
 {
   Rig rig{options_with_linger(kRaceLinger)};
-  ASSERT_TRUE(rig.start());
-  {
-    const auto feed = rig.open();
-    ASSERT_TRUE(feed.has_value()) << describe(feed);
-  }
-  ASSERT_TRUE(wait_for([&rig] { return rig.status().leases == 0U; }));
-  std::this_thread::sleep_for(race_offset(run));
-  if (after_linger(run)) {
-    ASSERT_TRUE(rig.gateway.wait_for_call("stream_stop", kWaitLimit)) << "the linger did not end";
-  }
+  const auto offset = kRaceStep * run;
+  ASSERT_NO_FATAL_FAILURE(release_for_linger(rig, offset));
   ASSERT_NO_FATAL_FAILURE(tear_down(rig, run % 2 == 0));
-  // A confirmed linger stop leaves no stop for shutdown, and an earlier shutdown ends the linger.
   EXPECT_EQ(count_entry(rig.gateway_calls(), "stream_stop"), 1U);
 }
 
-// Scenario 3: teardown while the kOutage poll runs or waits.
 void run_shutdown_in_outage(bool in_call)
 {
   constexpr std::size_t kNotTrue = 40;
@@ -1467,11 +1424,9 @@ void run_shutdown_in_outage(bool in_call)
   EXPECT_EQ(count_entry(rig.gateway_calls(), "stream_stop"), 1U);
 }
 
-// Scenario 4: teardown during the kWedged poll or its confirmation stop.
 void run_shutdown_in_wedge(bool in_confirmation)
 {
   Rig rig;
-  // The applied timeout leaves the fake stream active, so only a later stop can stop it.
   rig.gateway.script(GatewayMethod::kStreamStart,
                      {ScriptedResult::fail_applied(fake_gateway_timeout())});
   rig.gateway.script(GatewayMethod::kStreamStop,
@@ -1490,26 +1445,22 @@ void run_shutdown_in_wedge(bool in_confirmation)
     ASSERT_TRUE(rig.gateway.wait_for_call_count("stream_stop", 2, kWaitLimit))
         << "no confirmation stop";
   } else {
-    // The teardown starts while the first wedge poll is in its call.
     ASSERT_TRUE(rig.gateway.wait_for_call("connection_status", kWaitLimit));
   }
   ASSERT_NO_FATAL_FAILURE(tear_down(rig, in_confirmation));
-  // The reconciliation stop, then one confirmation stop or one shutdown stop. A confirmed
-  // stop leaves no stop for shutdown.
+  // After reconciliation, confirmation and shutdown share one remaining stop.
   const auto log = rig.gateway_calls();
   EXPECT_EQ(count_entry(log, "stream_stop"), 2U);
   EXPECT_EQ(count_entry(log, "stream_start"), 1U) << "the teardown ran a recovery start";
 }
 
-// Scenario 5: teardown during the one stall cycle.
 struct StallPoint {
   std::string_view name;
   std::function<void(Rig&)> arm;
   std::string entry;
   std::size_t count = 1;
-  // The gateway calls after the blocked call. The next check point stops the cycle, so only
-  // a shutdown stop of an unconfirmed stream can follow.
-  std::vector<std::string> after;
+  // Only an unconfirmed stream needs a shutdown stop after the blocked call.
+  CallLog after;
 };
 
 void run_shutdown_in_stall(const StallPoint& point, bool explicit_shutdown)
@@ -1551,7 +1502,6 @@ TEST(ControllerStress, RecoveryLingerShutdownRace)
     SCOPED_TRACE(std::format("wedge poll, in the confirmation stop: {}", in_confirmation));
     ASSERT_NO_FATAL_FAILURE(run_shutdown_in_wedge(in_confirmation));
   }
-  // The silence that starts the cycle comes about 300 ms after the feed opens.
   const std::vector<StallPoint> points{
       {.name = "the stall stop",
        .arm = [](Rig& rig) { rig.gateway.delay(GatewayMethod::kStreamStop, kBlockedCall); },
