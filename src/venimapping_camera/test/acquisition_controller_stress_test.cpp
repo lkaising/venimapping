@@ -1071,7 +1071,7 @@ void run_quiet_phase(Rig& rig)
       << "no silence check or poll used a scripted connection fault";
   // The state changes after the reply. Silence always leaves kStreaming.
   StreamState state = rig.status().state;
-  static_cast<void>(wait_for([&rig, &state] {
+  EXPECT_TRUE(wait_for([&rig, &state] {
     state = rig.status().state;
     return state != StreamState::kStreaming;
   }));
@@ -1297,10 +1297,9 @@ void expect_silence_threshold(const SilenceCase& silence)
   const std::chrono::milliseconds expected = *silence.threshold;
   ASSERT_TRUE(rig.gateway.wait_for_call("connection_status", expected + kSilenceLateMargin * 2))
       << "silence did not fire";
-  const auto elapsed =
-      std::chrono::duration_cast<std::chrono::milliseconds>(SteadyClock::now() - opened_at);
-  EXPECT_GE(elapsed.count(), (expected - kTolerance).count()) << "silence fired early";
-  EXPECT_LE(elapsed.count(), (expected + kSilenceLateMargin).count()) << "silence fired late";
+  const auto elapsed = SteadyClock::now() - opened_at;
+  EXPECT_GE(elapsed, expected - kTolerance) << "silence fired early";
+  EXPECT_LE(elapsed, expected + kSilenceLateMargin) << "silence fired late";
   // A corrective write needs a stop before silence. The matching fake rate makes none. The
   // stall cycle can add its own stop after the silence.
   const auto calls = rig.gateway_calls();
@@ -1461,6 +1460,7 @@ void run_shutdown_in_outage(bool in_call)
   ASSERT_TRUE(wait_for_state(rig, StreamState::kOutage));
   if (in_call) {
     rig.gateway.delay(GatewayMethod::kConnectionStatus, kBlockedCall);
+    ASSERT_EQ(count_entry(rig.gateway_calls(), "connection_status"), 1U);
     ASSERT_TRUE(rig.gateway.wait_for_call_count("connection_status", 2, kWaitLimit));
   }
   ASSERT_NO_FATAL_FAILURE(tear_down(rig, in_call));
@@ -1476,18 +1476,21 @@ void run_shutdown_in_wedge(bool in_confirmation)
                      {ScriptedResult::fail_applied(fake_gateway_timeout())});
   rig.gateway.script(GatewayMethod::kStreamStop,
                      {ScriptedResult::fail(fake_driver_error(fakes::kVmbErrorInvalidCall))});
+  if (!in_confirmation) {
+    rig.gateway.delay(GatewayMethod::kConnectionStatus, kBlockedCall);
+    rig.gateway.script(GatewayMethod::kConnectionStatus, {ScriptedResult::returns(false)});
+  }
   ASSERT_TRUE(rig.start());
   const auto feed = rig.open();
   ASSERT_TRUE(is_code(feed, AcquisitionCode::kStreamWedged)) << describe(feed);
   ASSERT_EQ(rig.gateway.stream_state(), FakeStreamState::kActive);
-  rig.gateway.script(GatewayMethod::kConnectionStatus, {ScriptedResult::returns(false)});
   if (in_confirmation) {
     rig.gateway.delay(GatewayMethod::kStreamStop, kBlockedCall);
+    rig.gateway.script(GatewayMethod::kConnectionStatus, {ScriptedResult::returns(false)});
     ASSERT_TRUE(rig.gateway.wait_for_call_count("stream_stop", 2, kWaitLimit))
         << "no confirmation stop";
   } else {
     // The teardown starts while the first wedge poll is in its call.
-    rig.gateway.delay(GatewayMethod::kConnectionStatus, kBlockedCall);
     ASSERT_TRUE(rig.gateway.wait_for_call("connection_status", kWaitLimit));
   }
   ASSERT_NO_FATAL_FAILURE(tear_down(rig, in_confirmation));
@@ -1512,10 +1515,13 @@ struct StallPoint {
 void run_shutdown_in_stall(const StallPoint& point, bool explicit_shutdown)
 {
   Rig rig;
+  rig.gateway.on_stream_start([&rig, arm = point.arm] {
+    rig.gateway.on_stream_start({});
+    arm(rig);
+  });
   ASSERT_TRUE(rig.start());
   const auto feed = rig.open();
   ASSERT_TRUE(feed.has_value()) << describe(feed);
-  point.arm(rig);
   ASSERT_TRUE(rig.gateway.wait_for_call_count(point.entry, point.count, kWaitLimit))
       << "the stall cycle did not reach " << point.name;
   EXPECT_EQ(rig.status().state, StreamState::kStalled);

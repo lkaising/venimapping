@@ -377,7 +377,7 @@ TEST_F(Controller, ShutdownJoinedBeforeStartReads)
 TEST_F(Controller, Shutdown)
 {
   std::thread::id worker_thread;
-  const auto started = start_recording_thread(*rig_.controller, worker_thread);
+  const auto started = start_recording_thread(*rig_.controller, rig_.gateway, worker_thread);
   ASSERT_TRUE(started.has_value()) << describe(started);
   auto feed = rig_.open();
   ASSERT_TRUE(feed.has_value()) << describe(feed);

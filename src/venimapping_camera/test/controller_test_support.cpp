@@ -74,9 +74,12 @@ AcquisitionController::WorkerInit bound_init(FakeCameraGateway& gateway)
   };
 }
 
-Expected<void> start_recording_thread(AcquisitionController& controller, std::thread::id& worker)
+Expected<void> start_recording_thread(AcquisitionController& controller,
+                                      FakeCameraGateway& gateway,
+                                      std::thread::id& worker)
 {
-  return controller.start([&worker] {
+  return controller.start([&gateway, &worker] {
+    gateway.bind_to_current_thread();
     worker = std::this_thread::get_id();
     return Expected<void>{};
   });
@@ -156,10 +159,9 @@ std::vector<std::string> joined(std::vector<std::vector<std::string>> parts)
 
 void expect_about(SteadyClock::duration elapsed, std::chrono::milliseconds expected)
 {
-  const auto measured = std::chrono::duration_cast<std::chrono::milliseconds>(elapsed);
-  EXPECT_GE(measured.count(), (expected - kTolerance).count())
+  EXPECT_GE(elapsed, expected - kTolerance)
       << "expected about " << expected.count() << " ms";
-  EXPECT_LE(measured.count(), (expected + kTolerance).count())
+  EXPECT_LE(elapsed, expected + kTolerance)
       << "expected about " << expected.count() << " ms";
 }
 

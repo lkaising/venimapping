@@ -51,6 +51,7 @@ inline constexpr double kSlowRateHz = 5.0;
 [[nodiscard]] AcquisitionController::WorkerInit bound_init(FakeCameraGateway& gateway);
 
 [[nodiscard]] Expected<void> start_recording_thread(AcquisitionController& controller,
+                                                    FakeCameraGateway& gateway,
                                                     std::thread::id& worker);
 
 template <typename Value>

@@ -65,7 +65,7 @@ TEST_F(Controller, FeedOpenDeadline)
     rig_.gateway.note(std::string{kStartEnded});
   });
   std::thread::id worker_thread;
-  const auto started = start_recording_thread(*rig_.controller, worker_thread);
+  const auto started = start_recording_thread(*rig_.controller, rig_.gateway, worker_thread);
   ASSERT_TRUE(started.has_value()) << describe(started);
 
   const auto began = SteadyClock::now();
