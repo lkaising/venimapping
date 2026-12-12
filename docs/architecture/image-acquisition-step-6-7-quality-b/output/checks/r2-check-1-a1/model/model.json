@@ -1,0 +1,526 @@
+{
+  "variables": {
+    "BUILD_SHARED_LIBS": "",
+    "CMAKE_CXX_EXTENSIONS": "OFF",
+    "CMAKE_CXX_STANDARD": "",
+    "CMAKE_MINIMUM_REQUIRED_VERSION": "3.20",
+    "ENABLED_LANGUAGES": "C;CXX",
+    "PROJECT_NAME": "venimapping_camera"
+  },
+  "targets": {
+    "camera_gateway_probe": {
+      "sources": [
+        "probes/camera_gateway_probe.cpp"
+      ],
+      "scalars": {
+        "TYPE": "EXECUTABLE",
+        "CXX_EXTENSIONS": "OFF"
+      },
+      "interface": {},
+      "private": {
+        "LINK_LIBRARIES": [
+          "venimapping_camera_vimbax_gateway"
+        ],
+        "COMPILE_OPTIONS": [
+          "-Wall",
+          "-Wextra",
+          "-Wpedantic"
+        ]
+      }
+    },
+    "test_acquisition_controller": {
+      "sources": [
+        "test/controller_leases_deadlines_test.cpp",
+        "test/controller_lifecycle_test.cpp",
+        "test/controller_recovery_test.cpp",
+        "test/controller_start_sequence_test.cpp",
+        "test/controller_test_support.cpp",
+        "test/fakes/fake_camera_gateway.cpp",
+        "test/fakes/fake_frame_source.cpp",
+        "test/fakes/test_clock.cpp"
+      ],
+      "scalars": {
+        "TYPE": "EXECUTABLE",
+        "CXX_EXTENSIONS": "OFF"
+      },
+      "interface": {
+        "LINK_LIBRARIES": [
+          "PUBLIC Threads::Threads",
+          "PUBLIC gtest",
+          "PUBLIC gtest_main",
+          "PUBLIC venimapping_camera_acquisition"
+        ]
+      },
+      "private": {
+        "INCLUDE_DIRECTORIES": [
+          "/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include",
+          "<source>/src"
+        ],
+        "COMPILE_OPTIONS": [
+          "-Wall",
+          "-Wextra",
+          "-Wpedantic"
+        ]
+      }
+    },
+    "test_acquisition_controller_stress": {
+      "sources": [
+        "test/acquisition_controller_stress_test.cpp",
+        "test/controller_test_support.cpp",
+        "test/fakes/fake_camera_gateway.cpp",
+        "test/fakes/fake_frame_source.cpp",
+        "test/fakes/test_clock.cpp"
+      ],
+      "scalars": {
+        "TYPE": "EXECUTABLE",
+        "CXX_EXTENSIONS": "OFF"
+      },
+      "interface": {
+        "LINK_LIBRARIES": [
+          "PUBLIC Threads::Threads",
+          "PUBLIC gtest",
+          "PUBLIC gtest_main",
+          "PUBLIC venimapping_camera_acquisition"
+        ]
+      },
+      "private": {
+        "INCLUDE_DIRECTORIES": [
+          "/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include",
+          "<source>/src"
+        ],
+        "COMPILE_OPTIONS": [
+          "-Wall",
+          "-Wextra",
+          "-Wpedantic"
+        ]
+      }
+    },
+    "test_acquisition_error": {
+      "sources": [
+        "test/acquisition_error_test.cpp"
+      ],
+      "scalars": {
+        "TYPE": "EXECUTABLE",
+        "CXX_EXTENSIONS": "OFF"
+      },
+      "interface": {
+        "LINK_LIBRARIES": [
+          "PUBLIC Threads::Threads",
+          "PUBLIC gtest",
+          "PUBLIC gtest_main",
+          "PUBLIC venimapping_camera_gateway_api"
+        ]
+      },
+      "private": {
+        "INCLUDE_DIRECTORIES": [
+          "/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include"
+        ],
+        "COMPILE_OPTIONS": [
+          "-Wall",
+          "-Wextra",
+          "-Wpedantic"
+        ]
+      }
+    },
+    "test_frame_fanout": {
+      "sources": [
+        "test/fakes/test_clock.cpp",
+        "test/frame_fanout_test.cpp"
+      ],
+      "scalars": {
+        "TYPE": "EXECUTABLE",
+        "CXX_EXTENSIONS": "OFF"
+      },
+      "interface": {
+        "LINK_LIBRARIES": [
+          "PUBLIC Threads::Threads",
+          "PUBLIC gtest",
+          "PUBLIC gtest_main",
+          "PUBLIC venimapping_camera_frame_api"
+        ]
+      },
+      "private": {
+        "INCLUDE_DIRECTORIES": [
+          "/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include",
+          "<source>/src"
+        ],
+        "COMPILE_OPTIONS": [
+          "-Wall",
+          "-Wextra",
+          "-Wpedantic"
+        ]
+      }
+    },
+    "test_image_frame": {
+      "sources": [
+        "test/image_frame_test.cpp"
+      ],
+      "scalars": {
+        "TYPE": "EXECUTABLE",
+        "CXX_EXTENSIONS": "OFF"
+      },
+      "interface": {
+        "LINK_LIBRARIES": [
+          "PUBLIC Threads::Threads",
+          "PUBLIC gtest",
+          "PUBLIC gtest_main",
+          "PUBLIC venimapping_camera_frame_api"
+        ]
+      },
+      "private": {
+        "INCLUDE_DIRECTORIES": [
+          "/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include"
+        ],
+        "COMPILE_OPTIONS": [
+          "-Wall",
+          "-Wextra",
+          "-Wpedantic"
+        ]
+      }
+    },
+    "test_vimbax_frame_source": {
+      "sources": [
+        "test/vimbax_frame_source_test.cpp"
+      ],
+      "scalars": {
+        "TYPE": "EXECUTABLE",
+        "CXX_EXTENSIONS": "OFF"
+      },
+      "interface": {
+        "LINK_LIBRARIES": [
+          "PUBLIC Threads::Threads",
+          "PUBLIC gtest",
+          "PUBLIC gtest_main",
+          "PUBLIC sensor_msgs::sensor_msgs__rosidl_generator_c",
+          "PUBLIC sensor_msgs::sensor_msgs__rosidl_generator_cpp",
+          "PUBLIC sensor_msgs::sensor_msgs__rosidl_generator_py",
+          "PUBLIC sensor_msgs::sensor_msgs__rosidl_typesupport_c",
+          "PUBLIC sensor_msgs::sensor_msgs__rosidl_typesupport_cpp",
+          "PUBLIC sensor_msgs::sensor_msgs__rosidl_typesupport_fastrtps_c",
+          "PUBLIC sensor_msgs::sensor_msgs__rosidl_typesupport_fastrtps_cpp",
+          "PUBLIC sensor_msgs::sensor_msgs__rosidl_typesupport_introspection_c",
+          "PUBLIC sensor_msgs::sensor_msgs__rosidl_typesupport_introspection_cpp",
+          "PUBLIC sensor_msgs::sensor_msgs_library",
+          "PUBLIC venimapping_camera_vimbax_frame_source"
+        ]
+      },
+      "private": {
+        "INCLUDE_DIRECTORIES": [
+          "/home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/include"
+        ],
+        "COMPILE_OPTIONS": [
+          "-Wall",
+          "-Wextra",
+          "-Wpedantic"
+        ]
+      }
+    },
+    "uninstall": {
+      "sources": [],
+      "scalars": {
+        "TYPE": "UTILITY"
+      },
+      "interface": {},
+      "private": {
+        "COMPILE_OPTIONS": [
+          "-Wall",
+          "-Wextra",
+          "-Wpedantic"
+        ]
+      }
+    },
+    "venimapping_camera_acquisition": {
+      "sources": [
+        "src/acquisition_controller.cpp",
+        "src/acquisition_support/control_block.cpp",
+        "src/acquisition_support/lease_link.cpp",
+        "src/acquisition_support/profile_readback.cpp",
+        "src/acquisition_support/stream_recovery.cpp",
+        "src/acquisition_support/stream_session.cpp",
+        "src/acquisition_support/stream_start.cpp"
+      ],
+      "scalars": {
+        "TYPE": "STATIC_LIBRARY",
+        "CXX_STANDARD": "23",
+        "CXX_EXTENSIONS": "OFF"
+      },
+      "interface": {
+        "LINK_LIBRARIES": [
+          "PUBLIC venimapping_camera_frame_api",
+          "PUBLIC venimapping_camera_gateway_api"
+        ],
+        "COMPILE_FEATURES": [
+          "PUBLIC cxx_std_23"
+        ]
+      },
+      "private": {
+        "INCLUDE_DIRECTORIES": [
+          "<source>/src"
+        ],
+        "COMPILE_OPTIONS": [
+          "-Wall",
+          "-Wextra",
+          "-Wpedantic"
+        ]
+      }
+    },
+    "venimapping_camera_frame_api": {
+      "sources": [
+        "src/frame_support/frame_fanout.cpp",
+        "src/image_frame.cpp"
+      ],
+      "scalars": {
+        "TYPE": "STATIC_LIBRARY",
+        "CXX_STANDARD": "23",
+        "CXX_EXTENSIONS": "OFF"
+      },
+      "interface": {
+        "LINK_LIBRARIES": [
+          "PUBLIC venimapping_camera_gateway_api"
+        ],
+        "COMPILE_FEATURES": [
+          "PUBLIC cxx_std_23"
+        ]
+      },
+      "private": {
+        "INCLUDE_DIRECTORIES": [
+          "<source>/src"
+        ],
+        "COMPILE_OPTIONS": [
+          "-Wall",
+          "-Wextra",
+          "-Wpedantic"
+        ]
+      }
+    },
+    "venimapping_camera_gateway_api": {
+      "sources": [],
+      "scalars": {
+        "TYPE": "INTERFACE_LIBRARY"
+      },
+      "interface": {
+        "INCLUDE_DIRECTORIES": [
+          "INTERFACE $<BUILD_INTERFACE:<source>/include>",
+          "INTERFACE $<INSTALL_INTERFACE:include/venimapping_camera>"
+        ],
+        "COMPILE_FEATURES": [
+          "INTERFACE cxx_std_23"
+        ]
+      },
+      "private": {
+        "COMPILE_OPTIONS": [
+          "-Wall",
+          "-Wextra",
+          "-Wpedantic"
+        ]
+      }
+    },
+    "venimapping_camera_uninstall": {
+      "sources": [],
+      "scalars": {
+        "TYPE": "UTILITY"
+      },
+      "interface": {},
+      "private": {
+        "COMPILE_OPTIONS": [
+          "-Wall",
+          "-Wextra",
+          "-Wpedantic"
+        ]
+      }
+    },
+    "venimapping_camera_vimbax_frame_source": {
+      "sources": [
+        "src/vimbax_frame_source.cpp"
+      ],
+      "scalars": {
+        "TYPE": "STATIC_LIBRARY",
+        "CXX_STANDARD": "23",
+        "CXX_EXTENSIONS": "OFF"
+      },
+      "interface": {
+        "LINK_LIBRARIES": [
+          "PUBLIC rclcpp::rclcpp",
+          "PUBLIC venimapping_camera_frame_api"
+        ],
+        "COMPILE_FEATURES": [
+          "PUBLIC cxx_std_23"
+        ]
+      },
+      "private": {
+        "LINK_LIBRARIES": [
+          "sensor_msgs::sensor_msgs__rosidl_generator_c",
+          "sensor_msgs::sensor_msgs__rosidl_generator_cpp",
+          "sensor_msgs::sensor_msgs__rosidl_generator_py",
+          "sensor_msgs::sensor_msgs__rosidl_typesupport_c",
+          "sensor_msgs::sensor_msgs__rosidl_typesupport_cpp",
+          "sensor_msgs::sensor_msgs__rosidl_typesupport_fastrtps_c",
+          "sensor_msgs::sensor_msgs__rosidl_typesupport_fastrtps_cpp",
+          "sensor_msgs::sensor_msgs__rosidl_typesupport_introspection_c",
+          "sensor_msgs::sensor_msgs__rosidl_typesupport_introspection_cpp",
+          "sensor_msgs::sensor_msgs_library"
+        ],
+        "INCLUDE_DIRECTORIES": [
+          "<source>/src"
+        ],
+        "COMPILE_OPTIONS": [
+          "-Wall",
+          "-Wextra",
+          "-Wpedantic"
+        ]
+      }
+    },
+    "venimapping_camera_vimbax_gateway": {
+      "sources": [
+        "src/gateway_support/gateway_errors.cpp",
+        "src/gateway_support/vimbax_response_conversion.cpp",
+        "src/gateway_support/vimbax_service_calls.cpp",
+        "src/vimbax_camera_gateway.cpp"
+      ],
+      "scalars": {
+        "TYPE": "STATIC_LIBRARY",
+        "CXX_STANDARD": "23",
+        "CXX_EXTENSIONS": "OFF"
+      },
+      "interface": {
+        "LINK_LIBRARIES": [
+          "PUBLIC rclcpp::rclcpp",
+          "PUBLIC venimapping_camera_gateway_api",
+          "PUBLIC vimbax_camera_msgs::vimbax_camera_msgs__rosidl_generator_c",
+          "PUBLIC vimbax_camera_msgs::vimbax_camera_msgs__rosidl_generator_cpp",
+          "PUBLIC vimbax_camera_msgs::vimbax_camera_msgs__rosidl_generator_py",
+          "PUBLIC vimbax_camera_msgs::vimbax_camera_msgs__rosidl_typesupport_c",
+          "PUBLIC vimbax_camera_msgs::vimbax_camera_msgs__rosidl_typesupport_cpp",
+          "PUBLIC vimbax_camera_msgs::vimbax_camera_msgs__rosidl_typesupport_fastrtps_c",
+          "PUBLIC vimbax_camera_msgs::vimbax_camera_msgs__rosidl_typesupport_fastrtps_cpp",
+          "PUBLIC vimbax_camera_msgs::vimbax_camera_msgs__rosidl_typesupport_introspection_c",
+          "PUBLIC vimbax_camera_msgs::vimbax_camera_msgs__rosidl_typesupport_introspection_cpp"
+        ],
+        "COMPILE_FEATURES": [
+          "PUBLIC cxx_std_23"
+        ]
+      },
+      "private": {
+        "COMPILE_OPTIONS": [
+          "-Wall",
+          "-Wextra",
+          "-Wpedantic"
+        ]
+      }
+    }
+  },
+  "tests": [
+    "add_test([=[test_acquisition_controller]=] \"/usr/bin/python3\" \"-u\" \"/home/labuser/workspace/upstream/ros2-jazzy/install/ament_cmake_test/share/ament_cmake_test/cmake/run_test.py\" \"<build>/test_results/venimapping_camera/test_acquisition_controller.gtest.xml\" \"--package-name\" \"venimapping_camera\" \"--output-file\" \"<build>/ament_cmake_gtest/test_acquisition_controller.txt\" \"--command\" \"<build>/test_acquisition_controller\" \"--gtest_output=xml:<build>/test_results/venimapping_camera/test_acquisition_controller.gtest.xml\")",
+    "add_test([=[test_acquisition_controller_stress]=] \"/usr/bin/python3\" \"-u\" \"/home/labuser/workspace/upstream/ros2-jazzy/install/ament_cmake_test/share/ament_cmake_test/cmake/run_test.py\" \"<build>/test_results/venimapping_camera/test_acquisition_controller_stress.gtest.xml\" \"--package-name\" \"venimapping_camera\" \"--output-file\" \"<build>/ament_cmake_gtest/test_acquisition_controller_stress.txt\" \"--command\" \"<build>/test_acquisition_controller_stress\" \"--gtest_output=xml:<build>/test_results/venimapping_camera/test_acquisition_controller_stress.gtest.xml\")",
+    "add_test([=[test_acquisition_error]=] \"/usr/bin/python3\" \"-u\" \"/home/labuser/workspace/upstream/ros2-jazzy/install/ament_cmake_test/share/ament_cmake_test/cmake/run_test.py\" \"<build>/test_results/venimapping_camera/test_acquisition_error.gtest.xml\" \"--package-name\" \"venimapping_camera\" \"--output-file\" \"<build>/ament_cmake_gtest/test_acquisition_error.txt\" \"--command\" \"<build>/test_acquisition_error\" \"--gtest_output=xml:<build>/test_results/venimapping_camera/test_acquisition_error.gtest.xml\")",
+    "add_test([=[test_frame_fanout]=] \"/usr/bin/python3\" \"-u\" \"/home/labuser/workspace/upstream/ros2-jazzy/install/ament_cmake_test/share/ament_cmake_test/cmake/run_test.py\" \"<build>/test_results/venimapping_camera/test_frame_fanout.gtest.xml\" \"--package-name\" \"venimapping_camera\" \"--output-file\" \"<build>/ament_cmake_gtest/test_frame_fanout.txt\" \"--command\" \"<build>/test_frame_fanout\" \"--gtest_output=xml:<build>/test_results/venimapping_camera/test_frame_fanout.gtest.xml\")",
+    "add_test([=[test_image_frame]=] \"/usr/bin/python3\" \"-u\" \"/home/labuser/workspace/upstream/ros2-jazzy/install/ament_cmake_test/share/ament_cmake_test/cmake/run_test.py\" \"<build>/test_results/venimapping_camera/test_image_frame.gtest.xml\" \"--package-name\" \"venimapping_camera\" \"--output-file\" \"<build>/ament_cmake_gtest/test_image_frame.txt\" \"--command\" \"<build>/test_image_frame\" \"--gtest_output=xml:<build>/test_results/venimapping_camera/test_image_frame.gtest.xml\")",
+    "add_test([=[test_vimbax_frame_source]=] \"/usr/bin/python3\" \"-u\" \"/home/labuser/workspace/upstream/ros2-jazzy/install/ament_cmake_test/share/ament_cmake_test/cmake/run_test.py\" \"<build>/test_results/venimapping_camera/test_vimbax_frame_source.gtest.xml\" \"--package-name\" \"venimapping_camera\" \"--output-file\" \"<build>/ament_cmake_gtest/test_vimbax_frame_source.txt\" \"--command\" \"<build>/test_vimbax_frame_source\" \"--gtest_output=xml:<build>/test_results/venimapping_camera/test_vimbax_frame_source.gtest.xml\")",
+    "set_tests_properties([=[test_acquisition_controller]=] PROPERTIES  LABELS \"gtest\" REQUIRED_FILES \"<build>/test_acquisition_controller\" TIMEOUT \"300\" WORKING_DIRECTORY \"<build>\")",
+    "set_tests_properties([=[test_acquisition_controller_stress]=] PROPERTIES  LABELS \"gtest\" REQUIRED_FILES \"<build>/test_acquisition_controller_stress\" TIMEOUT \"900\" WORKING_DIRECTORY \"<build>\")",
+    "set_tests_properties([=[test_acquisition_error]=] PROPERTIES  LABELS \"gtest\" REQUIRED_FILES \"<build>/test_acquisition_error\" TIMEOUT \"60\" WORKING_DIRECTORY \"<build>\")",
+    "set_tests_properties([=[test_frame_fanout]=] PROPERTIES  LABELS \"gtest\" REQUIRED_FILES \"<build>/test_frame_fanout\" TIMEOUT \"60\" WORKING_DIRECTORY \"<build>\")",
+    "set_tests_properties([=[test_image_frame]=] PROPERTIES  LABELS \"gtest\" REQUIRED_FILES \"<build>/test_image_frame\" TIMEOUT \"60\" WORKING_DIRECTORY \"<build>\")",
+    "set_tests_properties([=[test_vimbax_frame_source]=] PROPERTIES  LABELS \"gtest\" REQUIRED_FILES \"<build>/test_vimbax_frame_source\" TIMEOUT \"60\" WORKING_DIRECTORY \"<build>\")"
+  ],
+  "installs": [
+    "file(INSTALL DESTINATION \"${CMAKE_INSTALL_PREFIX}/include/venimapping_camera\" TYPE DIRECTORY FILES \"<source>/include/\" FILES_MATCHING REGEX \"/[^/]*\\\\.hpp$\")",
+    "file(INSTALL DESTINATION \"${CMAKE_INSTALL_PREFIX}/lib\" TYPE STATIC_LIBRARY FILES \"<build>/libvenimapping_camera_acquisition.a\")",
+    "file(INSTALL DESTINATION \"${CMAKE_INSTALL_PREFIX}/lib\" TYPE STATIC_LIBRARY FILES \"<build>/libvenimapping_camera_frame_api.a\")",
+    "file(INSTALL DESTINATION \"${CMAKE_INSTALL_PREFIX}/lib\" TYPE STATIC_LIBRARY FILES \"<build>/libvenimapping_camera_vimbax_frame_source.a\")",
+    "file(INSTALL DESTINATION \"${CMAKE_INSTALL_PREFIX}/lib\" TYPE STATIC_LIBRARY FILES \"<build>/libvenimapping_camera_vimbax_gateway.a\")",
+    "file(INSTALL DESTINATION \"${CMAKE_INSTALL_PREFIX}/lib/venimapping_camera\" TYPE EXECUTABLE FILES \"<build>/camera_gateway_probe\")",
+    "file(INSTALL DESTINATION \"${CMAKE_INSTALL_PREFIX}/share/ament_index/resource_index/package_run_dependencies\" TYPE FILE FILES \"<build>/ament_cmake_index/share/ament_index/resource_index/package_run_dependencies/venimapping_camera\")",
+    "file(INSTALL DESTINATION \"${CMAKE_INSTALL_PREFIX}/share/ament_index/resource_index/packages\" TYPE FILE FILES \"<build>/ament_cmake_index/share/ament_index/resource_index/packages/venimapping_camera\")",
+    "file(INSTALL DESTINATION \"${CMAKE_INSTALL_PREFIX}/share/ament_index/resource_index/parent_prefix_path\" TYPE FILE FILES \"<build>/ament_cmake_index/share/ament_index/resource_index/parent_prefix_path/venimapping_camera\")",
+    "file(INSTALL DESTINATION \"${CMAKE_INSTALL_PREFIX}/share/venimapping_camera\" TYPE FILE FILES \"<build>/ament_cmake_environment_hooks/local_setup.bash\")",
+    "file(INSTALL DESTINATION \"${CMAKE_INSTALL_PREFIX}/share/venimapping_camera\" TYPE FILE FILES \"<build>/ament_cmake_environment_hooks/local_setup.dsv\")",
+    "file(INSTALL DESTINATION \"${CMAKE_INSTALL_PREFIX}/share/venimapping_camera\" TYPE FILE FILES \"<build>/ament_cmake_environment_hooks/local_setup.sh\")",
+    "file(INSTALL DESTINATION \"${CMAKE_INSTALL_PREFIX}/share/venimapping_camera\" TYPE FILE FILES \"<build>/ament_cmake_environment_hooks/local_setup.zsh\")",
+    "file(INSTALL DESTINATION \"${CMAKE_INSTALL_PREFIX}/share/venimapping_camera\" TYPE FILE FILES \"<build>/ament_cmake_environment_hooks/package.dsv\")",
+    "file(INSTALL DESTINATION \"${CMAKE_INSTALL_PREFIX}/share/venimapping_camera\" TYPE FILE FILES \"<source>/package.xml\")",
+    "file(INSTALL DESTINATION \"${CMAKE_INSTALL_PREFIX}/share/venimapping_camera/cmake\" TYPE FILE FILES",
+    "file(INSTALL DESTINATION \"${CMAKE_INSTALL_PREFIX}/share/venimapping_camera/cmake\" TYPE FILE FILES \"<build>/CMakeFiles/Export/69f98031b5c067c1602404dbc0c9a571/export_venimapping_cameraExport-noconfig.cmake\")",
+    "file(INSTALL DESTINATION \"${CMAKE_INSTALL_PREFIX}/share/venimapping_camera/cmake\" TYPE FILE FILES \"<build>/CMakeFiles/Export/69f98031b5c067c1602404dbc0c9a571/export_venimapping_cameraExport.cmake\")",
+    "file(INSTALL DESTINATION \"${CMAKE_INSTALL_PREFIX}/share/venimapping_camera/cmake\" TYPE FILE FILES \"<build>/ament_cmake_export_dependencies/ament_cmake_export_dependencies-extras.cmake\")",
+    "file(INSTALL DESTINATION \"${CMAKE_INSTALL_PREFIX}/share/venimapping_camera/cmake\" TYPE FILE FILES \"<build>/ament_cmake_export_targets/ament_cmake_export_targets-extras.cmake\")",
+    "file(INSTALL DESTINATION \"${CMAKE_INSTALL_PREFIX}/share/venimapping_camera/environment\" TYPE FILE FILES \"<build>/ament_cmake_environment_hooks/ament_prefix_path.dsv\")",
+    "file(INSTALL DESTINATION \"${CMAKE_INSTALL_PREFIX}/share/venimapping_camera/environment\" TYPE FILE FILES \"<build>/ament_cmake_environment_hooks/library_path.dsv\")",
+    "file(INSTALL DESTINATION \"${CMAKE_INSTALL_PREFIX}/share/venimapping_camera/environment\" TYPE FILE FILES \"<build>/ament_cmake_environment_hooks/path.dsv\")",
+    "file(INSTALL DESTINATION \"${CMAKE_INSTALL_PREFIX}/share/venimapping_camera/environment\" TYPE FILE FILES \"/home/labuser/workspace/upstream/ros2-jazzy/build/ament_package/ament_package/template/environment_hook/library_path.sh\")",
+    "file(INSTALL DESTINATION \"${CMAKE_INSTALL_PREFIX}/share/venimapping_camera/environment\" TYPE FILE FILES \"/home/labuser/workspace/upstream/ros2-jazzy/install/ament_cmake_core/share/ament_cmake_core/cmake/environment_hooks/environment/ament_prefix_path.sh\")",
+    "file(INSTALL DESTINATION \"${CMAKE_INSTALL_PREFIX}/share/venimapping_camera/environment\" TYPE FILE FILES \"/home/labuser/workspace/upstream/ros2-jazzy/install/ament_cmake_core/share/ament_cmake_core/cmake/environment_hooks/environment/path.sh\")"
+  ],
+  "exports": {
+    "imported": {
+      "venimapping_camera::venimapping_camera_frame_api": {
+        "TYPE": "STATIC",
+        "INTERFACE_COMPILE_FEATURES": [
+          "cxx_std_23"
+        ],
+        "INTERFACE_LINK_LIBRARIES": [
+          "venimapping_camera::venimapping_camera_gateway_api"
+        ]
+      },
+      "venimapping_camera::venimapping_camera_vimbax_frame_source": {
+        "TYPE": "STATIC",
+        "INTERFACE_COMPILE_FEATURES": [
+          "cxx_std_23"
+        ],
+        "INTERFACE_LINK_LIBRARIES": [
+          "rclcpp::rclcpp",
+          "venimapping_camera::venimapping_camera_frame_api"
+        ]
+      },
+      "venimapping_camera::venimapping_camera_acquisition": {
+        "TYPE": "STATIC",
+        "INTERFACE_COMPILE_FEATURES": [
+          "cxx_std_23"
+        ],
+        "INTERFACE_LINK_LIBRARIES": [
+          "venimapping_camera::venimapping_camera_frame_api",
+          "venimapping_camera::venimapping_camera_gateway_api"
+        ]
+      },
+      "venimapping_camera::venimapping_camera_gateway_api": {
+        "TYPE": "INTERFACE",
+        "INTERFACE_COMPILE_FEATURES": [
+          "cxx_std_23"
+        ],
+        "INTERFACE_INCLUDE_DIRECTORIES": [
+          "${_IMPORT_PREFIX}/include/venimapping_camera"
+        ]
+      },
+      "venimapping_camera::venimapping_camera_vimbax_gateway": {
+        "TYPE": "STATIC",
+        "INTERFACE_COMPILE_FEATURES": [
+          "cxx_std_23"
+        ],
+        "INTERFACE_LINK_LIBRARIES": [
+          "rclcpp::rclcpp",
+          "venimapping_camera::venimapping_camera_gateway_api",
+          "vimbax_camera_msgs::vimbax_camera_msgs__rosidl_generator_c",
+          "vimbax_camera_msgs::vimbax_camera_msgs__rosidl_generator_cpp",
+          "vimbax_camera_msgs::vimbax_camera_msgs__rosidl_generator_py",
+          "vimbax_camera_msgs::vimbax_camera_msgs__rosidl_generator_py",
+          "vimbax_camera_msgs::vimbax_camera_msgs__rosidl_typesupport_c",
+          "vimbax_camera_msgs::vimbax_camera_msgs__rosidl_typesupport_cpp",
+          "vimbax_camera_msgs::vimbax_camera_msgs__rosidl_typesupport_fastrtps_c",
+          "vimbax_camera_msgs::vimbax_camera_msgs__rosidl_typesupport_fastrtps_cpp",
+          "vimbax_camera_msgs::vimbax_camera_msgs__rosidl_typesupport_introspection_c",
+          "vimbax_camera_msgs::vimbax_camera_msgs__rosidl_typesupport_introspection_cpp"
+        ]
+      }
+    },
+    "ament": {
+      "ament_cmake_export_dependencies _exported_dependencies": [
+        "rclcpp",
+        "sensor_msgs",
+        "vimbax_camera_msgs"
+      ],
+      "ament_cmake_export_targets _exported_targets": [
+        "export_venimapping_camera"
+      ]
+    }
+  }
+}
