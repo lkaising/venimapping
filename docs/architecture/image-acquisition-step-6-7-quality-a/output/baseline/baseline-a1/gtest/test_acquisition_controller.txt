@@ -1,0 +1,135 @@
+-- run_test.py: invoking following command in '/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/build/venimapping_camera':
+ - /home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/build/venimapping_camera/test_acquisition_controller --gtest_output=xml:/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/build/venimapping_camera/test_results/venimapping_camera/test_acquisition_controller.gtest.xml
+
+Running main() from /home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/src/gtest_main.cc
+[==========] Running 59 tests from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 59 tests from Controller
+[ RUN      ] Controller.Busy
+[       OK ] Controller.Busy (1 ms)
+[ RUN      ] Controller.FeedOpenDeadline
+[       OK ] Controller.FeedOpenDeadline (501 ms)
+[ RUN      ] Controller.ExpiredDuringReadback
+[       OK ] Controller.ExpiredDuringReadback (400 ms)
+[ RUN      ] Controller.ExpiredBeforeStart
+[       OK ] Controller.ExpiredBeforeStart (400 ms)
+[ RUN      ] Controller.LeaseCount
+[       OK ] Controller.LeaseCount (2 ms)
+[ RUN      ] Controller.WarmFreshness
+[       OK ] Controller.WarmFreshness (0 ms)
+[ RUN      ] Controller.InFlightFrameSkipped
+[       OK ] Controller.InFlightFrameSkipped (1 ms)
+[ RUN      ] Controller.FrameAfterDeadlineRejected
+[       OK ] Controller.FrameAfterDeadlineRejected (350 ms)
+[ RUN      ] Controller.DeadlinePassed
+[       OK ] Controller.DeadlinePassed (3001 ms)
+[ RUN      ] Controller.ExpiredInQueue
+[       OK ] Controller.ExpiredInQueue (1001 ms)
+[ RUN      ] Controller.ExpiredDuringMatch
+[       OK ] Controller.ExpiredDuringMatch (500 ms)
+[ RUN      ] Controller.StopOutsideDeadline
+[       OK ] Controller.StopOutsideDeadline (501 ms)
+[ RUN      ] Controller.QueuedBeforeStart
+[       OK ] Controller.QueuedBeforeStart (1 ms)
+[ RUN      ] Controller.InitFailure
+[       OK ] Controller.InitFailure (1 ms)
+[ RUN      ] Controller.ShutdownFromInit
+[       OK ] Controller.ShutdownFromInit (0 ms)
+[ RUN      ] Controller.ShutdownBeforeStart
+[       OK ] Controller.ShutdownBeforeStart (1 ms)
+[ RUN      ] Controller.StartShutdownOverlap
+[       OK ] Controller.StartShutdownOverlap (61 ms)
+[ RUN      ] Controller.InitFailureWithShutdown
+[       OK ] Controller.InitFailureWithShutdown (305 ms)
+[ RUN      ] Controller.ShutdownFromInitWithWaiter
+[       OK ] Controller.ShutdownFromInitWithWaiter (362 ms)
+[ RUN      ] Controller.ShutdownJoinedBeforeStartReads
+[       OK ] Controller.ShutdownJoinedBeforeStartReads (65 ms)
+[ RUN      ] Controller.Shutdown
+[       OK ] Controller.Shutdown (0 ms)
+[ RUN      ] Controller.ShutdownWakesGetImage
+[       OK ] Controller.ShutdownWakesGetImage (0 ms)
+[ RUN      ] Controller.DestroyWithPendingRequest
+[       OK ] Controller.DestroyWithPendingRequest (1 ms)
+[ RUN      ] Controller.FeedOutlivesController
+[       OK ] Controller.FeedOutlivesController (0 ms)
+[ RUN      ] Controller.FeedDestroyDuringShutdown
+[       OK ] Controller.FeedDestroyDuringShutdown (113 ms)
+[ RUN      ] Controller.FeedMoveAssignIntoLive
+[       OK ] Controller.FeedMoveAssignIntoLive (0 ms)
+[ RUN      ] Controller.FeedCloseThenDestroy
+[       OK ] Controller.FeedCloseThenDestroy (301 ms)
+[ RUN      ] Controller.StartFailReconciled
+[       OK ] Controller.StartFailReconciled (51 ms)
+[ RUN      ] Controller.FirstErrorMinus15
+[       OK ] Controller.FirstErrorMinus15 (51 ms)
+[ RUN      ] Controller.WedgeOnStartTimeout
+[       OK ] Controller.WedgeOnStartTimeout (0 ms)
+[ RUN      ] Controller.WedgeOnStopFailure
+[       OK ] Controller.WedgeOnStopFailure (1 ms)
+[ RUN      ] Controller.StartFailClearsQueue
+[       OK ] Controller.StartFailClearsQueue (301 ms)
+[ RUN      ] Controller.ConsumerDuringFailingStart
+[       OK ] Controller.ConsumerDuringFailingStart (601 ms)
+[ RUN      ] Controller.NoUserStopFails
+[       OK ] Controller.NoUserStopFails (100 ms)
+[ RUN      ] Controller.WedgeCleared
+[       OK ] Controller.WedgeCleared (501 ms)
+[ RUN      ] Controller.WedgePollErrorKeepsWedge
+[       OK ] Controller.WedgePollErrorKeepsWedge (1751 ms)
+[ RUN      ] Controller.WedgeConfirmMinus3
+[       OK ] Controller.WedgeConfirmMinus3 (1251 ms)
+[ RUN      ] Controller.SilenceToOutage
+[       OK ] Controller.SilenceToOutage (301 ms)
+[ RUN      ] Controller.ConnectionUnknown
+[       OK ] Controller.ConnectionUnknown (300 ms)
+[ RUN      ] Controller.RequestDuringOutage
+[       OK ] Controller.RequestDuringOutage (1301 ms)
+[ RUN      ] Controller.ReconnectNewEpoch
+[       OK ] Controller.ReconnectNewEpoch (601 ms)
+[ RUN      ] Controller.ReconnectProfileChanged
+[       OK ] Controller.ReconnectProfileChanged (550 ms)
+[ RUN      ] Controller.ReconnectNoRestart
+[       OK ] Controller.ReconnectNoRestart (2052 ms)
+[ RUN      ] Controller.Stall
+[       OK ] Controller.Stall (1401 ms)
+[ RUN      ] Controller.FaultedRetry
+[       OK ] Controller.FaultedRetry (551 ms)
+[ RUN      ] Controller.NoUserStreamStopped
+[       OK ] Controller.NoUserStreamStopped (100 ms)
+[ RUN      ] Controller.Linger
+[       OK ] Controller.Linger (603 ms)
+[ RUN      ] Controller.ColdFeedOrder
+[       OK ] Controller.ColdFeedOrder (0 ms)
+[ RUN      ] Controller.SelectorBeforeMode
+[       OK ] Controller.SelectorBeforeMode (0 ms)
+[ RUN      ] Controller.RemoteDeviceModule
+[       OK ] Controller.RemoteDeviceModule (0 ms)
+[ RUN      ] Controller.KeepsFramesBeforeReply
+[       OK ] Controller.KeepsFramesBeforeReply (0 ms)
+[ RUN      ] Controller.MatchTimeout
+[       OK ] Controller.MatchTimeout (1000 ms)
+[ RUN      ] Controller.FormatRefusal
+[       OK ] Controller.FormatRefusal (0 ms)
+[ RUN      ] Controller.FormatCorrectionBits
+[       OK ] Controller.FormatCorrectionBits (0 ms)
+[ RUN      ] Controller.WriteNeedsConfirmedStop
+[       OK ] Controller.WriteNeedsConfirmedStop (0 ms)
+[ RUN      ] Controller.CorrectiveWriteOrder
+[       OK ] Controller.CorrectiveWriteOrder (0 ms)
+[ RUN      ] Controller.WriteErrorReadbackDecides
+[       OK ] Controller.WriteErrorReadbackDecides (0 ms)
+[ RUN      ] Controller.ProfileMismatch
+[       OK ] Controller.ProfileMismatch (0 ms)
+[ RUN      ] Controller.FloatTolerance
+[       OK ] Controller.FloatTolerance (0 ms)
+[----------] 59 tests from Controller (21264 ms total)
+
+[----------] Global test environment tear-down
+[==========] 59 tests from 1 test suite ran. (21264 ms total)
+[  PASSED  ] 59 tests.
+
+
+-- run_test.py: return code 0
+-- run_test.py: inject classname prefix into gtest result file '/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/build/venimapping_camera/test_results/venimapping_camera/test_acquisition_controller.gtest.xml'
+-- run_test.py: verify result file '/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/build/venimapping_camera/test_results/venimapping_camera/test_acquisition_controller.gtest.xml'
