@@ -17,9 +17,6 @@ using namespace std::chrono_literals;
 
 #if defined(__SANITIZE_THREAD__) || defined(__SANITIZE_ADDRESS__)
 constexpr bool kSanitizedBuild = true;
-#elif defined(__has_feature)
-constexpr bool kSanitizedBuild =
-    __has_feature(thread_sanitizer) || __has_feature(address_sanitizer);
 #else
 constexpr bool kSanitizedBuild = false;
 #endif

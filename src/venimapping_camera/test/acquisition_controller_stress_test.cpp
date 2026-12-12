@@ -827,7 +827,7 @@ void leave_live_count(ChaosRound& round, FeedSlot& slot)
   if (roll == 15) {
     return 5U;
   }
-  return static_cast<std::size_t>(1 + roll % 4);
+  return static_cast<std::size_t>(1 + (roll % 4));
 }
 
 void open_chaos_feed(ChaosRound& round,
