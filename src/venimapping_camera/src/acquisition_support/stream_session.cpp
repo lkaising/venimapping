@@ -23,7 +23,7 @@ constexpr std::chrono::milliseconds kTickPeriod{100};
 constexpr std::chrono::milliseconds kSilenceFloor{250};
 constexpr double kSilencePeriods = 5.0;
 
-[[nodiscard]] SteadyClock::duration silence_threshold(double frame_rate_hz)
+[[nodiscard]] SteadyClock::duration silence_threshold(double frame_rate_hz) noexcept
 {
   // A very small positive rate makes five periods longer than a steady duration can hold.
   const std::chrono::duration<double> five_periods{kSilencePeriods / frame_rate_hz};
@@ -33,6 +33,11 @@ constexpr double kSilencePeriods = 5.0;
   }
   return std::max<SteadyClock::duration>(
       kSilenceFloor, std::chrono::duration_cast<SteadyClock::duration>(five_periods));
+}
+
+[[nodiscard]] bool is_due(const std::optional<SteadyClock::time_point>& deadline) noexcept
+{
+  return deadline && SteadyClock::now() >= *deadline;
 }
 
 }  // namespace
@@ -77,8 +82,7 @@ void StreamSession::serve()
     }
     if (wake.request) {
       handle_request(*wake.request);
-      // An abandoned Feed posts its release inside handle_request. A silence check before
-      // this drain would treat the unstarted lease as a silent stream.
+      // Drain releases from an abandoned Feed before silence checks run.
       if (!control_->stop_requested()) {
         process_releases();
       }
@@ -89,7 +93,7 @@ void StreamSession::serve()
   }
 }
 
-auto StreamSession::next_wake() const -> TimePoint
+auto StreamSession::next_wake() const noexcept -> TimePoint
 {
   TimePoint earliest = next_tick_;
   for (const auto& timer : {poll_at_, linger_until_, fallback_at_}) {
@@ -104,30 +108,27 @@ void StreamSession::run_due_work()
 {
   const TimePoint now = SteadyClock::now();
   if (now >= next_tick_) {
-    // Skip missed ticks after a slow gateway call, so no burst of ticks follows it.
-    next_tick_ += ((now - next_tick_) / kTickPeriod + 1) * kTickPeriod;
+    next_tick_ = next_grid_point(next_tick_, now, kTickPeriod);
     run_tick(now);
   }
   if (control_->stop_requested()) {
     return;
   }
-  if (linger_until_ && SteadyClock::now() >= *linger_until_) {
+  if (is_due(linger_until_)) {
     linger_until_.reset();
-    if (state_ == StreamState::kStreaming && leases_.empty()) {
-      frames_.close_admission();
-      stop_stream_to_idle();
-    }
+    frames_.close_admission();
+    stop_stream_to_idle();
   }
   if (control_->stop_requested()) {
     return;
   }
-  if (fallback_at_ && SteadyClock::now() >= *fallback_at_) {
+  if (is_due(fallback_at_)) {
     run_reconnect_fallback();
   }
   if (control_->stop_requested()) {
     return;
   }
-  if (poll_at_ && SteadyClock::now() >= *poll_at_) {
+  if (is_due(poll_at_)) {
     run_poll();
   }
 }
@@ -142,7 +143,6 @@ void StreamSession::run_tick(TimePoint now)
       check_silence(now);
       return;
     case StreamState::kStalled:
-      // Admission stays open after the cycle, so a late frame still ends the stall.
       if (frame_since_open()) {
         set_state(StreamState::kStreaming);
       }
@@ -163,13 +163,8 @@ void StreamSession::run_tick(TimePoint now)
 
 void StreamSession::stop_stream_to_idle()
 {
-  if (!stop_confirmed_) {
-    auto stopped_stream = gateway_.stream_stop();
-    if (!stopped_stream) {
-      static_cast<void>(recover_from_stream_failure(std::move(stopped_stream.error())));
-      return;
-    }
-    confirm_stop();
+  if (!stop_confirmed_ && !stop_and_confirm()) {
+    return;
   }
   set_state(StreamState::kIdle);
 }
@@ -230,7 +225,7 @@ void StreamSession::handle_request(RequestState& request)
   if (!control_->stop_requested()) {
     process_releases();
   }
-  switch (check_point(&request)) {
+  switch (detail::check_point(&request, control_->stop_requested())) {
     case CheckPoint::kContinue:
       break;
     case CheckPoint::kExpired:
@@ -257,7 +252,7 @@ void StreamSession::handle_request(RequestState& request)
   auto link = std::make_shared<LeaseLink>(request.kind, control_, subscription);
   std::optional<Feed> feed{Feed{std::move(subscription), link}};
 
-  StartResult ready = prepare_stream(&request);
+  StartResult ready = prepare_stream(request);
   if (!ready) {
     feed.reset();
     fail_request(request, std::move(ready.error()));
@@ -265,7 +260,6 @@ void StreamSession::handle_request(RequestState& request)
   }
   // The link joins the set before delivery, so an abandoned Feed posts a release it can match.
   leases_.push_back(std::move(link));
-  // A new lease during a linger keeps the running stream.
   linger_until_.reset();
   control_->publish_state_and_leases(state_, static_cast<std::uint32_t>(leases_.size()));
   answer(request, std::move(*feed));
@@ -283,18 +277,9 @@ void StreamSession::answer(RequestState& request, Expected<Feed> value) const
 
 std::optional<Error> StreamSession::refuse(const RequestState& request) const
 {
-  switch (state_) {
-    case StreamState::kWedged:
-      return wedged_error();
-    case StreamState::kShutDown:
-      return feed_closed_error();
-    case StreamState::kIdle:
-    case StreamState::kStreaming:
-    case StreamState::kOutage:
-    case StreamState::kConnectionUnknown:
-    case StreamState::kStalled:
-    case StreamState::kFaulted:
-      break;
+  if (state_ == StreamState::kWedged) {
+    const ControllerStatus status = control_->status();
+    return acquisition_support::stream_wedged_error(status.last_error, status.last_reconciliation);
   }
   // Check leases_ without peeking at released(): a later close stops on the next loop.
   if (std::ranges::contains(leases_, request.kind, &LeaseLink::kind)) {
@@ -303,12 +288,12 @@ std::optional<Error> StreamSession::refuse(const RequestState& request) const
   return std::nullopt;
 }
 
-auto StreamSession::prepare_stream(RequestState* request) -> StartResult
+auto StreamSession::prepare_stream(RequestState& request) -> StartResult
 {
   if (state_ != StreamState::kIdle && state_ != StreamState::kFaulted) {
     return {};
   }
-  StartResult started = run_start_sequence(request);
+  StartResult started = run_start_sequence(&request);
   if (started) {
     // The caller publishes kStreaming and the new lease count together under one lock.
     apply_state(StreamState::kStreaming);
@@ -316,12 +301,7 @@ auto StreamSession::prepare_stream(RequestState* request) -> StartResult
   return started;
 }
 
-CheckPoint StreamSession::check_point(RequestState* request) const
-{
-  return detail::check_point(request, control_->stop_requested());
-}
-
-void StreamSession::fail_request(RequestState& request, StartFailure failure)
+void StreamSession::fail_request(RequestState& request, StartFailure failure) const
 {
   if (failure.error) {
     answer(request, std::unexpected(std::move(*failure.error)));
@@ -346,7 +326,6 @@ void StreamSession::run_last_release()
   switch (state_) {
     case StreamState::kStreaming:
       if (linger_ > std::chrono::milliseconds::zero()) {
-        // Stream and admission stay open, so a get image soon after stays warm.
         linger_until_ = clamped_after(SteadyClock::now(), linger_);
         return;
       }
@@ -370,53 +349,35 @@ void StreamSession::run_last_release()
   stop_stream_to_idle();
 }
 
-Error StreamSession::wedged_error() const
-{
-  const ControllerStatus status = control_->status();
-  return acquisition_support::stream_wedged_error(status.last_error, status.last_reconciliation);
-}
-
 void StreamSession::apply_state(StreamState next)
 {
-  // No early return for next == state_: a kIdle re-entry must refresh the baseline, or a
-  // failed no-user stop repeats on every tick.
+  // Re-entering kIdle must refresh the baseline so a failed no-user stop does not repeat.
   state_ = next;
+  linger_until_.reset();
+  fallback_at_.reset();
   switch (next) {
     case StreamState::kIdle:
       idle_frames_baseline_ = frames_.stats().frames_received;
       poll_at_.reset();
-      linger_until_.reset();
-      fallback_at_.reset();
-      return;
-    case StreamState::kStreaming:
-      poll_at_.reset();
-      fallback_at_.reset();
       return;
     case StreamState::kOutage:
     case StreamState::kConnectionUnknown:
-      // The driver stream is unknown here. A last release then leaves the stop unconfirmed,
-      // so shutdown still stops a stream that a reconnect restarted.
+      // Stream is unknown: clear stop_confirmed_ and preserve any active 250 ms poll grid.
       stop_confirmed_ = false;
-      linger_until_.reset();
-      fallback_at_.reset();
-      // A poll result that keeps a poll state keeps the 250 ms grid of run_poll.
       if (!poll_at_) {
-        schedule_poll();
+        poll_at_ = SteadyClock::now() + kPollPeriod;
       }
       return;
     case StreamState::kWedged:
-      // The first poll waits 250 ms, so the poll that follows the wedge is a fresh sample.
-      linger_until_.reset();
-      fallback_at_.reset();
+      // Always start a fresh 250 ms poll grid on kWedged entry.
       wedge_saw_not_true_ = false;
-      schedule_poll();
+      poll_at_ = SteadyClock::now() + kPollPeriod;
       return;
+    case StreamState::kStreaming:
     case StreamState::kStalled:
     case StreamState::kFaulted:
     case StreamState::kShutDown:
       poll_at_.reset();
-      linger_until_.reset();
-      fallback_at_.reset();
       return;
   }
 }

@@ -38,8 +38,7 @@ struct AcquisitionProfile {
 
 struct ControllerOptions {
   AcquisitionProfile profile;
-  // Idle stream time after the last release, 0 ms or more. A positive value keeps a
-  // streaming stream running for a warm get image (design sections 8 and 15, L6).
+  // Idle stream time after the last release, 0 ms or more (design section 8).
   std::chrono::milliseconds linger{0};
 };
 
@@ -50,8 +49,7 @@ struct FeedOptions {
 };
 
 struct GetImageOptions {
-  // Covers the queue wait, the start sequence, and frame acceptance, not the later
-  // stream_stop (design sections 8 and 9).
+  // Covers wait, start, and frame acceptance, not the later stream_stop (design sections 8, 9).
   std::chrono::milliseconds deadline{2000};
 };
 
@@ -130,9 +128,8 @@ class AcquisitionController final {
   // Any thread. See design sections 8 and 9 for deadlines and refusals.
   [[nodiscard]] Expected<Feed> feed_open(const FeedOptions& options);
 
-  // Any thread. A returned frame came after the request and was accepted before the
-  // deadline. Expiry gives kDeadlinePassed. Refusals, shutdown, and stream errors give
-  // the other codes of design section 9.
+  // Any thread. Returns a frame received after the request and accepted before the deadline.
+  // Expiry gives kDeadlinePassed. Other failures give the codes of design section 9.
   [[nodiscard]] Expected<ImageFrame> get_image(const GetImageOptions& options);
 
   // Any thread (design section 8).

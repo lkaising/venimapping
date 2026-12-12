@@ -18,6 +18,7 @@
 #include "acquisition_support/controller_test_access.hpp"
 #include "acquisition_support/stream_formats.hpp"
 #include "acquisition_support/stream_session.hpp"
+#include "acquisition_support/stream_session_helpers.hpp"
 
 namespace venimapping::camera {
 
@@ -25,26 +26,25 @@ namespace {
 
 using detail::LeaseKind;
 using detail::RequestState;
-using SteadyClock = std::chrono::steady_clock;
+using detail::SteadyClock;
 
 [[nodiscard]] SteadyClock::time_point deadline_after(std::chrono::milliseconds timeout) noexcept
 {
   const auto now = SteadyClock::now();
-  // Clamp non-positive or huge timeouts to prevent steady_clock overflow.
   if (timeout <= std::chrono::milliseconds::zero()) {
     return now;
   }
-  const auto room =
-      std::chrono::duration_cast<std::chrono::milliseconds>(SteadyClock::time_point::max() - now);
-  if (timeout >= room) {
-    return SteadyClock::time_point::max();
-  }
-  return now + timeout;
+  return detail::clamped_after(now, timeout);
 }
 
 [[nodiscard]] Error invalid_option(std::string text)
 {
   return acquisition_error(AcquisitionCode::kInvalidArgument, std::move(text));
+}
+
+[[nodiscard]] bool is_positive_finite(double value) noexcept
+{
+  return std::isfinite(value) && value > 0.0;
 }
 
 [[nodiscard]] std::optional<Error> validate(const ControllerOptions& options)
@@ -72,11 +72,11 @@ using SteadyClock = std::chrono::steady_clock;
   if (profile.trigger_mode.empty()) {
     return invalid_option("profile.trigger_mode is empty");
   }
-  if (!std::isfinite(profile.frame_rate_hz) || profile.frame_rate_hz <= 0.0) {
+  if (!is_positive_finite(profile.frame_rate_hz)) {
     return invalid_option(
         std::format("profile.frame_rate_hz {} is not a positive number", profile.frame_rate_hz));
   }
-  if (!std::isfinite(profile.exposure_time_us) || profile.exposure_time_us <= 0.0) {
+  if (!is_positive_finite(profile.exposure_time_us)) {
     return invalid_option(std::format("profile.exposure_time_us {} is not a positive number",
                                       profile.exposure_time_us));
   }
@@ -87,42 +87,31 @@ using SteadyClock = std::chrono::steady_clock;
   return std::nullopt;
 }
 
-[[nodiscard]] Error deadline_passed_error()
-{
-  return acquisition_error(AcquisitionCode::kDeadlinePassed,
-                           "the get image deadline passed before a fresh frame was accepted");
-}
-
 // Runs on the caller thread with only the Feed, so a controller destroyed meanwhile is safe.
-// The steady clock at acceptance decides, because a frame carries no queue entry time.
 [[nodiscard]] Expected<ImageFrame> take_fresh(Feed& feed,
                                               std::uint64_t cutoff,
                                               SteadyClock::time_point deadline)
 {
-  while (true) {
-    const auto now = SteadyClock::now();
-    if (now >= deadline) {
-      return std::unexpected(deadline_passed_error());
-    }
+  for (auto now = SteadyClock::now(); now < deadline; now = SteadyClock::now()) {
     // ceil keeps the wait at 1 ms or more, so take never acts as try_take here.
     auto taken = feed.take(std::chrono::ceil<std::chrono::milliseconds>(deadline - now));
     if (!taken) {
-      return std::unexpected(std::move(taken.error()));
+      return std::unexpected(std::move(taken).error());
     }
-    std::optional<ImageFrame>& frame = *taken;
-    if (!frame.has_value()) {
+    auto& frame = *taken;
+    if (!frame) {
       continue;
     }
-    const auto accepted_at = SteadyClock::now();
-    if (accepted_at >= deadline) {
-      return std::unexpected(deadline_passed_error());
+    if (SteadyClock::now() >= deadline) {
+      break;
     }
-    // A frame at or below R took its sequence before the request and pushed after the link.
-    if (frame->receive_seq() <= cutoff) {
-      continue;
+    if (frame->receive_seq() > cutoff) {
+      return std::move(*frame);
     }
-    return std::move(*frame);
   }
+  return std::unexpected(acquisition_error(
+      AcquisitionCode::kDeadlinePassed,
+      "the get image deadline passed before a fresh frame was accepted"));
 }
 
 }  // namespace
@@ -134,16 +123,10 @@ struct AcquisitionController::Impl {
   {
   }
 
-  // Touches no Impl member after post_request(), so a caller may wait across destruction.
+  // Pin ControlBlock across post_request() only; touch no Impl member during wait().
   [[nodiscard]] Expected<Feed> post_and_wait(const std::shared_ptr<RequestState>& request) const
   {
-    bool posted = false;
-    {
-      // Pin ControlBlock across post_request() only; drop before wait().
-      const std::shared_ptr<detail::ControlBlock> pinned = control;
-      posted = pinned->post_request(request);
-    }
-    if (!posted) {
+    if (const auto pinned = control; !pinned->post_request(request)) {
       return std::unexpected(detail::feed_closed_error());
     }
     return request->wait();
@@ -206,16 +189,13 @@ Expected<Feed> AcquisitionController::feed_open(const FeedOptions& options)
 
 Expected<ImageFrame> AcquisitionController::get_image(const GetImageOptions& options)
 {
-  // One deadline for the worker request and the take loop (design section 8).
   const auto deadline = deadline_after(options.deadline);
   const auto request = std::make_shared<RequestState>(LeaseKind::kGetImage, 1, deadline);
   auto delivered = impl_->post_and_wait(request);
   if (!delivered) {
     return std::unexpected(std::move(delivered.error()));
   }
-  // The local Feed closes its subscription and posts the release before each return.
-  Feed feed{std::move(*delivered)};
-  return take_fresh(feed, request->cutoff(), deadline);
+  return take_fresh(*delivered, request->cutoff(), deadline);
 }
 
 ControllerStatus AcquisitionController::status() const

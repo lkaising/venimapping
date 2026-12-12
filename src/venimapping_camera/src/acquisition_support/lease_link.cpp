@@ -16,11 +16,11 @@ namespace venimapping::camera::detail {
 
 Error busy_error(LeaseKind kind)
 {
-  const char* const text =
+  return acquisition_error(
+      AcquisitionCode::kRequestBusy,
       kind == LeaseKind::kGetImage
           ? "a get image is already outstanding; phase 1 allows one get image"
-          : "a feed is already open; phase 1 allows one feed";
-  return acquisition_error(AcquisitionCode::kRequestBusy, text);
+          : "a feed is already open; phase 1 allows one feed");
 }
 
 Error feed_closed_error()
@@ -43,7 +43,7 @@ Expected<Feed> RequestState::wait()
           lock, deadline, [this] { return outcome != RequestOutcome::kPending; })) {
     outcome = RequestOutcome::kAbandoned;
   }
-  if (outcome == RequestOutcome::kAbandoned || !result.has_value()) {
+  if (!result) {
     return std::unexpected(acquisition_error(
         AcquisitionCode::kDeadlinePassed,
         "the request deadline passed before the request had its result"));
@@ -97,7 +97,7 @@ void RequestState::record_cutoff(std::uint64_t frames_received)
   receive_cutoff = frames_received;
 }
 
-std::uint64_t RequestState::cutoff()
+std::uint64_t RequestState::cutoff() const
 {
   const std::lock_guard lock{mutex};
   return receive_cutoff;

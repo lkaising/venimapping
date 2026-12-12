@@ -48,16 +48,14 @@ struct RequestState {
   void deliver(Expected<Feed> value);
   void complete(Error error);
   [[nodiscard]] CheckPoint check_deadline();
-  // The worker records R before subscribe, so a get image skips frames in flight at the
-  // request (design section 8, "Get image").
   void record_cutoff(std::uint64_t frames_received);
-  [[nodiscard]] std::uint64_t cutoff();
+  [[nodiscard]] std::uint64_t cutoff() const;
 
   const LeaseKind kind;
   const std::size_t capacity;
   const std::chrono::steady_clock::time_point deadline;
 
-  std::mutex mutex;
+  mutable std::mutex mutex;
   std::condition_variable changed;
   // Guarded by mutex.
   RequestOutcome outcome = RequestOutcome::kPending;
@@ -67,7 +65,6 @@ struct RequestState {
 
 [[nodiscard]] CheckPoint check_point(RequestState* request, bool stop_requested);
 
-// Feed and worker own the link. The link holds a weak reference to the subscription.
 class LeaseLink final {
  public:
   LeaseLink(LeaseKind kind,
