@@ -9,9 +9,11 @@ The reference code has 19 comment lines in 958 code lines, 0.020 comment lines p
 | Stage | Code lines | Comment lines | Comment words | Code tokens | Complexity |
 |---|---|---|---|---|---|
 | baseline | 3184 | 204 | 2529 | 29067 | 220 |
+| r1-defect-verify-1 | 3193 | 204 | 2529 | 29086 | 221 |
 
 ### Lines of each file
 
 | Stage | `acquisition_controller_stress_test.cpp` | `controller_leases_deadlines_test.cpp` | `controller_lifecycle_test.cpp` | `controller_recovery_test.cpp` | `controller_test_support.cpp` | `controller_test_support.hpp` |
 |---|---|---|---|---|---|---|
 | baseline | 1575 | 444 | 565 | 730 | 306 | 234 |
+| r1-defect-verify-1 | 1581 | 444 | 565 | 730 | 308 | 235 |
