@@ -10,6 +10,7 @@ The reference code has 19 comment lines in 958 code lines, 0.020 comment lines p
 |---|---|---|---|---|---|
 | baseline | 3184 | 204 | 2529 | 29067 | 220 |
 | r1-defect-verify-1 | 3193 | 204 | 2529 | 29086 | 221 |
+| r1-check-1 | 3165 | 78 | 980 | 28137 | 174 |
 
 ### Lines of each file
 
@@ -17,3 +18,4 @@ The reference code has 19 comment lines in 958 code lines, 0.020 comment lines p
 |---|---|---|---|---|---|---|
 | baseline | 1575 | 444 | 565 | 730 | 306 | 234 |
 | r1-defect-verify-1 | 1581 | 444 | 565 | 730 | 308 | 235 |
+| r1-check-1 | 1531 | 423 | 542 | 689 | 295 | 232 |
