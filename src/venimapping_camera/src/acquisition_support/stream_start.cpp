@@ -48,7 +48,7 @@ constexpr std::chrono::milliseconds kMatchLimit{1000};
 
 auto StreamSession::stopped(CheckPoint by) noexcept -> std::unexpected<StartFailure>
 {
-  return std::unexpected(StartFailure{.stopped_by = by});
+  return std::unexpected(StartFailure{.stopped_by = by, .error = std::nullopt});
 }
 
 auto StreamSession::failed(Error error, FailureStage stage) noexcept
