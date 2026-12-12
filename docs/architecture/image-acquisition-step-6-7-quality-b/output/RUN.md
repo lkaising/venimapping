@@ -3,9 +3,9 @@
 The runner writes this file. Do not edit it by hand.
 
 - Status: running
-- Updated: 2026-12-12T03:00:19-05:00
+- Updated: 2026-12-12T03:16:33-05:00
 - Run base commit: 8e35975ab3d
-- Last completed checkpoint: baseline-includes (this commit)
+- Last completed checkpoint: r1-audit (this commit)
 - Push pending: False
 
 ## Next step
@@ -29,8 +29,8 @@ If the workstation restarted, run this command from the worktree root. The runne
 |---|---|---|---|---|---|
 | baseline | harness | done | 1 | pass | 03980abe27 |
 | baseline-tidy | harness | done | 1 | pass | 5e3d43b119 |
-| baseline-includes | harness | done | 1 | pass |  |
-| r1-audit | codex | pending | 0 |  |  |
+| baseline-includes | harness | done | 1 | pass | 189b3aa1f2 |
+| r1-audit | codex | done | 1 | pass |  |
 | r1-defect | claude (personal) | pending | 0 |  |  |
 | r1-defect-verify-1 | harness | pending | 0 |  |  |
 | r1-fix | claude (personal) | pending | 0 |  |  |
