@@ -102,8 +102,7 @@ class StreamSession final {
                                                             const SyncedProfile& synced);
   [[nodiscard]] StartResult wait_for_match(StartAttempt& attempt);
   [[nodiscard]] StartResult open_and_start(StartAttempt& attempt, std::uint8_t significant_bits);
-  [[nodiscard]] std::optional<TimePoint> open_admission(StartAttempt& attempt,
-                                                        std::uint8_t significant_bits);
+  [[nodiscard]] bool open_admission(StartAttempt& attempt, std::uint8_t significant_bits);
   [[nodiscard]] bool pass_check(StartAttempt& attempt) const;
   [[nodiscard]] std::unexpected<StartFailure> fail_start(const StartAttempt& attempt,
                                                          Error error,
@@ -127,7 +126,7 @@ class StreamSession final {
   StreamState state_ = StreamState::kIdle;
   bool stop_confirmed_ = false;
   std::vector<std::shared_ptr<LeaseLink>> leases_;
-  std::optional<TimePoint> admission_opened_at_;
+  TimePoint admission_opened_at_{};
   std::uint64_t admitted_at_open_ = 0;
   std::uint64_t idle_frames_baseline_ = 0;
   bool wedge_saw_not_true_ = false;

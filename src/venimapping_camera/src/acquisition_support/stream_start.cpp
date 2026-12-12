@@ -61,7 +61,7 @@ auto StreamSession::run_start_sequence(RequestState* request) -> StartResult
 {
   StartAttempt attempt{.request = request};
   return read_synced(attempt).and_then(
-      [&](SyncedProfile synced) { return finish_start_sequence(attempt, std::move(synced)); });
+      [&](SyncedProfile&& synced) { return finish_start_sequence(attempt, std::move(synced)); });
 }
 
 auto StreamSession::read_synced(StartAttempt& attempt) -> StartStep<SyncedProfile>
@@ -133,17 +133,17 @@ auto StreamSession::check_final_reading(const StartAttempt& attempt, const Synce
   const auto& reading = synced.reading;
   const auto bits = acquisition_support::significant_bits(reading.pixel_format);
   if (!std::ranges::contains(profile_.allowed_formats, reading.pixel_format) || !bits) {
-    std::string text = std::format("PixelFormat {} is not in the allowed formats {}{}",
-                                   reading.pixel_format,
-                                   acquisition_support::format_list(profile_.allowed_formats),
-                                   write_note(attempt.writes));
+    auto text = std::format("PixelFormat {} is not in the allowed formats {}{}",
+                            reading.pixel_format,
+                            acquisition_support::format_list(profile_.allowed_formats),
+                            write_note(attempt.writes));
     return fail_start(attempt,
                       acquisition_error(AcquisitionCode::kFormatNotStreamable, std::move(text)),
                       FailureStage::kChecks);
   }
 
   if (!synced.differences.empty()) {
-    std::string text = std::format(
+    auto text = std::format(
         "the final readback differs from the profile: {}{}",
         acquisition_support::describe_differences(synced.differences, profile_, reading),
         write_note(attempt.writes));
@@ -172,19 +172,17 @@ auto StreamSession::wait_for_match(StartAttempt& attempt) -> StartResult
   }
 }
 
-auto StreamSession::open_admission(StartAttempt& attempt, std::uint8_t significant_bits)
-    -> std::optional<TimePoint>
+bool StreamSession::open_admission(StartAttempt& attempt, std::uint8_t significant_bits)
 {
   // Read frames_admitted before check point so no call separates check point from open_admission.
   admitted_at_open_ = frames_.stats().frames_admitted;
   if (!pass_check(attempt)) {
-    return std::nullopt;
+    return false;
   }
-  const TimePoint opened_at = SteadyClock::now();
+  admission_opened_at_ = SteadyClock::now();
   const EpochStart epoch = frames_.open_admission(significant_bits);
-  admission_opened_at_ = opened_at;
   control_->record_epoch(epoch.epoch);
-  return opened_at;
+  return true;
 }
 
 auto StreamSession::open_and_start(StartAttempt& attempt, std::uint8_t significant_bits)

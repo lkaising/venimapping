@@ -75,8 +75,8 @@ class LeaseLink final {
   void release() noexcept;
   void close_subscription() noexcept;
 
-  [[nodiscard]] bool released() const noexcept;
-  [[nodiscard]] LeaseKind kind() const noexcept;
+  [[nodiscard]] bool released() const noexcept { return released_.load(std::memory_order_acquire); }
+  [[nodiscard]] LeaseKind kind() const noexcept { return kind_; }
 
  private:
   const std::weak_ptr<FrameSubscription> subscription_;

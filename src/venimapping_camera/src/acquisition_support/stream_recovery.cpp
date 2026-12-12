@@ -18,17 +18,10 @@ namespace venimapping::camera::detail {
 
 namespace {
 
-// false and -3 are a known outage. Another error leaves the connection unknown.
 [[nodiscard]] StreamState disconnected_state(const Expected<bool>& connected) noexcept
 {
-  const bool lost =
-      connected.has_value() ? !*connected : camera_not_found(connected.error());
+  const bool lost = connected ? !*connected : camera_not_found(connected.error());
   return lost ? StreamState::kOutage : StreamState::kConnectionUnknown;
-}
-
-[[nodiscard]] bool connection_up(const Expected<bool>& connected) noexcept
-{
-  return connected.has_value() && *connected;
 }
 
 }  // namespace
@@ -58,10 +51,8 @@ void StreamSession::check_no_user()
 
 void StreamSession::check_silence(TimePoint now)
 {
-  TimePoint silence_start = admission_opened_at_.value_or(now);
-  if (const auto last_admitted = frames_.stats().last_admitted) {
-    silence_start = std::max(silence_start, *last_admitted);
-  }
+  const auto last = frames_.stats().last_admitted;
+  const auto silence_start = std::max(admission_opened_at_, last.value_or(admission_opened_at_));
   if (now < clamped_after(silence_start, silence_threshold_)) {
     return;
   }
@@ -74,7 +65,7 @@ void StreamSession::check_silence(TimePoint now)
     return;
   }
   const Expected<bool> connected = gateway_.connection_status();
-  if (connection_up(connected)) {
+  if (connected.value_or(false)) {
     set_state(StreamState::kStalled);
     run_stall_cycle();
     return;
@@ -88,8 +79,7 @@ void StreamSession::stop_silent_linger()
   if (control_->stop_requested()) {
     return;
   }
-  const Expected<bool> connected = gateway_.connection_status();
-  if (!connection_up(connected)) {
+  if (!gateway_.connection_status().value_or(false)) {
     set_state(StreamState::kIdle);
     return;
   }
@@ -116,17 +106,14 @@ void StreamSession::run_stall_cycle()
 
 void StreamSession::run_poll()
 {
-  if (!poll_at_) {
+  if (control_->stop_requested() || !poll_at_) {
     return;
   }
-  // A state change resets or replaces this deadline. Otherwise the poll stays on its grid.
   poll_at_ = next_grid_point(*poll_at_, SteadyClock::now(), kPollPeriod);
   const Expected<bool> connected = gateway_.connection_status();
   if (state_ == StreamState::kWedged) {
     poll_wedge(connected);
-  } else if (connection_up(connected)) {
-    // The driver can restart the stream after a reconnect.
-    stop_confirmed_ = false;
+  } else if (connected.value_or(false)) {
     run_reconnect();
   } else {
     set_state(disconnected_state(connected));
@@ -138,7 +125,7 @@ void StreamSession::run_poll()
 
 void StreamSession::poll_wedge(const Expected<bool>& connected)
 {
-  if (!connection_up(connected)) {
+  if (!connected.value_or(false)) {
     wedge_saw_not_true_ = true;
     return;
   }
@@ -163,7 +150,7 @@ void StreamSession::poll_wedge(const Expected<bool>& connected)
 
 void StreamSession::run_reconnect()
 {
-  StartAttempt attempt{.request = nullptr};
+  StartAttempt attempt{};
   auto first = read_synced(attempt);
   if (!first) {
     finish_recovery_start(std::unexpected(std::move(first).error()), true);
@@ -183,22 +170,16 @@ void StreamSession::keep_driver_restart(StartAttempt& attempt, const SyncedProfi
     finish_recovery_start(std::unexpected(significant_bits.error()), true);
     return;
   }
-  // A match failure keeps the poll state, and run_poll keeps the poll deadline.
-  if (!wait_for_match(attempt)) {
+  if (!wait_for_match(attempt) || !open_admission(attempt, *significant_bits)) {
     return;
   }
-  const auto opened_at = open_admission(attempt, *significant_bits);
-  if (!opened_at) {
-    return;
-  }
-  // Clear poll during the fallback window waiting for the first restart frame.
   poll_at_.reset();
-  fallback_at_ = clamped_after(*opened_at, silence_threshold_);
+  fallback_at_ = clamped_after(admission_opened_at_, silence_threshold_);
 }
 
 void StreamSession::run_reconnect_fallback()
 {
-  // Step 7 comes first, so a frame that arrived since the last tick keeps the restart.
+  // A frame since the last tick lets the worker keep the driver restart.
   if (frame_since_open()) {
     set_state(StreamState::kStreaming);
     return;

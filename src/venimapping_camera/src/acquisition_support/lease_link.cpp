@@ -108,10 +108,7 @@ CheckPoint check_point(RequestState* request, bool stop_requested)
   if (stop_requested) {
     return CheckPoint::kShutdown;
   }
-  if (request == nullptr) {
-    return CheckPoint::kContinue;
-  }
-  return request->check_deadline();
+  return request == nullptr ? CheckPoint::kContinue : request->check_deadline();
 }
 
 LeaseLink::LeaseLink(LeaseKind kind,
@@ -134,16 +131,6 @@ void LeaseLink::close_subscription() noexcept
   if (const auto subscription = subscription_.lock()) {
     subscription->close();
   }
-}
-
-bool LeaseLink::released() const noexcept
-{
-  return released_.load(std::memory_order_acquire);
-}
-
-LeaseKind LeaseLink::kind() const noexcept
-{
-  return kind_;
 }
 
 }  // namespace venimapping::camera::detail

@@ -34,7 +34,9 @@ using detail::SteadyClock;
   if (timeout <= std::chrono::milliseconds::zero()) {
     return now;
   }
-  return detail::clamped_after(now, timeout);
+  const auto limit = SteadyClock::time_point::max();
+  const auto room = std::chrono::duration_cast<std::chrono::milliseconds>(limit - now);
+  return timeout >= room ? limit : now + timeout;
 }
 
 [[nodiscard]] Error invalid_option(std::string text)
@@ -126,7 +128,7 @@ struct AcquisitionController::Impl {
   // Pin ControlBlock across post_request() only; touch no Impl member during wait().
   [[nodiscard]] Expected<Feed> post_and_wait(const std::shared_ptr<RequestState>& request) const
   {
-    if (const auto pinned = control; !pinned->post_request(request)) {
+    if (!std::shared_ptr{control}->post_request(request)) {
       return std::unexpected(detail::feed_closed_error());
     }
     return request->wait();
@@ -191,11 +193,9 @@ Expected<ImageFrame> AcquisitionController::get_image(const GetImageOptions& opt
 {
   const auto deadline = deadline_after(options.deadline);
   const auto request = std::make_shared<RequestState>(LeaseKind::kGetImage, 1, deadline);
-  auto delivered = impl_->post_and_wait(request);
-  if (!delivered) {
-    return std::unexpected(std::move(delivered.error()));
-  }
-  return take_fresh(*delivered, request->cutoff(), deadline);
+  return impl_->post_and_wait(request).and_then([&](Feed feed) {
+    return take_fresh(feed, request->cutoff(), deadline);
+  });
 }
 
 ControllerStatus AcquisitionController::status() const
@@ -216,7 +216,6 @@ Feed& Feed::operator=(Feed&& other) noexcept
   if (this == &other) {
     return *this;
   }
-  // close() runs first, so the old subscription is closed before its last owner goes away.
   close();
   subscription_.reset();
   subscription_ = std::move(other.subscription_);

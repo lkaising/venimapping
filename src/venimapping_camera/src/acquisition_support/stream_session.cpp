@@ -95,13 +95,10 @@ void StreamSession::serve()
 
 auto StreamSession::next_wake() const noexcept -> TimePoint
 {
-  TimePoint earliest = next_tick_;
-  for (const auto& timer : {poll_at_, linger_until_, fallback_at_}) {
-    if (timer) {
-      earliest = std::min(earliest, *timer);
-    }
-  }
-  return earliest;
+  return std::min({next_tick_,
+                   poll_at_.value_or(TimePoint::max()),
+                   linger_until_.value_or(TimePoint::max()),
+                   fallback_at_.value_or(TimePoint::max())});
 }
 
 void StreamSession::run_due_work()
@@ -142,15 +139,14 @@ void StreamSession::run_tick(TimePoint now)
     case StreamState::kStreaming:
       check_silence(now);
       return;
-    case StreamState::kStalled:
-      if (frame_since_open()) {
-        set_state(StreamState::kStreaming);
-      }
-      return;
     case StreamState::kOutage:
     case StreamState::kConnectionUnknown:
-      // Reconnect step 7: a fallback deadline means admission is open for the driver restart.
-      if (fallback_at_ && frame_since_open()) {
+      if (!fallback_at_) {
+        return;
+      }
+      [[fallthrough]];
+    case StreamState::kStalled:
+      if (frame_since_open()) {
         set_state(StreamState::kStreaming);
       }
       return;
@@ -204,7 +200,6 @@ void StreamSession::stop_for_shutdown()
     return;
   }
   if (state_ == StreamState::kWedged) {
-    // kWedged runs one confirmation stop and preserves last_error.
     run_reconciliation_stop();
     return;
   }
@@ -221,7 +216,6 @@ void StreamSession::stop_for_shutdown()
 
 void StreamSession::handle_request(RequestState& request)
 {
-  // Drain pending releases before state/busy checks unless shutting down.
   if (!control_->stop_requested()) {
     process_releases();
   }
@@ -243,7 +237,7 @@ void StreamSession::handle_request(RequestState& request)
     // A callback can take its sequence before this read and push after the queue link.
     request.record_cutoff(frames_.stats().frames_received);
   }
-  auto subscribed = frames_.subscribe(SubscribeOptions{.capacity = request.capacity});
+  auto subscribed = frames_.subscribe({.capacity = request.capacity});
   if (!subscribed) {
     answer(request, std::unexpected(std::move(subscribed.error())));
     return;
@@ -252,8 +246,7 @@ void StreamSession::handle_request(RequestState& request)
   auto link = std::make_shared<LeaseLink>(request.kind, control_, subscription);
   std::optional<Feed> feed{Feed{std::move(subscription), link}};
 
-  StartResult ready = prepare_stream(request);
-  if (!ready) {
+  if (auto ready = prepare_stream(request); !ready) {
     feed.reset();
     fail_request(request, std::move(ready.error()));
     return;
@@ -293,12 +286,9 @@ auto StreamSession::prepare_stream(RequestState& request) -> StartResult
   if (state_ != StreamState::kIdle && state_ != StreamState::kFaulted) {
     return {};
   }
-  StartResult started = run_start_sequence(&request);
-  if (started) {
-    // The caller publishes kStreaming and the new lease count together under one lock.
-    apply_state(StreamState::kStreaming);
-  }
-  return started;
+  // The caller publishes kStreaming and the new lease count together under one lock.
+  return run_start_sequence(&request).transform(
+      [this] { apply_state(StreamState::kStreaming); });
 }
 
 void StreamSession::fail_request(RequestState& request, StartFailure failure) const
@@ -356,10 +346,6 @@ void StreamSession::apply_state(StreamState next)
   linger_until_.reset();
   fallback_at_.reset();
   switch (next) {
-    case StreamState::kIdle:
-      idle_frames_baseline_ = frames_.stats().frames_received;
-      poll_at_.reset();
-      return;
     case StreamState::kOutage:
     case StreamState::kConnectionUnknown:
       // Stream is unknown: clear stop_confirmed_ and preserve any active 250 ms poll grid.
@@ -369,10 +355,12 @@ void StreamSession::apply_state(StreamState next)
       }
       return;
     case StreamState::kWedged:
-      // Always start a fresh 250 ms poll grid on kWedged entry.
       wedge_saw_not_true_ = false;
       poll_at_ = SteadyClock::now() + kPollPeriod;
       return;
+    case StreamState::kIdle:
+      idle_frames_baseline_ = frames_.stats().frames_received;
+      [[fallthrough]];
     case StreamState::kStreaming:
     case StreamState::kStalled:
     case StreamState::kFaulted:

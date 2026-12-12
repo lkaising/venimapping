@@ -125,14 +125,12 @@ class AcquisitionController final {
   // Any thread, idempotent; awaits worker exit except on worker thread (design section 8).
   void shutdown() noexcept;
 
-  // Any thread. See design sections 8 and 9 for deadlines and refusals.
+  // Any thread may call feed_open, get_image and status (design sections 8 and 9).
   [[nodiscard]] Expected<Feed> feed_open(const FeedOptions& options);
 
-  // Any thread. Returns a frame received after the request and accepted before the deadline.
-  // Expiry gives kDeadlinePassed. Other failures give the codes of design section 9.
+  // The frame must arrive after the request. Only expiry gives kDeadlinePassed (section 9).
   [[nodiscard]] Expected<ImageFrame> get_image(const GetImageOptions& options);
 
-  // Any thread (design section 8).
   [[nodiscard]] ControllerStatus status() const;
 
  private:
