@@ -9,9 +9,11 @@ The reference code has 19 comment lines in 958 code lines, 0.020 comment lines p
 | Stage | Code lines | Comment lines | Comment words | Code tokens | Complexity |
 |---|---|---|---|---|---|
 | baseline | 1461 | 116 | 1406 | 9068 | 208 |
+| r1-check-1 | 1390 | 67 | 792 | 8595 | 191 |
 
 ### Lines of each file
 
 | Stage | `acquisition_controller.hpp` | `acquisition_controller.cpp` | `lease_link.cpp` | `lease_link.hpp` | `stream_recovery.cpp` | `stream_session.cpp` | `stream_session.hpp` | `stream_session_helpers.hpp` | `stream_start.cpp` |
 |---|---|---|---|---|---|---|---|---|---|
 | baseline | 152 | 297 | 149 | 91 | 325 | 435 | 155 | 38 | 233 |
+| r1-check-1 | 149 | 277 | 149 | 88 | 270 | 396 | 142 | 53 | 228 |
