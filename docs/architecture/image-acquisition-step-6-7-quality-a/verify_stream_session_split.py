@@ -372,8 +372,10 @@ def main() -> int:
         if method_counts[rel] != want:
             errors.append(f"{rel}: expected {want} methods, got {method_counts[rel]}")
 
+    citation_errors: list[str] = []
     if args.check_citations:
-        errors.extend(verify_citations(args.root, args.after))
+        citation_errors = verify_citations(args.root, args.after)
+        errors.extend(citation_errors)
 
     print(f"Pre-split revision:  {args.before}")
     print(f"Post-split revision: {args.after or 'working tree'}")
@@ -384,7 +386,7 @@ def main() -> int:
     for rel in ALL_SPLIT_FILES:
         print(f"  {Path(rel).name:30s} {file_line_counts[rel]:3d} lines  ({method_counts[rel]:2d} methods)")
     if args.check_citations:
-        print(f"Design citations:    {'all 9 live citations verified' if not verify_citations(args.root, args.after) else 'FAILED'}")
+        print(f"Design citations:    {'all 9 live citations verified' if not citation_errors else 'FAILED'}")
 
     if errors:
         print("\nFAILURES:", file=sys.stderr)

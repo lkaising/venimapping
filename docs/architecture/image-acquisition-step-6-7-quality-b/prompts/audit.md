@@ -133,7 +133,7 @@ below are the minimum.
    1. Keep all 59 `Controller.*` names verbatim and all 22
       `ControllerStress.*` names verbatim.
    2. Keep all 41 frozen constants at file scope with exact names, types, and
-      values — including **both branches** of
+      values, including **both branches** of
       `kLifecycleRuns = kSanitizedBuild ? 20 : 3`.
    3. Helper-aware Q8: extracting repeated assertions into a same-file or
       `controller_test_support` helper is allowed when total effective

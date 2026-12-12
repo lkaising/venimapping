@@ -108,7 +108,7 @@ No finding and no fix may weaken any of these rules:
 
 1. **No weakened tests or race loops:** Keep all 59 `Controller.*` names
    verbatim and all 22 `ControllerStress.*` names verbatim. Never lower
-   iteration counts, quiet times, or chaos churn durations — including **both
+   iteration counts, quiet times, or chaos churn durations, including **both
    branches** of `kLifecycleRuns = kSanitizedBuild ? 20 : 3` (the non-sanitized
    Q8 probe evaluates only `3`, so lowering `20` would bypass Q8 and weaken
    sanitizer coverage). Never weaken `EXPECT_`, `ASSERT_`, or `ADD_FAILURE`
