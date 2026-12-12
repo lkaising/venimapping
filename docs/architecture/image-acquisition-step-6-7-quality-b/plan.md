@@ -86,6 +86,11 @@ the camera.
 9. **Comment reduction target.** At least 35% fewer comment lines across Pass
    B's 6 test files from the run base to the end. Q12 enforces no increase per
    round.
+10. **Bounded output-check retry.** `output_retries` is 1 in `settings.json`.
+    If an agent stage fails only a record or completeness output check, the
+    runner seeds the next attempt with the allowed files from the failed
+    attempt and asks the agent to fix only the listed problems. Boundary
+    violations still stop the run at once.
 
 | Round | Focus | Audit | Defect fix and fix | Static fixes |
 |---|---|---|---|---|

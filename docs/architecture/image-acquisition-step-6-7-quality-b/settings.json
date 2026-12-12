@@ -64,5 +64,6 @@
   "max_sleep_chunk_s": 600,
   "max_fix_repairs": 3,
   "max_static_repairs": 3,
-  "max_sanitize_repairs": 2
+  "max_sanitize_repairs": 2,
+  "output_retries": 1
 }

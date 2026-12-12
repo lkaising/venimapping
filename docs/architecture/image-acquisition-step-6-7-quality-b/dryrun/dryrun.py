@@ -131,6 +131,7 @@ def setup(root: Path, scenario: dict, faults: dict | None = None) -> dict:
             "max_fix_repairs": 3,
             "max_static_repairs": 3,
             "max_sanitize_repairs": 2,
+            "output_retries": 1,
             "sanitize": {"prefix": PREFIX},
             "test_env": dict(TEST_ENV),
             "test_repeat_runs": 5,
@@ -728,6 +729,46 @@ def resume_scenario(root: Path, c: Checks) -> None:
     common_end_checks(c, ctx, name)
 
 
+def output_retry_scenario(root: Path, c: Checks) -> None:
+    ctx = setup(root, {"stages": {"r1-audit": {"attempts": ["shallow", "fix-retry"]}}})
+    name = "output_retry"
+    code = run_once(ctx, "run1 (r1-audit short change retries automatically with feedback)")
+    state = check_complete(c, ctx, name, code)
+    retry_prompt = (ctx["state"] / "r1-audit.prompt.md").read_text()
+    c.check(
+        outcomes(state, "r1-audit") == ["error", "ok"]
+        and "## Output check retry (read this first)" in retry_prompt
+        and "r1-1: change is missing or shorter than 30 characters" in retry_prompt
+        and state["stages"]["r1-audit"]["attempts"][0].get("output_problems")
+        == ["r1-1: change is missing or shorter than 30 characters"],
+        "output_retry: short finding change triggers one seeded retry with feedback and succeeds",
+    )
+    common_end_checks(c, ctx, name)
+
+    eroot = root / "exhausted"
+    ectx = setup(
+        eroot,
+        {"stages": {"r1-audit": {"attempts": ["shallow", "shallow", "fix-retry"]}}},
+    )
+    ecode = run_once(ectx, "run1 (r1-audit fails twice and exhausts output_retries)")
+    estate = state_of(ectx)
+    c.check(
+        ecode == 2
+        and estate["stages"]["r1-audit"]["status"] == "failed"
+        and outcomes(estate, "r1-audit") == ["error", "error"]
+        and "r1-1: change is missing or shorter than 30 characters"
+        in estate["stop_reason"],
+        "output_retry: exhausting output_retries stops after attempt 2",
+    )
+    ecode = run_once(ectx, "run2 (resume repairs from attempt 2)")
+    estate = check_complete(c, ectx, "output_retry_resume", ecode)
+    c.check(
+        outcomes(estate, "r1-audit") == ["error", "error", "ok"],
+        "output_retry: resume seeds attempt 3 from attempt 2 and completes",
+    )
+    common_end_checks(c, ectx, "output_retry_resume")
+
+
 SCENARIOS = {
     "units": units_scenario,
     "success": success_scenario,
@@ -743,6 +784,7 @@ SCENARIOS = {
     "repair": build_repair_scenario,
     "flaky_driver": flaky_and_driver_scenario,
     "resume": resume_scenario,
+    "output_retry": output_retry_scenario,
 }
 
 

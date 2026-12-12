@@ -83,6 +83,11 @@ uses the camera.
    `StreamSession::serve` 12, `take_fresh` 11, `StreamSession::run_poll` 10).
    The audit lists them as candidates, not required targets. Any change to
    `serve` or `run_due_work` must keep every concurrency invariant.
+9. **Bounded output-check retry.** `output_retries` is 1 in `settings.json`.
+   If an agent stage fails only a record or completeness output check, the
+   runner seeds the next attempt with the allowed files from the failed attempt
+   and asks the agent to fix only the listed problems. Boundary violations
+   still stop the run at once.
 
 | Round | Focus | Audit | Defect fix and fix | Static fixes |
 |---|---|---|---|---|

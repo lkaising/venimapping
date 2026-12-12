@@ -172,8 +172,11 @@ lines.
 
 A finding that a reviewer could not apply without guessing is not a finding.
 Give the exact new code or the exact steps when the change is more than a word.
-Name the new helper, its parameters, and its return type. Name each line to
-delete.
+Name the new helper, its parameters, and its return type. Describe each change
+by the code or comment it edits, not only by line numbers, because line numbers
+can shift as earlier findings in the same file land. For example, write "Delete
+the comment explaining the gate setup above `expect_start_fail_reconciled`."
+instead of "Delete lines 26 and 27."
 
 Rules for findings:
 
@@ -286,9 +289,22 @@ The fields:
 6. `reference`, `conflict`, and `regression_of` are optional.
 7. A deferred finding has the `kind` `defect`, `design`, or `split`.
 
-The runner rejects `findings.json` if a field is missing or too short, if a
-file is out of scope, if a category is not in the list, if a delta is not a
-whole number, if a required field is missing, or if an earlier applied fix has
-no verdict. In focus `reduction`, it rejects a growth finding without a strong
-reason. The runner also rejects `findings.md` if it misses a section for any of
-the 6 files in scope.
+Minimum string lengths enforced by the runner (after stripping whitespace):
+
+1. Finding fields: `function` at least 2 characters, `problem` at least 20
+   characters, `change` at least 30 characters, and `why_safe` at least 30
+   characters.
+2. Required conditional finding fields: `buys` at least 15 characters (at least
+   40 characters for a net-growth finding in focus `reduction`), `constraint` at
+   least 15 characters, and `scenario` at least 30 characters.
+3. `earlier_fixes` entries (round 2): `evidence` at least 20 characters.
+4. `deferred` entries: `text` at least 20 characters, and `detail` at least 10
+   characters.
+
+Check every string field in `findings.json` against these minimums before
+finishing. The runner rejects `findings.json` if any field falls below its
+minimum length, if a file is out of scope, if a category is not in the list, if
+a delta is not a whole number, if a required field is missing, or if an earlier
+applied fix has no verdict. In focus `reduction`, it rejects a growth finding
+without a strong reason. The runner also rejects `findings.md` if it misses a
+section for any of the 6 files in scope.

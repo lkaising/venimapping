@@ -34,7 +34,7 @@ from test_quality import load_step
 
 from core import stepconfig
 from core.runner import Runner, fill
-from quality import checks
+from quality import checks, records
 
 PASS_A = load_step("image-acquisition-step-6-7-quality-a", "step6_7_quality_a_step")
 PASS_B = load_step("image-acquisition-step-6-7-quality-b", "step6_7_quality_b_step")
@@ -322,6 +322,7 @@ def test_pass_a_and_pass_b_scopes_cases_and_settings_invariants() -> None:
         assert settings["gemini"]["timeout_s"] == 3600
         assert settings["sanitize"]["prefix"] == ["setarch", "x86_64", "-R"]
         assert settings["max_sanitize_repairs"] == 2
+        assert settings["output_retries"] == 1
         assert settings["test_repeat_runs"] == 5
         assert settings["test_env"] == {
             "ROS_DOMAIN_ID": "42",
@@ -366,6 +367,33 @@ def test_prompts_state_required_step6_7_conditions() -> None:
         "acquisition_controller_stress_test.cpp",
     ):
         assert large in pass_b_audit
+
+
+@pytest.mark.parametrize("step_dir", [PASS_A_DIR, PASS_B_DIR])
+def test_prompts_state_exact_records_minimums_and_content_rule(step_dir: Path) -> None:
+    audit_text = " ".join((step_dir / "prompts" / "audit.md").read_text().split())
+    for key, least in records.MIN_TEXT.items():
+        assert f"`{key}` at least {least} characters" in audit_text, (
+            step_dir.name,
+            key,
+            least,
+        )
+    for key in ("buys", "constraint", "scenario"):
+        least = records.MIN_REQUIRED[key]
+        assert f"`{key}` at least {least} characters" in audit_text, (
+            step_dir.name,
+            key,
+            least,
+        )
+    assert f"at least {records.MIN_REDUCTION_BUYS} characters" in audit_text
+    assert "`evidence` at least 20 characters" in audit_text
+    assert "`text` at least 20 characters" in audit_text
+    assert "`detail` at least 10 characters" in audit_text
+    assert "not only by line numbers" in audit_text
+
+    fix_text = " ".join((step_dir / "prompts" / "fix.md").read_text().split())
+    assert f"`reason` at least {records.MIN_REASON} characters" in fix_text
+    assert f"`check` at least {records.MIN_REQUIRED['check']} characters" in fix_text
 
 
 @pytest.mark.parametrize(("step_dir", "step_mod"), [(PASS_A_DIR, PASS_A), (PASS_B_DIR, PASS_B)])

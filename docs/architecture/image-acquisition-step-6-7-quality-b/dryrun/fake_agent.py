@@ -255,8 +255,27 @@ def earlier_verdicts(worktree: Path, number: int) -> list[dict]:
 
 
 def audit(
-    root: Path, worktree: Path, number: int, plan: dict, behavior: str
+    root: Path,
+    worktree: Path,
+    number: int,
+    plan: dict,
+    behavior: str,
+    prompt: str = "",
 ) -> None:
+    folder = f"{OUT}/r{number}"
+    if behavior == "fix-retry":
+        json_path = root / folder / "findings.json"
+        md_path = root / folder / "findings.md"
+        if not json_path.is_file() or not md_path.is_file():
+            raise SystemExit("fake agent: retry output root was not seeded")
+        if "## Output check retry" not in prompt or "shorter than 30 characters" not in prompt:
+            raise SystemExit("fake agent: retry prompt missing output check feedback")
+        data = json.loads(json_path.read_text())
+        data["findings"][0]["change"] = (
+            "Delete the redundant comment line above the test case and keep assertions intact."
+        )
+        json_path.write_text(json.dumps(data, indent=1))
+        return
     findings = [
         finding(number, i, "comments", STRESS_TEST)
         for i in range(1, plan.get("findings", 2) + 1)
@@ -277,7 +296,6 @@ def audit(
                 "detail": "Section 11, Tier 1: AcquisitionController",
             }
         )
-    folder = f"{OUT}/r{number}"
     data = {
         "round": number,
         "focus": "full" if number == 1 else "reduction",
@@ -353,7 +371,7 @@ def write_outputs(prompt: str, stage: str, plan: dict, behavior: str) -> None:
     required = section(prompt, "Required outputs, relative to the output root:")
     number = int(kind.split("-")[0][1:])
     if kind.endswith("-audit"):
-        audit(root, worktree, number, plan, behavior)
+        audit(root, worktree, number, plan, behavior, prompt)
     elif kind.endswith("-defect"):
         apply(root, worktree, number, plan, defect=True)
     elif kind.endswith("-fix"):
@@ -462,6 +480,7 @@ def main() -> int:
     if behavior in (
         "ok",
         "shallow",
+        "fix-retry",
         "leave-tidy",
         "nochange",
         "fake-gateway",

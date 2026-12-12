@@ -105,7 +105,12 @@ says why, with the evidence.
    "reason": "Removing the post-handle_request release drain in serve breaks abandoned Feed cleanup."}]}
 ```
 
+Minimum string lengths enforced by the runner (after stripping whitespace):
+`reason` at least 15 characters for every entry, and `check` at least 15
+characters for every `applied` entry. Check every `reason` and `check` field in
+`{fixes_json}` against these minimums before finishing.
+
 The runner rejects `{fixes_json}` if a finding that this task answers has no
-answer, if it answers a finding of the other stage, if a reason or check is
-missing or too short, if an applied finding has no whole-number deltas, or if
-it marks a finding applied and no file changed.
+answer, if it answers a finding of the other stage, if `reason` or `check`
+falls below 15 characters, if an applied finding has no whole-number deltas, or
+if it marks a finding applied and no file changed.
