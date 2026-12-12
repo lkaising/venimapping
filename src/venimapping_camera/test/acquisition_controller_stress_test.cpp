@@ -940,16 +940,11 @@ void inject_frames(const std::stop_token& stop, ChaosRound& round)
 
 void inject_faults(const std::stop_token& stop, ChaosRound& round, std::uint32_t seed)
 {
-  struct ScriptedFault {
-    GatewayMethod method;
-    ScriptedResult result;
-    std::string feature;
-  };
   const auto driver_fail = [](std::int32_t code) {
     return ScriptedResult::fail(fake_driver_error(code));
   };
   const auto timeout_fail = ScriptedResult::fail(fake_gateway_timeout());
-  const std::array<ScriptedFault, 13> faults{{
+  const std::array<std::tuple<GatewayMethod, ScriptedResult, std::string>, 13> faults{{
       {GatewayMethod::kStreamStart, driver_fail(fakes::kVmbErrorInternalFault), {}},
       {GatewayMethod::kStreamStart, driver_fail(fakes::kVmbErrorNotFound), {}},
       {GatewayMethod::kStreamStart, driver_fail(fakes::kVmbErrorInvalidCall), {}},
@@ -983,8 +978,8 @@ void inject_faults(const std::stop_token& stop, ChaosRound& round, std::uint32_t
                       std::chrono::milliseconds{pick(random, 1, 20)});
         break;
       default: {
-        const auto& entry = faults.at(static_cast<std::size_t>(fault));
-        gateway.script(entry.method, entry.feature, {entry.result});
+        const auto& [method, result, feature] = faults.at(static_cast<std::size_t>(fault));
+        gateway.script(method, feature, {result});
         break;
       }
     }
