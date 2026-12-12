@@ -2,22 +2,16 @@
 
 The runner writes this file. Do not edit it by hand.
 
-- Status: stopped
-- Updated: 2026-12-12T00:28:16-05:00
-- Run base commit: 6253af3a50d
-- Last completed checkpoint: baseline-includes (9ae9adf6e5e)
+- Status: running
+- Updated: 2026-12-12T01:36:15-05:00
+- Run base commit: e69bfad5f6a
+- Last completed checkpoint: r1-audit (this commit)
 - Push pending: False
-- Stop reason: r1-audit attempt 1 failed: output check failed: r1-11: change is missing or shorter than 30 characters
 
 ## Next step
 
-- Unfinished: r1-audit (gemini), status failed, last outcome error.
 
-The run stopped. What to do:
-
-Read the logs in /home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality-a-run/attempts/r1-audit/1. Fix the cause, then run the resume command. The stage runs again.
-
-Then run this command from the worktree root to resume from the last checkpoint:
+If the workstation restarted, run this command from the worktree root. The runner resumes from the last checkpoint:
 
     python3 docs/architecture/image-acquisition-harness/core/run.py docs/architecture/image-acquisition-step-6-7-quality-a
 
@@ -36,7 +30,7 @@ Then run this command from the worktree root to resume from the last checkpoint:
 | baseline | harness | done | 1 | pass | ddd71c3e00 |
 | baseline-tidy | harness | done | 1 | pass | 9fb3566caf |
 | baseline-includes | harness | done | 1 | pass | 9ae9adf6e5 |
-| r1-audit | gemini | failed | 1 |  |  |
+| r1-audit | gemini | done | 2 | pass |  |
 | r1-defect | claude (work) | pending | 0 |  |  |
 | r1-defect-verify-1 | harness | pending | 0 |  |  |
 | r1-fix | claude (work) | pending | 0 |  |  |
