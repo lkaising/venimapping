@@ -126,7 +126,7 @@ class StreamSession final {
   StreamState state_ = StreamState::kIdle;
   bool stop_confirmed_ = false;
   std::vector<std::shared_ptr<LeaseLink>> leases_;
-  TimePoint admission_opened_at_{};
+  TimePoint admission_opened_at_;
   std::uint64_t admitted_at_open_ = 0;
   std::uint64_t idle_frames_baseline_ = 0;
   bool wedge_saw_not_true_ = false;
