@@ -323,9 +323,8 @@ TEST_F(Controller, WedgePollErrorKeepsWedge)
   rig_.gateway.script(GatewayMethod::kStreamStop,
                       {ScriptedResult::fail(fake_driver_error(fakes::kVmbErrorInvalidCall))});
   // The next poll limit counts from the confirmation stop, not from the test thread wake.
-  const auto stopped_at = std::make_shared<std::atomic<SteadyClock::rep>>(0);
-  rig_.gateway.on_stream_stop(
-      [stopped_at] { stopped_at->store(SteadyClock::now().time_since_epoch().count()); });
+  const auto stopped_at = std::make_shared<std::atomic<SteadyClock::time_point>>();
+  rig_.gateway.on_stream_stop([stopped_at] { stopped_at->store(SteadyClock::now()); });
 
   ASSERT_TRUE(rig_.gateway.wait_for_call_count("stream_stop", 2, kWaitLimit))
       << "no confirmation stop after the change signal";
@@ -339,7 +338,7 @@ TEST_F(Controller, WedgePollErrorKeepsWedge)
   EXPECT_EQ(nth_entry(at_stop, "connection_status", 2),
             std::optional<std::size_t>{*confirmation - 1});
   ASSERT_TRUE(rig_.gateway.wait_for_call_count("connection_status", 3, kWaitLimit));
-  const SteadyClock::time_point stop_time{SteadyClock::duration{stopped_at->load()}};
+  const auto stop_time = stopped_at->load();
   EXPECT_LE(SteadyClock::now() - stop_time, kWedgeNextPoll)
       << "no poll within 300 ms after the failed confirmation stop";
   EXPECT_GE(stop_time - wedged_at, kTwoPollPeriods - kTolerance)
@@ -367,7 +366,7 @@ TEST_F(Controller, WedgeConfirmMinus3)
       << "no confirmation stop after the change signal";
   const std::size_t polls = count_entry(rig_.gateway.calls(), "connection_status");
   ASSERT_TRUE(rig_.gateway.wait_for_call_count("connection_status", polls + 1, kWaitLimit));
-  ControllerStatus status = rig_.status();
+  const ControllerStatus status = rig_.status();
   EXPECT_EQ(status.state, StreamState::kWedged) << "the -3 went to the outage rules";
   EXPECT_EQ(count_entry(rig_.gateway_calls(), "stream_stop"), 2U);
   EXPECT_TRUE(is_error(status.last_reconciliation, ErrorDomain::kDriver, fakes::kVmbErrorNotFound));
@@ -376,8 +375,7 @@ TEST_F(Controller, WedgeConfirmMinus3)
   rig_.gateway.script(GatewayMethod::kConnectionStatus, {ScriptedResult::returns(false)});
   ASSERT_TRUE(wait_for_state(rig_, StreamState::kIdle));
   EXPECT_EQ(count_entry(rig_.gateway_calls(), "stream_stop"), 3U);
-  status = rig_.status();
-  EXPECT_FALSE(status.last_reconciliation.has_value());
+  EXPECT_FALSE(rig_.status().last_reconciliation.has_value());
 }
 
 // Enough results that the state holds while the checks run.
@@ -579,8 +577,7 @@ TEST_F(Controller, ReconnectNoRestart)
 {
   // The 250 ms fallback ties the next poll. The 500 ms fallback exposes an extra poll.
   ASSERT_NO_FATAL_FAILURE(expect_reconnect_fallback(rig_, 250ms));
-  constexpr double kTenHz = 10.0;
-  Rig slow{kTenHz};
+  Rig slow{10.0};
   ASSERT_NO_FATAL_FAILURE(expect_reconnect_fallback(slow, 500ms));
 }
 
@@ -656,15 +653,13 @@ TEST_F(Controller, NoUserStreamStopped)
 
 TEST_F(Controller, Linger)
 {
-  constexpr std::chrono::milliseconds kFramePeriod{10};
   Rig rig{options_with_linger(kLingerDuration)};
   ASSERT_TRUE(rig.start());
   auto feed = rig.open();
   ASSERT_TRUE(feed.has_value()) << describe(feed);
   // Start frames after open to avoid a no-user stop and prevent silence during linger.
   std::atomic<bool> feeding{true};
-  LimitedThread camera{
-      [&rig, &feeding, kFramePeriod] { feed_frames(rig, feeding, kFramePeriod); }};
+  LimitedThread camera{[&rig, &feeding] { feed_frames(rig, feeding, 10ms); }};
 
   feed->close();
   ASSERT_TRUE(wait_for_leases(rig, 0U));

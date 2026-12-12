@@ -341,7 +341,7 @@ void run_shutdown_joined_before_start_reads()
   EXPECT_TRUE(is_code(started, AcquisitionCode::kFeedClosed));
 
   EXPECT_EQ(rig.gateway_calls(), CallLog{"stream_stop"});
-  EXPECT_TRUE(is_code(controller.feed_open(FeedOptions{}), AcquisitionCode::kFeedClosed));
+  EXPECT_TRUE(is_code(rig.open(), AcquisitionCode::kFeedClosed));
   expect_start_refused(controller, AcquisitionCode::kFeedClosed);
 }
 
@@ -356,7 +356,7 @@ TEST_F(Controller, ShutdownJoinedBeforeStartReads)
 TEST_F(Controller, Shutdown)
 {
   std::thread::id worker_thread;
-  const auto started = start_recording_thread(*rig_.controller, rig_.gateway, worker_thread);
+  const auto started = start_recording_thread(rig_, worker_thread);
   ASSERT_TRUE(started.has_value()) << describe(started);
   auto feed = rig_.open();
   ASSERT_TRUE(feed.has_value()) << describe(feed);

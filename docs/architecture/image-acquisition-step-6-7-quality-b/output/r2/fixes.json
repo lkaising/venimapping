@@ -1,0 +1,218 @@
+{
+  "round": 2,
+  "fixes": [
+    {
+      "id": "r2-1",
+      "status": "applied",
+      "reason": "I renamed the template parameter to `Value` and kept `std::optional<Expected<Value>>`.",
+      "check": "I compared `PendingResult` with both `is_code` overloads.",
+      "code_delta": 0,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-2",
+      "status": "applied",
+      "reason": "I declared `start_recording_thread` below `Rig` and passed `rig_` at both calls. The worker binds `rig.gateway` before it records its ID.",
+      "check": "I verified that `FeedOpenDeadline` and `Shutdown` pass members of the same `Rig`.",
+      "code_delta": -4,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-3",
+      "status": "applied",
+      "reason": "I put each signature on one line and kept both slice bounds.",
+      "check": "I checked that both `entries_between` signatures fit within 100 columns.",
+      "code_delta": -4,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-4",
+      "status": "rejected",
+      "reason": "Section 11, lines 1663 to 1671, specifies `WorkerExitMark::arm` in `test/controller_test_support.hpp`. Section 12, line 2144, also places the class in shared support. A local free function would remove that interface."
+    },
+    {
+      "id": "r2-5",
+      "status": "applied",
+      "reason": "I used `{}` for both `Rig` option defaults. `open` keeps 5000 ms and `get_image` keeps 2000 ms.",
+      "check": "I checked the aggregate defaults in `acquisition_controller.hpp`, lines 45 to 54.",
+      "code_delta": -1,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-6",
+      "status": "applied",
+      "reason": "I replaced the loop in `find_entry` with `std::ranges::find`. The search starts at the smaller of `from` and `log.size()`.",
+      "check": "I traced the first match, repeated matches, empty logs and offsets at or beyond the end.",
+      "code_delta": -2,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-7",
+      "status": "applied",
+      "reason": "I put each message on its assertion line. Both checks still use the full duration and `kTolerance`.",
+      "check": "I checked both inclusive bounds and the two messages in `expect_about`.",
+      "code_delta": -2,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-8",
+      "status": "applied",
+      "reason": "I renamed the template parameter of `expect_deadline` to `Value` and kept the const reference.",
+      "check": "I compared the feed and image result types with `is_code` and `describe`.",
+      "code_delta": 0,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-9",
+      "status": "applied",
+      "reason": "I passed `SteadyClock::now() - began` directly to `expect_deadline` in three feed cases and two image cases.",
+      "check": "I confirmed that all five calls finish before the clock sample and use `elapsed` only once.",
+      "code_delta": -5,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-10",
+      "status": "applied",
+      "reason": "I removed only the copy in `ExpiredBeforeStart`. The next subscription still ends the log interval.",
+      "check": "I found the same log ordering comment in `ExpiredDuringReadback` and `ExpiredBeforeStart`.",
+      "code_delta": 0,
+      "comment_delta": -1
+    },
+    {
+      "id": "r2-11",
+      "status": "applied",
+      "reason": "I removed the outer parentheses in `ExpiredBeforeStart`. One `EXPECT_EQ` still requires exactly one `source close_admission` entry.",
+      "check": "I checked that the single `CallLog` element contains no comma that could split the macro arguments.",
+      "code_delta": -1,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-12",
+      "status": "applied",
+      "reason": "I passed `300ms` directly to `ImageCaller` in `FrameAfterDeadlineRejected`.",
+      "check": "I checked the single use of `kDeadline` and the 350 ms injection delay after the hold.",
+      "code_delta": -1,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-13",
+      "status": "applied",
+      "reason": "I called `expect_deadline` after the result check in `DeadlinePassed`. The 2000 ms default check and the 4000 ms join limit remain.",
+      "check": "I matched the error code, diagnostic and both duration bounds against `expect_deadline` and `expect_about`.",
+      "code_delta": -2,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-14",
+      "status": "applied",
+      "reason": "I compared the event directly with `source matched_publishers` and removed `kPoll` from the callback capture.",
+      "check": "I traced the match event through the mutex, timestamp, log and shutdown barrier.",
+      "code_delta": -1,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-15",
+      "status": "applied",
+      "reason": "I stored the confirmation stop time directly in `std::atomic<SteadyClock::time_point>`. Both timing checks still use the callback time.",
+      "check": "I checked the trivial copy operations and zero initialization of `steady_clock::time_point` in libstdc++ 13.",
+      "code_delta": -1,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-16",
+      "status": "applied",
+      "reason": "I made the first snapshot const in `WedgeConfirmMinus3` and read fresh status in the last assertion.",
+      "check": "I verified that only the last reconciliation check reads the second snapshot after `kIdle`.",
+      "code_delta": -1,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-17",
+      "status": "applied",
+      "reason": "I used `Rig slow{10.0}` in `ReconnectNoRestart` and kept both fallback checks.",
+      "check": "I traced the 10 Hz value through `Rig(double)` to the profile and fake gateway.",
+      "code_delta": -1,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-18",
+      "status": "applied",
+      "reason": "I passed `10ms` directly to `feed_frames` and removed the period capture.",
+      "check": "I checked the frame period, stop flag and bounded join in `Linger`.",
+      "code_delta": -2,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-19",
+      "status": "applied",
+      "reason": "I used `rig.open()` for the `kFeedClosed` check in `run_shutdown_joined_before_start_reads`.",
+      "check": "I checked that `controller` still refers to `*rig.controller` after both joins.",
+      "code_delta": 0,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-20",
+      "status": "applied",
+      "reason": "I removed both captures in `OptionValidation` and put the infinite exposure assignment on one line.",
+      "check": "I verified that both assignments read local `constexpr double` values by value.",
+      "code_delta": -3,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-21",
+      "status": "applied",
+      "reason": "I used `Rig` for the chaos feed and both image calls. The braced options still draw capacity before deadline.",
+      "check": "I checked both `Rig` forwarding methods and the order of the two random draws.",
+      "code_delta": -2,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-22",
+      "status": "applied",
+      "reason": "I put each fault on one line in method, result and feature order. Only indices 7 and 8 use `PixelFormat`.",
+      "check": "I mapped all 13 fault indices to their methods, results and features before reordering the fields.",
+      "code_delta": -26,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-23",
+      "status": "applied",
+      "reason": "I omitted the explicit capacity in `run_quiet_phase` and kept the `kWaitLimit` deadline.",
+      "check": "I confirmed that `FeedOptions::capacity` defaults to 1 in `acquisition_controller.hpp`, line 47.",
+      "code_delta": 0,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-24",
+      "status": "applied",
+      "reason": "I joined each second result diagnostic to its assertion. Only the relaxed branch accepts `kRequestBusy`.",
+      "check": "I checked the strict and relaxed result conditions and measured both lines with their diagnostics.",
+      "code_delta": -2,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-25",
+      "status": "applied",
+      "reason": "I removed the duplicate comment from `SilenceCase` and kept all five rates.",
+      "check": "I checked the empty threshold branch and its failure message in `expect_silence_threshold`.",
+      "code_delta": 0,
+      "comment_delta": -1
+    },
+    {
+      "id": "r2-26",
+      "status": "applied",
+      "reason": "I passed `kRaceStep * run` directly to `release_for_linger` in `run_linger_vs_shutdown`.",
+      "check": "I checked all 12 offsets from 0 to 33 ms and the stop wait after 20 ms.",
+      "code_delta": -1,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-27",
+      "status": "applied",
+      "reason": "I renamed `kNotTrue` to `kFalseReplies` in the declaration and the outage script.",
+      "check": "I verified that the outage script queues 40 false replies and compared the name in `RequestDuringOutage`.",
+      "code_delta": 0,
+      "comment_delta": 0
+    }
+  ]
+}

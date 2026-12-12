@@ -67,12 +67,10 @@ AcquisitionController::WorkerInit bound_init(FakeCameraGateway& gateway)
   };
 }
 
-Expected<void> start_recording_thread(AcquisitionController& controller,
-                                      FakeCameraGateway& gateway,
-                                      std::thread::id& worker)
+Expected<void> start_recording_thread(Rig& rig, std::thread::id& worker)
 {
-  return controller.start([&gateway, &worker] {
-    gateway.bind_to_current_thread();
+  return rig.controller->start([&rig, &worker] {
+    rig.gateway.bind_to_current_thread();
     worker = std::this_thread::get_id();
     return Expected<void>{};
   });
@@ -83,16 +81,14 @@ bool is_error(const std::optional<Error>& error, ErrorDomain domain, std::int32_
   return error.has_value() && error->domain() == domain && error->code() == code;
 }
 
-std::optional<std::size_t> find_entry(const CallLog& log,
-                                      std::string_view entry,
-                                      std::size_t from)
+std::optional<std::size_t> find_entry(const CallLog& log, std::string_view entry, std::size_t from)
 {
-  for (std::size_t i = from; i < log.size(); ++i) {
-    if (log[i] == entry) {
-      return i;
-    }
+  const auto start = log.begin() + static_cast<std::ptrdiff_t>(std::min(from, log.size()));
+  const auto found = std::ranges::find(start, log.end(), entry);
+  if (found == log.end()) {
+    return std::nullopt;
   }
-  return std::nullopt;
+  return static_cast<std::size_t>(found - log.begin());
 }
 
 std::optional<std::size_t> nth_entry(const CallLog& log,
@@ -114,9 +110,7 @@ std::size_t count_entry(const CallLog& log, std::string_view entry)
   return static_cast<std::size_t>(std::ranges::count(log, entry));
 }
 
-CallLog entries_between(const CallLog& log,
-                        std::size_t first,
-                        std::size_t last)
+CallLog entries_between(const CallLog& log, std::size_t first, std::size_t last)
 {
   if (first >= last || last > log.size()) {
     return {};
@@ -150,10 +144,8 @@ CallLog joined(std::vector<CallLog> parts)
 
 void expect_about(SteadyClock::duration elapsed, std::chrono::milliseconds expected)
 {
-  EXPECT_GE(elapsed, expected - kTolerance)
-      << "expected about " << expected.count() << " ms";
-  EXPECT_LE(elapsed, expected + kTolerance)
-      << "expected about " << expected.count() << " ms";
+  EXPECT_GE(elapsed, expected - kTolerance) << "expected about " << expected.count() << " ms";
+  EXPECT_LE(elapsed, expected + kTolerance) << "expected about " << expected.count() << " ms";
 }
 
 void Gate::open()

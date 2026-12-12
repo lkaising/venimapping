@@ -18,8 +18,8 @@ constexpr std::chrono::milliseconds kExpiredMatchLastPoll{350};
 constexpr std::chrono::milliseconds kExpiredMatchQuietTime{200};
 constexpr std::chrono::milliseconds kStopOutsideBlock{500};
 
-template <typename T>
-void expect_deadline(const Expected<T>& result,
+template <typename Value>
+void expect_deadline(const Expected<Value>& result,
                      SteadyClock::duration elapsed,
                      std::chrono::milliseconds deadline)
 {
@@ -73,14 +73,13 @@ TEST_F(Controller, FeedOpenDeadline)
     rig_.gateway.note(std::string{kStartEnded});
   });
   std::thread::id worker_thread;
-  const auto started = start_recording_thread(*rig_.controller, rig_.gateway, worker_thread);
+  const auto started = start_recording_thread(rig_, worker_thread);
   ASSERT_TRUE(started.has_value()) << describe(started);
 
   const auto began = SteadyClock::now();
   const auto feed = rig_.open(FeedOptions{.deadline = kDeadline});
-  const auto elapsed = SteadyClock::now() - began;
 
-  expect_deadline(feed, elapsed, kDeadline);
+  expect_deadline(feed, SteadyClock::now() - began, kDeadline);
 
   const bool stopped = wait_for(
       [this, kStartEnded] {
@@ -116,9 +115,8 @@ TEST_F(Controller, ExpiredDuringReadback)
 
   const auto began = SteadyClock::now();
   const auto feed = rig_.open(FeedOptions{.deadline = 300ms});
-  const auto elapsed = SteadyClock::now() - began;
 
-  expect_deadline(feed, elapsed, 300ms);
+  expect_deadline(feed, SteadyClock::now() - began, 300ms);
   EXPECT_EQ(rig_.status().leases, 0U);
 
   // The next feed orders its log after the expired request.
@@ -140,9 +138,8 @@ TEST_F(Controller, ExpiredBeforeStart)
 
   const auto began = SteadyClock::now();
   const auto feed = rig_.open(FeedOptions{.deadline = 300ms});
-  const auto elapsed = SteadyClock::now() - began;
 
-  expect_deadline(feed, elapsed, 300ms);
+  expect_deadline(feed, SteadyClock::now() - began, 300ms);
 
   ASSERT_TRUE(rig_.gateway.wait_for_call("source close_admission", kWaitLimit));
   EXPECT_FALSE(rig_.source.stats().admission_open);
@@ -150,7 +147,6 @@ TEST_F(Controller, ExpiredBeforeStart)
   EXPECT_EQ(status.state, StreamState::kIdle);
   EXPECT_EQ(status.leases, 0U);
 
-  // The next feed orders its log after the expired request.
   rig_.source.on_open_admission({});
   const auto next = rig_.open();
   ASSERT_TRUE(next.has_value()) << describe(next);
@@ -159,8 +155,7 @@ TEST_F(Controller, ExpiredBeforeStart)
   ASSERT_TRUE(admission.has_value());
   const auto next_subscribe = find_entry(log, "source subscribe 1", *admission);
   ASSERT_TRUE(next_subscribe.has_value());
-  EXPECT_EQ(entries_between(log, *admission, *next_subscribe),
-            (CallLog{"source close_admission"}));
+  EXPECT_EQ(entries_between(log, *admission, *next_subscribe), CallLog{"source close_admission"});
   EXPECT_EQ(count_entry(log, "stream_stop"), 0U);
   EXPECT_EQ(count_entry(log, "stream_start"), 1U);
 }
@@ -268,7 +263,6 @@ TEST_F(Controller, InFlightFrameSkipped)
 
 TEST_F(Controller, FrameAfterDeadlineRejected)
 {
-  constexpr std::chrono::milliseconds kDeadline{300};
   Rig rig{kSlowRateHz};
   ASSERT_TRUE(rig.start());
   const auto feed = rig.open();
@@ -276,7 +270,7 @@ TEST_F(Controller, FrameAfterDeadlineRejected)
   EXPECT_EQ(count_entry(rig.gateway_calls(), "stream_stop"), 0U) << "a corrective write ran";
 
   rig.source.arm_take_hold(1);
-  ImageCaller image{rig, GetImageOptions{.deadline = kDeadline}};
+  ImageCaller image{rig, GetImageOptions{.deadline = 300ms}};
   ASSERT_TRUE(rig.source.wait_until_take_held(1, 1000ms)) << "the first take did not start";
   // Measure from the held take so thread startup cannot shift the deadline past injection.
   const auto held_at = SteadyClock::now();
@@ -305,9 +299,7 @@ TEST_F(Controller, DeadlinePassed)
   image.join_within(GetImageOptions{}.deadline + kWaitLimit, "the get_image behind stream_start");
 
   ASSERT_TRUE(image.result().has_value());
-  EXPECT_TRUE(is_code(*image.result(), AcquisitionCode::kDeadlinePassed))
-      << describe(*image.result());
-  expect_about(image.elapsed(), GetImageOptions{}.deadline);
+  expect_deadline(*image.result(), image.elapsed(), GetImageOptions{}.deadline);
 
   ASSERT_TRUE(rig_.gateway.wait_for_call("stream_stop", kStartBlock))
       << "no stream_stop after the blocked stream_start";
@@ -331,9 +323,8 @@ TEST_F(Controller, ExpiredInQueue)
 
   const auto began = SteadyClock::now();
   const auto image = rig_.get_image(GetImageOptions{.deadline = kDeadline});
-  const auto elapsed = SteadyClock::now() - began;
 
-  expect_deadline(image, elapsed, kDeadline);
+  expect_deadline(image, SteadyClock::now() - began, kDeadline);
 
   opener.join_within(kWaitLimit, "the feed_open behind stream_start");
   ASSERT_TRUE(feed.has_value());
@@ -347,15 +338,14 @@ TEST_F(Controller, ExpiredInQueue)
 TEST_F(Controller, ExpiredDuringMatch)
 {
   constexpr std::chrono::milliseconds kDeadline{300};
-  constexpr std::string_view kPoll = "source matched_publishers";
   struct PollRecord {
     std::mutex mutex;
     std::size_t count = 0;
     SteadyClock::time_point last;
   };
   const auto polls = std::make_shared<PollRecord>();
-  rig_.source.set_event_sink([this, polls, kPoll](std::string event) {
-    if (event == kPoll) {
+  rig_.source.set_event_sink([this, polls](std::string event) {
+    if (event == "source matched_publishers") {
       const std::lock_guard lock{polls->mutex};
       ++polls->count;
       polls->last = SteadyClock::now();
@@ -367,9 +357,8 @@ TEST_F(Controller, ExpiredDuringMatch)
 
   const auto began = SteadyClock::now();
   const auto image = rig_.get_image(GetImageOptions{.deadline = kDeadline});
-  const auto elapsed = SteadyClock::now() - began;
 
-  expect_deadline(image, elapsed, kDeadline);
+  expect_deadline(image, SteadyClock::now() - began, kDeadline);
 
   std::this_thread::sleep_for(kExpiredMatchQuietTime);
   EXPECT_EQ(rig_.status().leases, 0U);

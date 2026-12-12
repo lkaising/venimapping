@@ -33,8 +33,8 @@ using SteadyClock = std::chrono::steady_clock;
 using FrameResult = Expected<std::optional<ImageFrame>>;
 using CallLog = std::vector<std::string>;
 
-template <typename T>
-using PendingResult = std::optional<Expected<T>>;
+template <typename Value>
+using PendingResult = std::optional<Expected<Value>>;
 
 // Section 11 gives the controller timing checks a tolerance of 50 ms.
 inline constexpr std::chrono::milliseconds kTolerance{50};
@@ -49,10 +49,6 @@ inline constexpr double kSlowRateHz = 5.0;
 [[nodiscard]] ControllerOptions options_with_linger(std::chrono::milliseconds linger);
 
 [[nodiscard]] AcquisitionController::WorkerInit bound_init(FakeCameraGateway& gateway);
-
-[[nodiscard]] Expected<void> start_recording_thread(AcquisitionController& controller,
-                                                    FakeCameraGateway& gateway,
-                                                    std::thread::id& worker);
 
 template <typename Value>
 [[nodiscard]] std::string describe(const Expected<Value>& result)
@@ -100,9 +96,7 @@ template <typename Value>
 
 [[nodiscard]] std::size_t count_entry(const CallLog& log, std::string_view entry);
 
-[[nodiscard]] CallLog entries_between(const CallLog& log,
-                                      std::size_t first,
-                                      std::size_t last);
+[[nodiscard]] CallLog entries_between(const CallLog& log, std::size_t first, std::size_t last);
 
 // The eight calls of design section 8, "Configuration order and readback".
 [[nodiscard]] CallLog readback_calls();
@@ -176,11 +170,10 @@ struct Rig {
   explicit Rig(double frame_rate_hz);
 
   [[nodiscard]] bool start();
-  [[nodiscard]] Expected<Feed> open(const FeedOptions& options = FeedOptions{}) const {
+  [[nodiscard]] Expected<Feed> open(const FeedOptions& options = {}) const {
     return controller->feed_open(options);
   }
-  [[nodiscard]] Expected<ImageFrame> get_image(
-      const GetImageOptions& options = GetImageOptions{}) const {
+  [[nodiscard]] Expected<ImageFrame> get_image(const GetImageOptions& options = {}) const {
     return controller->get_image(options);
   }
   [[nodiscard]] ControllerStatus status() const { return controller->status(); }
@@ -191,6 +184,8 @@ struct Rig {
   FakeFrameSource source{clock};
   std::unique_ptr<AcquisitionController> controller;
 };
+
+[[nodiscard]] Expected<void> start_recording_thread(Rig& rig, std::thread::id& worker);
 
 // Destroy ImageCaller before its controller.
 class ImageCaller final {

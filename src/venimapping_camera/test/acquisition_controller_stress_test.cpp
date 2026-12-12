@@ -230,14 +230,11 @@ TEST(ControllerStress, OptionValidation)
       {.name = "frame rate 0",
        .change = [](ControllerOptions& options) { options.profile.frame_rate_hz = 0.0; }},
       {.name = "a frame rate that is not a number",
-       .change = [kNan](ControllerOptions& options) { options.profile.frame_rate_hz = kNan; }},
+       .change = [](ControllerOptions& options) { options.profile.frame_rate_hz = kNan; }},
       {.name = "a negative exposure",
        .change = [](ControllerOptions& options) { options.profile.exposure_time_us = -1.0; }},
       {.name = "an infinite exposure",
-       .change =
-           [kInfinity](ControllerOptions& options) {
-             options.profile.exposure_time_us = kInfinity;
-           }},
+       .change = [](ControllerOptions& options) { options.profile.exposure_time_us = kInfinity; }},
       {.name = "a negative linger",
        .change = [](ControllerOptions& options) { options.linger = -1ms; }},
   };
@@ -835,10 +832,8 @@ void open_chaos_feed(ChaosRound& round,
                      std::mt19937& random,
                      bool closed_before)
 {
-  const FeedOptions options{
-      .capacity = chaos_capacity(pick(random, 0, 15)),
-      .deadline = std::chrono::milliseconds{pick(random, -1, 200)}};
-  auto opened = round.rig.controller->feed_open(options);
+  auto opened = round.rig.open({.capacity = chaos_capacity(pick(random, 0, 15)),
+                                .deadline = std::chrono::milliseconds{pick(random, -1, 200)}});
   if (closed_before && !is_code(opened, AcquisitionCode::kFeedClosed)) {
     ++round.open_after_shutdown;
   }
@@ -856,7 +851,7 @@ void open_chaos_feed(ChaosRound& round,
 void chaos_get_image(ChaosRound& round, std::mt19937& random, bool closed_before)
 {
   const GetImageOptions options{.deadline = std::chrono::milliseconds{pick(random, -1, 60)}};
-  const auto image = round.rig.controller->get_image(options);
+  const auto image = round.rig.get_image(options);
   if (closed_before && !is_code(image, AcquisitionCode::kFeedClosed)) {
     ++round.image_after_shutdown;
   }
@@ -947,53 +942,27 @@ void inject_faults(const std::stop_token& stop, ChaosRound& round, std::uint32_t
 {
   struct ScriptedFault {
     GatewayMethod method;
-    std::string feature;
     ScriptedResult result;
+    std::string feature;
   };
   const auto driver_fail = [](std::int32_t code) {
     return ScriptedResult::fail(fake_driver_error(code));
   };
   const auto timeout_fail = ScriptedResult::fail(fake_gateway_timeout());
   const std::array<ScriptedFault, 13> faults{{
-      {.method = GatewayMethod::kStreamStart,
-       .feature = {},
-       .result = driver_fail(fakes::kVmbErrorInternalFault)},
-      {.method = GatewayMethod::kStreamStart,
-       .feature = {},
-       .result = driver_fail(fakes::kVmbErrorNotFound)},
-      {.method = GatewayMethod::kStreamStart,
-       .feature = {},
-       .result = driver_fail(fakes::kVmbErrorInvalidCall)},
-      {.method = GatewayMethod::kStreamStart,
-       .feature = {},
-       .result = ScriptedResult::fail_applied(fake_gateway_timeout())},
-      {.method = GatewayMethod::kStreamStop,
-       .feature = {},
-       .result = timeout_fail},
-      {.method = GatewayMethod::kStreamStop,
-       .feature = {},
-       .result = driver_fail(fakes::kVmbErrorNotFound)},
-      {.method = GatewayMethod::kStreamStop,
-       .feature = {},
-       .result = driver_fail(fakes::kVmbErrorInternalFault)},
-      {.method = GatewayMethod::kFeatureEnumGet,
-       .feature = "PixelFormat",
-       .result = timeout_fail},
-      {.method = GatewayMethod::kFeatureEnumGet,
-       .feature = "PixelFormat",
-       .result = driver_fail(fakes::kVmbErrorNotFound)},
-      {.method = GatewayMethod::kConnectionStatus,
-       .feature = {},
-       .result = ScriptedResult::returns(false)},
-      {.method = GatewayMethod::kConnectionStatus,
-       .feature = {},
-       .result = driver_fail(fakes::kVmbErrorNotFound)},
-      {.method = GatewayMethod::kConnectionStatus,
-       .feature = {},
-       .result = timeout_fail},
-      {.method = GatewayMethod::kConnectionStatus,
-       .feature = {},
-       .result = ScriptedResult::returns(true)},
+      {GatewayMethod::kStreamStart, driver_fail(fakes::kVmbErrorInternalFault), {}},
+      {GatewayMethod::kStreamStart, driver_fail(fakes::kVmbErrorNotFound), {}},
+      {GatewayMethod::kStreamStart, driver_fail(fakes::kVmbErrorInvalidCall), {}},
+      {GatewayMethod::kStreamStart, ScriptedResult::fail_applied(fake_gateway_timeout()), {}},
+      {GatewayMethod::kStreamStop, timeout_fail, {}},
+      {GatewayMethod::kStreamStop, driver_fail(fakes::kVmbErrorNotFound), {}},
+      {GatewayMethod::kStreamStop, driver_fail(fakes::kVmbErrorInternalFault), {}},
+      {GatewayMethod::kFeatureEnumGet, timeout_fail, "PixelFormat"},
+      {GatewayMethod::kFeatureEnumGet, driver_fail(fakes::kVmbErrorNotFound), "PixelFormat"},
+      {GatewayMethod::kConnectionStatus, ScriptedResult::returns(false), {}},
+      {GatewayMethod::kConnectionStatus, driver_fail(fakes::kVmbErrorNotFound), {}},
+      {GatewayMethod::kConnectionStatus, timeout_fail, {}},
+      {GatewayMethod::kConnectionStatus, ScriptedResult::returns(true), {}},
   }};
   std::mt19937 random{seed};
   FakeCameraGateway& gateway = round.rig.gateway;
@@ -1047,7 +1016,7 @@ void run_quiet_phase(Rig& rig)
   const std::size_t calls_before = count_entry(rig.gateway_calls(), "connection_status");
   std::optional<Feed> held;
   for (int attempt = 0; attempt < kQuietOpenAttempts && !held; ++attempt) {
-    auto opened = rig.open(FeedOptions{.capacity = 1, .deadline = kWaitLimit});
+    auto opened = rig.open(FeedOptions{.deadline = kWaitLimit});
     if (opened) {
       held = std::move(*opened);
     } else if (is_code(opened, AcquisitionCode::kStreamWedged)) {
@@ -1126,7 +1095,7 @@ void run_chaos_round(int index)
     stop_after(0ms);
     stoppers.clear();
     // The churn threads can miss the time after shutdown, so each round makes this call.
-    const auto late_image = round.rig.controller->get_image(GetImageOptions{});
+    const auto late_image = round.rig.get_image();
     EXPECT_TRUE(is_code(late_image, AcquisitionCode::kFeedClosed)) << describe(late_image);
     std::this_thread::sleep_for(20ms);
   }
@@ -1171,12 +1140,10 @@ void expect_image_race_results(const ImageRaceCall& first,
   ASSERT_TRUE(second.result.has_value());
   // With kShutDown seen before the gate opened, the queued second request cannot meet a lease.
   if (require_closed) {
-    EXPECT_TRUE(is_code(*second.result, AcquisitionCode::kFeedClosed))
-        << describe(*second.result);
+    EXPECT_TRUE(is_code(*second.result, AcquisitionCode::kFeedClosed)) << describe(*second.result);
   } else {
     EXPECT_TRUE(is_code(*second.result, AcquisitionCode::kFeedClosed) ||
-                is_code(*second.result, AcquisitionCode::kRequestBusy))
-        << describe(*second.result);
+                is_code(*second.result, AcquisitionCode::kRequestBusy)) << describe(*second.result);
   }
 }
 
@@ -1261,7 +1228,6 @@ TEST(ControllerStress, GetImageShutdownDestroyRace)
 
 struct SilenceCase {
   double frame_rate_hz = 0.0;
-  // Empty when the threshold clamps to the largest steady duration.
   std::optional<std::chrono::milliseconds> threshold;
 };
 
@@ -1399,18 +1365,17 @@ void run_linger_vs_request(int run)
 void run_linger_vs_shutdown(int run)
 {
   Rig rig{options_with_linger(kRaceLinger)};
-  const auto offset = kRaceStep * run;
-  ASSERT_NO_FATAL_FAILURE(release_for_linger(rig, offset));
+  ASSERT_NO_FATAL_FAILURE(release_for_linger(rig, kRaceStep * run));
   ASSERT_NO_FATAL_FAILURE(tear_down(rig, run % 2 == 0));
   EXPECT_EQ(count_entry(rig.gateway_calls(), "stream_stop"), 1U);
 }
 
 void run_shutdown_in_outage(bool in_call)
 {
-  constexpr std::size_t kNotTrue = 40;
+  constexpr std::size_t kFalseReplies = 40;
   Rig rig;
   rig.gateway.script(GatewayMethod::kConnectionStatus,
-                     std::vector<ScriptedResult>(kNotTrue, ScriptedResult::returns(false)));
+                     std::vector<ScriptedResult>(kFalseReplies, ScriptedResult::returns(false)));
   ASSERT_TRUE(rig.start());
   const auto feed = rig.open();
   ASSERT_TRUE(feed.has_value()) << describe(feed);
