@@ -2,18 +2,17 @@
 
 The runner writes this file. Do not edit it by hand.
 
-- Status: running
-- Updated: 2026-12-12T04:56:23-05:00
+- Status: complete
+- Updated: 2026-12-12T04:56:25-05:00
 - Run base commit: 8e35975ab3d
-- Last completed checkpoint: report (this commit)
+- Last completed checkpoint: report (4510c3c4ca7)
 - Push pending: False
 
 ## Next step
 
+The run is complete. Read docs/architecture/image-acquisition-step-6-7-quality-b/output/report.md.
 
-If the workstation restarted, run this command from the worktree root. The runner resumes from the last checkpoint:
-
-    python3 docs/architecture/image-acquisition-harness/core/run.py docs/architecture/image-acquisition-step-6-7-quality-b
+After this commit, the runner pushes and checks that the remote branch has it. If the push fails, the runner prints the retry command and writes it to final-status.txt in the run folder.
 
 ## Tools
 
@@ -54,4 +53,4 @@ If the workstation restarted, run this command from the worktree root. The runne
 | r2-tidy-gate-1 | harness | done | 1 | pass | 7a0b1c924f |
 | r2-includes-gate-1 | harness | done | 1 | pass | 47c69d0467 |
 | r2-sanitize-1 | harness | done | 1 | pass | 8c0e043a2d |
-| report | harness | done | 1 | pass |  |
+| report | harness | done | 1 | pass | 4510c3c4ca |
