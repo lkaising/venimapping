@@ -13,6 +13,7 @@ The reference code has 19 comment lines in 958 code lines, 0.020 comment lines p
 | r1-check-1 | 3165 | 78 | 980 | 28137 | 174 |
 | r1-recheck-1 | 3162 | 78 | 980 | 28119 | 174 |
 | r2-check-1 | 3100 | 76 | 960 | 27885 | 172 |
+| r2-recheck-1 | 3095 | 76 | 960 | 27880 | 172 |
 
 ### Lines of each file
 
@@ -23,3 +24,4 @@ The reference code has 19 comment lines in 958 code lines, 0.020 comment lines p
 | r1-check-1 | 1531 | 423 | 542 | 689 | 295 | 232 |
 | r1-recheck-1 | 1531 | 423 | 539 | 689 | 295 | 232 |
 | r2-check-1 | 1496 | 412 | 539 | 684 | 287 | 227 |
+| r2-recheck-1 | 1491 | 412 | 539 | 684 | 287 | 227 |
