@@ -1,0 +1,68 @@
+{
+  "findings": [
+    {
+      "id": "v1",
+      "severity": "blocking",
+      "file": "src/venimapping_camera/probes/camera_feed_probe.cpp",
+      "line": 1169,
+      "summary": "Startup pushes make the rig validator reject valid feed and load windows",
+      "detail": "The x1 and g7 fixes subtract startup pushes in Window::rate() but write cumulative counts to sub_stats_end. The source baseline at line 1166 already excludes startup. checks.py lines 2090 to 2126 ignore sub_stats_start and reject delivered counts above received counts. With three startup pushes, the validator rejects 903 deliveries against 900 received frames. Keep raw snapshots separately. Give the validator subscription deltas for the same interval as the source deltas. Apply the strict eviction limit to those deltas too. Three evictions in 300 timed pushes currently pass against 303 total pushes."
+    },
+    {
+      "id": "v2",
+      "severity": "major",
+      "file": "src/venimapping_camera/probes/camera_feed_probe.cpp",
+      "line": 1062,
+      "summary": "Bring-up can skip the first image that the raw reader received",
+      "detail": "The x2 fix searches eight raw arrivals for the stamp of the first adapter frame. The two best-effort readers can lose different images. If only the raw reader sees a bad first image, the adapter assigns sequence 1 to the second image. The search finds that second stamp and both checks can pass. The fallback also substitutes consumer clocks when the search fails. Capture the first raw callback with its layout, stamp and clocks. Require that record to agree with the first adapter frame before passing steps 7 and 8."
+    },
+    {
+      "id": "v3",
+      "severity": "major",
+      "file": "src/venimapping_camera/probes/camera_feed_probe.cpp",
+      "line": 1213,
+      "summary": "A recovered stall can pass the steady feed check",
+      "detail": "The g4 fix checks the final state and frames_cleared. FrameFanout::clear_queue increments frames_cleared only for pending images. A drained queue stays at zero through a stall. StreamSession::run_stall_cycle can then start a new epoch. Losing 15 of 900 frames still gives 29.5 Hz over 30 s. Lines 1318 to 1323 save state and epoch changes but ignore them in the steady verdict. Require one epoch and continuous streaming for each steady window. Keep the unplug verdict separate."
+    },
+    {
+      "id": "v4",
+      "severity": "minor",
+      "file": "src/venimapping_camera/probes/camera_feed_probe.cpp",
+      "line": 1427,
+      "summary": "RTT sampling can hide a gap above 100 ms",
+      "detail": "The x4 fix resets changed_ns before it updates longest_ns whenever the frame count changes. After a frame at 0 ms, the next frame can arrive at 110 ms. Polls at 30, 60 and 90 ms see no change. The 120 ms poll resets the timer and reports a peak of 90 ms. The aggregate rate can still pass. Track admission times through the call interval, including long service waits. Report the measurement resolution if polling cannot establish the exact gap."
+    },
+    {
+      "id": "v5",
+      "severity": "minor",
+      "file": "src/venimapping_camera/probes/camera_feed_probe.cpp",
+      "line": 1183,
+      "summary": "The callback peak can include startup while the mean excludes it",
+      "detail": "The x10 fix compares the end maximum with opened, which line 1305 samples before feed_open. The mean uses before, which line 1141 samples after feed_open. A startup peak of 200 microseconds and a steady peak of 30 microseconds can yield 200 for the steady window. Compare the maximum with before.callback_ns_max. Report null if the cumulative maximum did not rise during the timed window. Keep the cumulative value separate."
+    },
+    {
+      "id": "v6",
+      "severity": "minor",
+      "file": "src/venimapping_camera/probes/camera_feed_probe.cpp",
+      "line": 495,
+      "summary": "The source snapshot can omit timing for a counted callback",
+      "detail": "The g3 fix reconciles admissions and discards, but these counters can settle before callback timing. In frame_fanout.cpp, line 404 increments frames_admitted before line 365 calls record_callback_duration. Both reads can finish between those operations. The window then counts the frame but omits its duration, or charges that duration to the next interval. Capture the source and subscription snapshots between callbacks on the single executor, with a bounded wait on the probe thread."
+    },
+    {
+      "id": "v7",
+      "severity": "minor",
+      "file": "src/venimapping_camera/probes/camera_feed_probe.cpp",
+      "line": 326,
+      "summary": "Mode validation still loses report flags and can hide an invalid mode",
+      "detail": "The c6 and g9 fixes defer validation only for nonempty values. An empty --mode still throws before later --output and --attempt-id flags. An offline run with --mode \"\" --attempt-id check returned an empty attempt_id. A later valid mode also overwrites an earlier invalid mode before validation. The offline command --mode bad --mode feed --help returned success. Collect report flags before reporting mode errors. Validate each supplied mode before ROS startup and distinguish an empty value from an omitted flag."
+    },
+    {
+      "id": "v8",
+      "severity": "minor",
+      "file": "src/venimapping_camera/probes/camera_feed_probe.cpp",
+      "line": 86,
+      "summary": "The JSON writer copies invalid UTF-8 bytes into reports",
+      "detail": "Json copies all bytes above the control range without checking UTF-8. An offline run with --mode bad and attempt ID bytes 0x61 0xff returned a report that failed UTF-8 decoding at byte 16. The same encoder handles paths and error text. Validate string input and replace malformed sequences with a valid escape in failure reports. Preserve valid UTF-8 and report invalid identifiers as errors."
+    }
+  ]
+}
