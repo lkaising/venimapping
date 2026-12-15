@@ -1,0 +1,76 @@
+{
+  "findings": [
+    {
+      "id": "g1",
+      "severity": "major",
+      "file": "src/venimapping_camera/probes/camera_feed_probe.cpp",
+      "line": 1251,
+      "summary": "camera_status() leaves TriggerSelector moved on probe exit",
+      "detail": "The driver status service loops over every TriggerSelector value and leaves TriggerSelector on the last entry (driver:vimbax_camera/src/vimbax_camera.cpp:1452-1473). confirm_stopped() calls probe.camera_status() at line 1251 during shutdown of every probe mode without restoring TriggerSelector. Bringup::check_profile() at line 558, round_trips() at line 849, and stamps() at line 1292 also call probe.camera_status() without restoring TriggerSelector. camera_settings.xml sets TriggerSelector to FrameStart. Every mode exits with TriggerSelector moved away from FrameStart, which risks misdirected TriggerMode access and baseline drift. Restore TriggerSelector to its prior value or FrameStart after each camera_status() call."
+    },
+    {
+      "id": "g2",
+      "severity": "major",
+      "file": "src/venimapping_camera/probes/camera_feed_probe.cpp",
+      "line": 372,
+      "summary": "read_options() rejects acquisition_profile.yaml and 69.71556 Hz in rtt mode",
+      "detail": "read_options() sets target to 69.7 Hz for rtt mode at line 373 and rejects values outside 0.001 Hz of 69.7 at line 380. acquisition_profile.yaml sets profile.acquisition_frame_rate to 30.0. Design section 11 sets a rate parameter override for load mode only, not for rtt mode. Running rtt with acquisition_profile.yaml reads 30.0 and fails before any RPC runs. Passing 69.71556 Hz from Design section 4 and load mode also fails because 69.71556 differs from 69.7 by 0.01556 Hz. In rtt mode, promote the 30.0 Hz base profile to the fast rate. Accept both 69.7 Hz and 69.71556 Hz."
+    },
+    {
+      "id": "g3",
+      "severity": "major",
+      "file": "src/venimapping_camera/probes/camera_feed_probe.cpp",
+      "line": 737,
+      "summary": "measure_feed() can read a torn end snapshot where frames_admitted exceeds frames_received",
+      "detail": "measure_feed() reads window.after from session.frames->stats() at line 737 while frames arrive at 30 Hz or 69.7 Hz before feed.close() at line 738. FrameFanout::stats() loads frames_received_ and frames_admitted_ as separate unlocked atomics at frame_fanout.cpp:324-325. FrameFanout::on_message() increments both counters on the executor thread at frame_fanout.cpp:362 and 404. If one frame finishes admission between those two loads, window.after records frames_admitted greater than frames_received. Window::record() writes that contradictory source_stats_end object to JSON at line 651 and then fails admitted <= received at line 660 on a healthy stream. Retry the end, sub, and after snapshot in a bounded loop until the counter deltas satisfy admitted <= received."
+    },
+    {
+      "id": "g4",
+      "severity": "major",
+      "file": "src/venimapping_camera/probes/camera_feed_probe.cpp",
+      "line": 662,
+      "summary": "Window::record() can pass with frames_cleared > 0, a stalled stream, or nonzero transport_lost",
+      "detail": "Window::record() checks queue_evictions + frames_cleared <= frames_delivered at line 662 and does not require frames_cleared == 0. measure_feed() snapshots sub before feed.close(), so frames_cleared rises only when AcquisitionController calls close_admission() during a stall, outage, or stream failure. Window::record() also does not verify controller->status().state == StreamState::kStreaming at window end. A short stall and recovery during a 30 s window can keep average rate above 29 Hz and pass falsely. Line 679 checks before.transport_lost == after.transport_lost, which verifies zero change but allows a nonzero starting transport_lost to pass. Require sub.frames_cleared == 0, StreamState::kStreaming at window end, and *after.transport_lost == 0."
+    },
+    {
+      "id": "g5",
+      "severity": "major",
+      "file": "src/venimapping_camera/probes/camera_feed_probe.cpp",
+      "line": 1409,
+      "summary": "controlled() waits for matched publishers before bringup Part B steps 1 to 4",
+      "detail": "controlled() calls wait_for(matched_publishers >= 1, 5s) at line 1409 before with_executor(), Bringup::check_driver(), and Bringup::check_graph(). Design section 10 Part B runs driver parameter checks in steps 1 to 3 and publisher count in step 4. If image_raw has zero publishers, controlled() throws at line 1409 before any Part B step runs. run() then builds part_b_steps at line 1506 with completed equal to 0. That report blames step 1 (use_ros_time) for the missing publisher, marks step 4 as Did not run, and omits driver parameter fields. In bringup mode, run the publisher match wait after steps 1 to 5 or inside step 7."
+    },
+    {
+      "id": "g6",
+      "severity": "minor",
+      "file": "src/venimapping_camera/probes/camera_feed_probe.cpp",
+      "line": 496,
+      "summary": "Bringup::steps() marks step 9 verified when steps 1 to 6 fail",
+      "detail": "Bringup::steps() sets ok to stopped for index 9 at line 496 without checking whether step 7 started a stream. If any step from 1 to 6 fails, check_start() never runs and controlled() still calls shutdown_phase() at line 1450. shutdown_phase() sees the idle camera and returns stopped equal to true. part_b_steps then marks step 9 (Stream stop) as passed and Verified while steps 7 and 8 show Did not run. Mark step 9 passed only when completed >= 7 and stopped is true."
+    },
+    {
+      "id": "g7",
+      "severity": "minor",
+      "file": "src/venimapping_camera/probes/camera_feed_probe.cpp",
+      "line": 729,
+      "summary": "measure_feed() includes pre-reply startup frames in rate numerator without their elapsed time",
+      "detail": "measure_feed() reads window.before before feed_open() at line 729 and records window.start after feed_open() returns at line 731. Design section 4 and section 8 show that 3 to 5 frames arrive during the 79 ms before the stream_start reply. Window::record() divides all sub.frames_delivered by end - start at line 658, omitting those 79 ms from the denominator. On the 10 s load.recovery_30hz window, 3 pre-reply frames raise measured_rate_hz by about 0.3 Hz, which can mask a 28.7 Hz stream. wedge() lines 923 to 941 carry the same startup-frame rate bias over 10 s. Reading window.before before feed_open() also pulls any pre-admission frames during a corrective stream_stop into discarded_admission. Align the rate numerator with the timed steady-state interval after feed_open(). Drain startup frames before timing wedge()."
+    },
+    {
+      "id": "g8",
+      "severity": "minor",
+      "file": "src/venimapping_camera/probes/camera_feed_probe.cpp",
+      "line": 1367,
+      "summary": "load() and rtt skip 30 Hz restoration on non-clean shutdown and load() drops recovery_30hz",
+      "detail": "shutdown_phase() returns false when confirm_stopped() sees a nonempty last_reconciliation error even if probe.camera_status() confirmed streaming is false. load() returns early at lines 1368 and 1388 on that false result and skips restore_rate(). controlled() skips restore_rate() for rtt mode at line 1451, and stamps() skips it at line 1312 under the same condition. That early exit can leave the stopped camera at 69.71556 Hz or 69.7 Hz. Returning at line 1388 in load() also skips line 1390 and drops recovery_30hz diagnostics from the JSON output. Record recovery_30hz before checking shutdown_phase(). Run restore_rate() when status_after_close_known is true and status_after_close_streaming is false."
+    },
+    {
+      "id": "g9",
+      "severity": "minor",
+      "file": "src/venimapping_camera/probes/camera_feed_probe.cpp",
+      "line": 302,
+      "summary": "parse_cli() throws on invalid --mode before parsing later --output and --attempt-id flags",
+      "detail": "parse_cli() calls validate_mode() inside the flag loop at line 302. If an invalid --mode appears before --output PATH or --attempt-id ID, parse_cli() throws before storing those flags. Report::finish() then writes the error JSON to stdout instead of PATH with empty mode and attempt_id fields. Parse every CLI flag first. Call validate_mode() after the loop."
+    }
+  ]
+}
