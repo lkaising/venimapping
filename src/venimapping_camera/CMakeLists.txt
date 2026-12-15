@@ -165,6 +165,18 @@ if(BUILD_TESTING)
   target_link_libraries(test_acquisition_controller_stress venimapping_camera_acquisition)
 endif()
 
+# --- camera_feed_probe (temporary) ---------------------------------------------
+
+add_executable(camera_feed_probe probes/camera_feed_probe.cpp)
+target_include_directories(camera_feed_probe PRIVATE src)
+target_link_libraries(camera_feed_probe PRIVATE
+  venimapping_camera_acquisition
+  venimapping_camera_vimbax_gateway
+  venimapping_camera_vimbax_frame_source
+  rclcpp::rclcpp
+  ${sensor_msgs_TARGETS})
+install(TARGETS camera_feed_probe DESTINATION lib/${PROJECT_NAME})
+
 # --- Install ------------------------------------------------------------------
 
 install(DIRECTORY include/ DESTINATION include/${PROJECT_NAME} FILES_MATCHING PATTERN "*.hpp")
