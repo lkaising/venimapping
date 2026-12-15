@@ -2,18 +2,17 @@
 
 The runner writes this file. Do not edit it by hand.
 
-- Status: running
-- Updated: 2026-12-15T10:02:28-05:00
+- Status: complete
+- Updated: 2026-12-15T10:02:30-05:00
 - Run base commit: d5539bbcdc0
-- Last completed checkpoint: report (this commit)
+- Last completed checkpoint: report (6e2ffc261ac)
 - Push pending: False
 
 ## Next step
 
+The run is complete. Read docs/architecture/image-acquisition-step-8/output/report.md.
 
-If the workstation restarted, run this command from the worktree root. The runner resumes from the last checkpoint:
-
-    python3 docs/architecture/image-acquisition-harness/core/run.py docs/architecture/image-acquisition-step-8
+After this commit, the runner pushes and checks that the remote branch has it. If the push fails, the runner prints the retry command and writes it to final-status.txt in the run folder.
 
 ## Tools
 
@@ -47,7 +46,7 @@ If the workstation restarted, run this command from the worktree root. The runne
 | tidy-2 | harness | done | 1 | pass | 76d9cca77b |
 | includes-1 | harness | done | 1 | pass | c617f39256 |
 | rig-1 | harness | done | 1 | pass | 7f4d90cfa8 |
-| report | harness | done | 1 | pass |  |
+| report | harness | done | 1 | pass | 6e2ffc261a |
 
 ## Camera
 
