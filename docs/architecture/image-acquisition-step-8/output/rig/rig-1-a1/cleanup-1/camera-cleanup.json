@@ -1,0 +1,72 @@
+{
+  "stream_stopped": true,
+  "restore": {
+    "restored": [
+      "AcquisitionFrameRateEnable"
+    ],
+    "verified": [
+      "PixelFormat",
+      "Width",
+      "Height",
+      "TriggerMode",
+      "ExposureTime",
+      "AcquisitionFrameRateEnable",
+      "TriggerSelector"
+    ],
+    "rate_control_disabled": true,
+    "derived_frame_rate_hz": 69.71556091308594,
+    "baseline_derived_frame_rate_hz": 69.71556091308594,
+    "extra_features_verified": {
+      "AcquisitionFrameRateMode": "Basic",
+      "ExposureMode": "Timed",
+      "ExposureAuto": "Off",
+      "OffsetX": 0,
+      "OffsetY": 0
+    }
+  },
+  "driver_pids_left": [],
+  "mutation_reasons": [
+    "xml-launch:driver_a",
+    "cli-write",
+    "xml-launch:driver_b",
+    "probe:bringup",
+    "probe:feed",
+    "probe:load",
+    "probe:get_image",
+    "probe:rtt"
+  ],
+  "vmbc_post_check": {
+    "ok": true,
+    "camera": {
+      "device_id": "DEV_000A471E3D7C",
+      "extended_id": "63:/home/labuser/workspace/upstream/vimbax-sdk/cti/VimbaGigETL.cti8:enp132s016:DEV_000A471E3D7C",
+      "display_name": "Allied Vision Alvium G1-130 VSWIR (DEV_000A471E3D7C)",
+      "model_name": "Alvium G1-130 VSWIR",
+      "serial": "0GPF3",
+      "permitted_access": 11,
+      "exclusive_available": true,
+      "read_available": true
+    },
+    "discovered_count": 4,
+    "features": {
+      "TriggerSelector": "FrameStart",
+      "PixelFormat": "Mono8",
+      "Width": 1296,
+      "Height": 1032,
+      "TriggerMode": "Off",
+      "ExposureTime": 4999.455,
+      "AcquisitionFrameRateEnable": false,
+      "AcquisitionFrameRate": 69.71556091308594,
+      "AcquisitionFrameRateMode": "Basic",
+      "ExposureAuto": "Off",
+      "ExposureMode": "Timed",
+      "OffsetX": 0,
+      "OffsetY": 0
+    },
+    "metadata": {
+      "GevSCPSPacketSize": 9000,
+      "ExposureTime_inc": 13.172
+    }
+  },
+  "errors": []
+}

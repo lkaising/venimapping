@@ -1,0 +1,5 @@
+RMW rmw_cyclonedds_cpp rmem_max=4194304 (below 8388608) rmem_default=212992 (below 8388608)
+747020678107171 ns kStreaming epoch=1 leases=1 last_error=none last_reconciliation=none
+First observed frame of epoch 1 at sequence 3
+747051158422340 ns kStreaming epoch=2 leases=1 last_error=none last_reconciliation=none
+First observed frame of epoch 2 at sequence 2101

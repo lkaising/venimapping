@@ -1,0 +1,73 @@
+[INFO] [launch]: All log files can be found below /home/labuser/.ros/log/2026-12-15-09-58-50-811176-ws01-941061
+[INFO] [launch]: Default logging verbosity is set to INFO
+[INFO] [vimbax_camera_node-1]: process started with pid [941069]
+[vimbax_camera_node-1] [INFO] [1797346730.863040089] [vimbax_camera.vimbax_camera]: Initializing VimbaX API ...
+[vimbax_camera_node-1] [INFO] [1797346730.863073101] [vimbax_camera.vimbax_camera]: Starting VimbaX camera node ...
+[vimbax_camera_node-1] [INFO] [1797346730.863077213] [vimbax_camera.vimbax_camera]: Loading VimbaX api ...
+[vimbax_camera_node-1] [INFO] [1797346730.908112465] [vimbax_camera.vimbax_camera]: Successfully loaded VmbC API version 1.3.1
+[vimbax_camera_node-1] [INFO] [1797346730.908143300] [vimbax_camera.vimbax_camera]: Initializing camera observer...
+[vimbax_camera_node-1] [INFO] [1797346744.177583720] [vimbax_camera.vimbax_camera]: Initializing camera ...
+[vimbax_camera_node-1] [INFO] [1797346770.263867131] [vimbax_camera.vimbax_camera]: Opened camera info model name: Alvium G1-130 VSWIR, camera name: Allied Vision Alvium G1-130 VSWIR (DEV_000A471E3D7C), serial: 0GPF3
+[vimbax_camera_node-1] [INFO] [1797346770.263909802] [vimbax_camera.vimbax_camera]: Camera extended id 63:/home/labuser/workspace/upstream/vimbax-sdk/cti/VimbaGigETL.cti8:enp132s016:DEV_000A471E3D7C
+[vimbax_camera_node-1] [INFO] [1797346770.791332584] [vimbax_camera.vimbax_camera]: Initializing publisher ...
+[vimbax_camera_node-1] [INFO] [1797346770.792398111] [vimbax_camera.vimbax_camera]: Initializing feature services ...
+[vimbax_camera_node-1] [INFO] [1797346770.793983169] [vimbax_camera.vimbax_camera]: Initializing settings services ...
+[vimbax_camera_node-1] [INFO] [1797346770.794061864] [vimbax_camera.vimbax_camera]: Initializing status services ...
+[vimbax_camera_node-1] [INFO] [1797346770.794168984] [vimbax_camera.vimbax_camera]: Initializing stream services ...
+[vimbax_camera_node-1] [INFO] [1797346770.794408004] [vimbax_camera.vimbax_camera]: Initializing graph notify ...
+[vimbax_camera_node-1] [INFO] [1797346770.794432358] [vimbax_camera.vimbax_camera]: Initialization done!
+[vimbax_camera_node-1] [INFO] [1797346771.590163239] [vimbax_camera.vimbax_camera]: Buffer alignment: 1
+[vimbax_camera_node-1] [INFO] [1797346771.617953598] [vimbax_camera.vimbax_camera]: using default calibration URL
+[vimbax_camera_node-1] [INFO] [1797346771.617983866] [vimbax_camera.vimbax_camera]: camera calibration URL: file:///home/labuser/.ros/camera_info/DEV_000A471E3D7C.yaml
+[vimbax_camera_node-1] [ERROR] [1797346771.618507262] [camera_calibration_parsers]: Unable to open camera calibration file [/home/labuser/.ros/camera_info/DEV_000A471E3D7C.yaml]
+[vimbax_camera_node-1] [WARN] [1797346771.618523749] [vimbax_camera.vimbax_camera]: Camera calibration file /home/labuser/.ros/camera_info/DEV_000A471E3D7C.yaml not found
+[vimbax_camera_node-1] [INFO] [1797346771.698776487] [vimbax_camera.vimbax_camera]: Stream started using 7 buffers
+[vimbax_camera_node-1] [INFO] [1797346771.826699281] [vimbax_camera.vimbax_camera]: Stream stopped
+[vimbax_camera_node-1] [INFO] [1797346772.138034178] [vimbax_camera.vimbax_camera]: Buffer alignment: 1
+[vimbax_camera_node-1] [INFO] [1797346772.246689889] [vimbax_camera.vimbax_camera]: Stream started using 7 buffers
+[vimbax_camera_node-1] [INFO] [1797346802.374049717] [vimbax_camera.vimbax_camera]: Stream stopped
+[vimbax_camera_node-1] [INFO] [1797346802.711991984] [vimbax_camera.vimbax_camera]: Stream stopped
+[vimbax_camera_node-1] [INFO] [1797346802.722892756] [vimbax_camera.vimbax_camera]: Buffer alignment: 1
+[vimbax_camera_node-1] [INFO] [1797346802.831371595] [vimbax_camera.vimbax_camera]: Stream started using 7 buffers
+[vimbax_camera_node-1] [INFO] [1797346832.968875651] [vimbax_camera.vimbax_camera]: Stream stopped
+[vimbax_camera_node-1] [INFO] [1797346833.195492464] [vimbax_camera.vimbax_camera]: Stream stopped
+[vimbax_camera_node-1] [INFO] [1797346833.205997965] [vimbax_camera.vimbax_camera]: Buffer alignment: 1
+[vimbax_camera_node-1] [INFO] [1797346833.311632038] [vimbax_camera.vimbax_camera]: Stream started using 7 buffers
+[vimbax_camera_node-1] [INFO] [1797346843.439824008] [vimbax_camera.vimbax_camera]: Stream stopped
+[vimbax_camera_node-1] [INFO] [1797346844.956908391] [vimbax_camera.vimbax_camera]: Buffer alignment: 1
+[vimbax_camera_node-1] [INFO] [1797346845.064653283] [vimbax_camera.vimbax_camera]: Stream started using 7 buffers
+[vimbax_camera_node-1] [INFO] [1797346845.193480925] [vimbax_camera.vimbax_camera]: Stream stopped
+[vimbax_camera_node-1] [INFO] [1797346847.233073832] [vimbax_camera.vimbax_camera]: Buffer alignment: 1
+[vimbax_camera_node-1] [INFO] [1797346847.340694092] [vimbax_camera.vimbax_camera]: Stream started using 7 buffers
+[vimbax_camera_node-1] [INFO] [1797346847.468766664] [vimbax_camera.vimbax_camera]: Stream stopped
+[vimbax_camera_node-1] [INFO] [1797346849.507178555] [vimbax_camera.vimbax_camera]: Buffer alignment: 1
+[vimbax_camera_node-1] [INFO] [1797346849.614873766] [vimbax_camera.vimbax_camera]: Stream started using 7 buffers
+[vimbax_camera_node-1] [INFO] [1797346849.742491417] [vimbax_camera.vimbax_camera]: Stream stopped
+[vimbax_camera_node-1] [INFO] [1797346851.787620489] [vimbax_camera.vimbax_camera]: Buffer alignment: 1
+[vimbax_camera_node-1] [INFO] [1797346851.898782790] [vimbax_camera.vimbax_camera]: Stream started using 7 buffers
+[vimbax_camera_node-1] [INFO] [1797346852.027280114] [vimbax_camera.vimbax_camera]: Stream stopped
+[vimbax_camera_node-1] [INFO] [1797346854.068460806] [vimbax_camera.vimbax_camera]: Buffer alignment: 1
+[vimbax_camera_node-1] [INFO] [1797346854.176939610] [vimbax_camera.vimbax_camera]: Stream started using 7 buffers
+[vimbax_camera_node-1] [INFO] [1797346854.304587521] [vimbax_camera.vimbax_camera]: Stream stopped
+[vimbax_camera_node-1] [INFO] [1797346856.345109150] [vimbax_camera.vimbax_camera]: Buffer alignment: 1
+[vimbax_camera_node-1] [INFO] [1797346856.454501776] [vimbax_camera.vimbax_camera]: Stream started using 7 buffers
+[vimbax_camera_node-1] [INFO] [1797346856.682657121] [vimbax_camera.vimbax_camera]: Stream stopped
+[vimbax_camera_node-1] [INFO] [1797346858.721848803] [vimbax_camera.vimbax_camera]: Buffer alignment: 1
+[vimbax_camera_node-1] [INFO] [1797346858.830976437] [vimbax_camera.vimbax_camera]: Stream started using 7 buffers
+[vimbax_camera_node-1] [INFO] [1797346858.958170073] [vimbax_camera.vimbax_camera]: Stream stopped
+[vimbax_camera_node-1] [INFO] [1797346860.998069363] [vimbax_camera.vimbax_camera]: Buffer alignment: 1
+[vimbax_camera_node-1] [INFO] [1797346861.105797794] [vimbax_camera.vimbax_camera]: Stream started using 7 buffers
+[vimbax_camera_node-1] [INFO] [1797346861.233503652] [vimbax_camera.vimbax_camera]: Stream stopped
+[vimbax_camera_node-1] [INFO] [1797346863.277309611] [vimbax_camera.vimbax_camera]: Buffer alignment: 1
+[vimbax_camera_node-1] [INFO] [1797346863.384919168] [vimbax_camera.vimbax_camera]: Stream started using 7 buffers
+[vimbax_camera_node-1] [INFO] [1797346863.512548070] [vimbax_camera.vimbax_camera]: Stream stopped
+[vimbax_camera_node-1] [INFO] [1797346865.551858974] [vimbax_camera.vimbax_camera]: Buffer alignment: 1
+[vimbax_camera_node-1] [INFO] [1797346865.659577872] [vimbax_camera.vimbax_camera]: Stream started using 7 buffers
+[vimbax_camera_node-1] [INFO] [1797346865.787865904] [vimbax_camera.vimbax_camera]: Stream stopped
+[vimbax_camera_node-1] [INFO] [1797346865.823870626] [vimbax_camera.vimbax_camera]: Buffer alignment: 1
+[vimbax_camera_node-1] [INFO] [1797346865.932848815] [vimbax_camera.vimbax_camera]: Stream started using 7 buffers
+[vimbax_camera_node-1] [INFO] [1797346866.393558177] [vimbax_camera.vimbax_camera]: Stream stopped
+[vimbax_camera_node-1] [INFO] [1797346868.376951437] [vimbax_camera.vimbax_camera]: Stream stopped
+[vimbax_camera_node-1] [INFO] [1797346868.392127655] [vimbax_camera.vimbax_camera]: Buffer alignment: 1
+[vimbax_camera_node-1] [INFO] [1797346868.505276554] [vimbax_camera.vimbax_camera]: Stream started using 7 buffers
+[vimbax_camera_node-1] [INFO] [1797346870.140222331] [vimbax_camera.vimbax_camera]: Stream stopped

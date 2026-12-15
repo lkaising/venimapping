@@ -3,9 +3,9 @@
 The runner writes this file. Do not edit it by hand.
 
 - Status: running
-- Updated: 2026-12-15T09:56:50-05:00
+- Updated: 2026-12-15T10:02:25-05:00
 - Run base commit: d5539bbcdc0
-- Last completed checkpoint: includes-1 (this commit)
+- Last completed checkpoint: rig-1 (this commit)
 - Push pending: False
 
 ## Next step
@@ -45,10 +45,11 @@ If the workstation restarted, run this command from the worktree root. The runne
 | late-review-1 | codex | done | 1 | pass | 4fecdd10ae |
 | sanitize-2 | harness | done | 1 | pass | 9167b26998 |
 | tidy-2 | harness | done | 1 | pass | 76d9cca77b |
-| includes-1 | harness | done | 1 | pass |  |
-| rig-1 | harness | pending | 0 |  |  |
+| includes-1 | harness | done | 1 | pass | c617f39256 |
+| rig-1 | harness | done | 1 | pass |  |
 | report | harness | pending | 0 |  |  |
 
 ## Camera
 
 - No camera stage is open. The last cleanup was verified.
+- Baseline values: {"TriggerSelector": "FrameStart", "PixelFormat": "Mono8", "Width": 1296, "Height": 1032, "TriggerMode": "Off", "ExposureTime": 4999.455, "AcquisitionFrameRateEnable": false, "AcquisitionFrameRate": 69.71556091308594, "extra_features": {"AcquisitionFrameRateMode": "Basic", "ExposureMode": "Timed", "ExposureAuto": "Off", "OffsetX": 0, "OffsetY": 0}}

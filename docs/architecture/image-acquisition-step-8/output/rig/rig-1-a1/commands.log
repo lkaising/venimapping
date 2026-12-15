@@ -1,0 +1,313 @@
+$ ros2 pkg prefix venimapping_bringup
+/home/labuser/workspace/projects/venimapping-image-acq-step-8/install/venimapping_bringup
+[exit 0, 0.18 s]
+
+$ ros2 pkg prefix venimapping_camera
+/home/labuser/workspace/projects/venimapping-image-acq-step-8/install/venimapping_camera
+[exit 0, 0.18 s]
+
+$ /usr/sbin/sysctl -n net.core.rmem_max
+4194304
+[exit 0, 0.01 s]
+
+$ /usr/sbin/sysctl -n net.core.rmem_default
+212992
+[exit 0, 0.01 s]
+
+# check host-network: PASS RMW=rmw_cyclonedds_cpp, rmem_max=4194304, rmem_default=212992
+
+$ ros2 launch venimapping_bringup camera.launch.py settings_file:=/nonexistent.xml 2>&1 | tee driver_control.log  (started in the background)
+
+# check A1: PASS launched with settings_file:=/nonexistent.xml
+
+$ timeout 60 sh -c 'until grep -qF "Initialization done!" "$1"; do sleep 0.5; done' sh driver_control.log
+
+[exit 0, 44.73 s]
+
+# check A2: PASS init wait on driver_control.log ended with status 0 after 44.73 s
+
+$ timeout 20 ros2 service call /vimbax_camera/status vimbax_camera_msgs/srv/Status
+requester: making request: vimbax_camera_msgs.srv.Status_Request()
+
+response:
+vimbax_camera_msgs.srv.Status_Response(error=vimbax_camera_msgs.msg.Error(code=0, text=''), display_name='Allied Vision Alvium G1-130 VSWIR (DEV_000A471E3D7C)', model_name='Alvium G1-130 VSWIR', device_firmware_version='14.1.D83C7207', device_id='DEV_000A471E3D7C', device_user_id='', device_serial_number='0GPF3', interface_id='enp132s0', transport_layer_id='/home/labuser/workspace/upstream/vimbax-sdk/cti/VimbaGigETL.cti', streaming=False, width=1296, height=1032, frame_rate=69.71556091308594, pixel_format='Mono8', trigger_info=[vimbax_camera_msgs.msg.TriggerInfo(selector='AcquisitionStart', mode='Off', source='Software'), vimbax_camera_msgs.msg.TriggerInfo(selector='AcquisitionEnd', mode='Off', source='Software'), vimbax_camera_msgs.msg.TriggerInfo(selector='AcquisitionActive', mode='Off', source='Software'), vimbax_camera_msgs.msg.TriggerInfo(selector='FrameStart', mode='Off', source='Software'), vimbax_camera_msgs.msg.TriggerInfo(selector='ExposureStart', mode='Off', source='Software'), vimbax_camera_msgs.msg.TriggerInfo(selector='ExposureEnd', mode='Off', source='Software'), vimbax_camera_msgs.msg.TriggerInfo(selector='ExposureActive', mode='Off', source='Software')], ip_address='', mac_address='')
+[exit 0, 0.51 s]
+
+$ timeout 20 ros2 service call /vimbax_camera/features/enum_get vimbax_camera_msgs/srv/FeatureEnumGet '{"feature_name": "PixelFormat"}'
+requester: making request: vimbax_camera_msgs.srv.FeatureEnumGet_Request(feature_name='PixelFormat', feature_module=vimbax_camera_msgs.msg.FeatureModule(id=0))
+
+response:
+vimbax_camera_msgs.srv.FeatureEnumGet_Response(value='Mono8', error=vimbax_camera_msgs.msg.Error(code=0, text=''))
+[exit 0, 0.60 s]
+
+$ timeout 20 ros2 service call /vimbax_camera/features/int_get vimbax_camera_msgs/srv/FeatureIntGet '{"feature_name": "Width"}'
+requester: making request: vimbax_camera_msgs.srv.FeatureIntGet_Request(feature_name='Width', feature_module=vimbax_camera_msgs.msg.FeatureModule(id=0))
+
+response:
+vimbax_camera_msgs.srv.FeatureIntGet_Response(value=1296, error=vimbax_camera_msgs.msg.Error(code=0, text=''))
+[exit 0, 0.50 s]
+
+$ timeout 20 ros2 service call /vimbax_camera/features/int_get vimbax_camera_msgs/srv/FeatureIntGet '{"feature_name": "Height"}'
+requester: making request: vimbax_camera_msgs.srv.FeatureIntGet_Request(feature_name='Height', feature_module=vimbax_camera_msgs.msg.FeatureModule(id=0))
+
+response:
+vimbax_camera_msgs.srv.FeatureIntGet_Response(value=1032, error=vimbax_camera_msgs.msg.Error(code=0, text=''))
+[exit 0, 0.49 s]
+
+$ timeout 20 ros2 service call /vimbax_camera/features/enum_set vimbax_camera_msgs/srv/FeatureEnumSet '{"feature_name": "TriggerSelector", "value": "FrameStart"}'
+requester: making request: vimbax_camera_msgs.srv.FeatureEnumSet_Request(feature_name='TriggerSelector', feature_module=vimbax_camera_msgs.msg.FeatureModule(id=0), value='FrameStart')
+
+response:
+vimbax_camera_msgs.srv.FeatureEnumSet_Response(error=vimbax_camera_msgs.msg.Error(code=0, text=''))
+[exit 0, 0.59 s]
+
+$ timeout 20 ros2 service call /vimbax_camera/features/enum_get vimbax_camera_msgs/srv/FeatureEnumGet '{"feature_name": "TriggerMode"}'
+requester: making request: vimbax_camera_msgs.srv.FeatureEnumGet_Request(feature_name='TriggerMode', feature_module=vimbax_camera_msgs.msg.FeatureModule(id=0))
+
+response:
+vimbax_camera_msgs.srv.FeatureEnumGet_Response(value='Off', error=vimbax_camera_msgs.msg.Error(code=0, text=''))
+[exit 0, 0.50 s]
+
+$ timeout 20 ros2 service call /vimbax_camera/features/float_get vimbax_camera_msgs/srv/FeatureFloatGet '{"feature_name": "ExposureTime"}'
+requester: making request: vimbax_camera_msgs.srv.FeatureFloatGet_Request(feature_name='ExposureTime', feature_module=vimbax_camera_msgs.msg.FeatureModule(id=0))
+
+response:
+vimbax_camera_msgs.srv.FeatureFloatGet_Response(value=4999.455, error=vimbax_camera_msgs.msg.Error(code=0, text=''))
+[exit 0, 0.60 s]
+
+$ timeout 20 ros2 service call /vimbax_camera/features/bool_get vimbax_camera_msgs/srv/FeatureBoolGet '{"feature_name": "AcquisitionFrameRateEnable"}'
+requester: making request: vimbax_camera_msgs.srv.FeatureBoolGet_Request(feature_name='AcquisitionFrameRateEnable', feature_module=vimbax_camera_msgs.msg.FeatureModule(id=0))
+
+response:
+vimbax_camera_msgs.srv.FeatureBoolGet_Response(value=False, error=vimbax_camera_msgs.msg.Error(code=0, text=''))
+[exit 0, 0.50 s]
+
+$ timeout 20 ros2 service call /vimbax_camera/features/float_get vimbax_camera_msgs/srv/FeatureFloatGet '{"feature_name": "AcquisitionFrameRate"}'
+requester: making request: vimbax_camera_msgs.srv.FeatureFloatGet_Request(feature_name='AcquisitionFrameRate', feature_module=vimbax_camera_msgs.msg.FeatureModule(id=0))
+
+response:
+vimbax_camera_msgs.srv.FeatureFloatGet_Response(value=69.71556091308594, error=vimbax_camera_msgs.msg.Error(code=0, text=''))
+[exit 0, 0.59 s]
+
+$ timeout 20 ros2 service call /vimbax_camera/features/enum_get vimbax_camera_msgs/srv/FeatureEnumGet '{"feature_name": "AcquisitionFrameRateMode"}'
+requester: making request: vimbax_camera_msgs.srv.FeatureEnumGet_Request(feature_name='AcquisitionFrameRateMode', feature_module=vimbax_camera_msgs.msg.FeatureModule(id=0))
+
+response:
+vimbax_camera_msgs.srv.FeatureEnumGet_Response(value='Basic', error=vimbax_camera_msgs.msg.Error(code=0, text=''))
+[exit 0, 0.59 s]
+
+$ timeout 20 ros2 service call /vimbax_camera/features/enum_get vimbax_camera_msgs/srv/FeatureEnumGet '{"feature_name": "ExposureMode"}'
+requester: making request: vimbax_camera_msgs.srv.FeatureEnumGet_Request(feature_name='ExposureMode', feature_module=vimbax_camera_msgs.msg.FeatureModule(id=0))
+
+response:
+vimbax_camera_msgs.srv.FeatureEnumGet_Response(value='Timed', error=vimbax_camera_msgs.msg.Error(code=0, text=''))
+[exit 0, 0.70 s]
+
+$ timeout 20 ros2 service call /vimbax_camera/features/enum_get vimbax_camera_msgs/srv/FeatureEnumGet '{"feature_name": "ExposureAuto"}'
+requester: making request: vimbax_camera_msgs.srv.FeatureEnumGet_Request(feature_name='ExposureAuto', feature_module=vimbax_camera_msgs.msg.FeatureModule(id=0))
+
+response:
+vimbax_camera_msgs.srv.FeatureEnumGet_Response(value='Off', error=vimbax_camera_msgs.msg.Error(code=0, text=''))
+[exit 0, 0.49 s]
+
+$ timeout 20 ros2 service call /vimbax_camera/features/int_get vimbax_camera_msgs/srv/FeatureIntGet '{"feature_name": "OffsetX"}'
+requester: making request: vimbax_camera_msgs.srv.FeatureIntGet_Request(feature_name='OffsetX', feature_module=vimbax_camera_msgs.msg.FeatureModule(id=0))
+
+response:
+vimbax_camera_msgs.srv.FeatureIntGet_Response(value=0, error=vimbax_camera_msgs.msg.Error(code=0, text=''))
+[exit 0, 0.49 s]
+
+$ timeout 20 ros2 service call /vimbax_camera/features/int_get vimbax_camera_msgs/srv/FeatureIntGet '{"feature_name": "OffsetY"}'
+requester: making request: vimbax_camera_msgs.srv.FeatureIntGet_Request(feature_name='OffsetY', feature_module=vimbax_camera_msgs.msg.FeatureModule(id=0))
+
+response:
+vimbax_camera_msgs.srv.FeatureIntGet_Response(value=0, error=vimbax_camera_msgs.msg.Error(code=0, text=''))
+[exit 0, 0.59 s]
+
+$ timeout 20 ros2 service call /vimbax_camera/features/enum_get vimbax_camera_msgs/srv/FeatureEnumGet '{"feature_name": "TriggerSelector"}'
+requester: making request: vimbax_camera_msgs.srv.FeatureEnumGet_Request(feature_name='TriggerSelector', feature_module=vimbax_camera_msgs.msg.FeatureModule(id=0))
+
+response:
+vimbax_camera_msgs.srv.FeatureEnumGet_Response(value='FrameStart', error=vimbax_camera_msgs.msg.Error(code=0, text=''))
+[exit 0, 0.60 s]
+
+$ grep -F 'Loading settings from file' driver_control.log
+[vimbax_camera_node-1] [ERROR] [1797346665.150164206] [vimbax_camera.vimbax_camera]: Loading settings from file /nonexistent.xml failed with error -3 (VmbErrorNotFound)
+[exit 0, 0.01 s]
+
+# check A3: PASS [vimbax_camera_node-1] [ERROR] [1797346665.150164206] [vimbax_camera.vimbax_camera]: Loading settings from file /nonexistent.xml failed with error -3 (VmbErrorNotFound)
+
+# check A4: PASS the control log has the failed-load line before init
+
+# stopped driver group 936957; processes left: []
+
+$ ros2 daemon stop
+The daemon is not running
+[exit 0, 0.27 s]
+
+# check A5: PASS stopped the control driver
+
+# check xml-extra-features: PASS all 5 XML-controlled extra features match baseline
+
+$ ros2 launch venimapping_bringup camera.launch.py 2>&1 | tee driver_a.log  (started in the background)
+
+# check A6: PASS launched with the default arguments
+
+$ timeout 60 sh -c 'until grep -qF "Initialization done!" "$1"; do sleep 0.5; done' sh driver_a.log
+
+[exit 0, 43.73 s]
+
+# check A7: PASS init wait on driver_a.log ended with status 0 after 43.73 s
+
+$ timeout 20 ros2 service call /vimbax_camera/status vimbax_camera_msgs/srv/Status
+requester: making request: vimbax_camera_msgs.srv.Status_Request()
+
+response:
+vimbax_camera_msgs.srv.Status_Response(error=vimbax_camera_msgs.msg.Error(code=0, text=''), display_name='Allied Vision Alvium G1-130 VSWIR (DEV_000A471E3D7C)', model_name='Alvium G1-130 VSWIR', device_firmware_version='14.1.D83C7207', device_id='DEV_000A471E3D7C', device_user_id='', device_serial_number='0GPF3', interface_id='enp132s0', transport_layer_id='/home/labuser/workspace/upstream/vimbax-sdk/cti/VimbaGigETL.cti', streaming=False, width=1296, height=1032, frame_rate=30.000001907348633, pixel_format='Mono8', trigger_info=[vimbax_camera_msgs.msg.TriggerInfo(selector='AcquisitionStart', mode='Off', source='Software'), vimbax_camera_msgs.msg.TriggerInfo(selector='AcquisitionEnd', mode='Off', source='Software'), vimbax_camera_msgs.msg.TriggerInfo(selector='AcquisitionActive', mode='Off', source='Software'), vimbax_camera_msgs.msg.TriggerInfo(selector='FrameStart', mode='Off', source='Software'), vimbax_camera_msgs.msg.TriggerInfo(selector='ExposureStart', mode='Off', source='Software'), vimbax_camera_msgs.msg.TriggerInfo(selector='ExposureEnd', mode='Off', source='Software'), vimbax_camera_msgs.msg.TriggerInfo(selector='ExposureActive', mode='Off', source='Software')], ip_address='', mac_address='')
+[exit 0, 0.59 s]
+
+$ timeout 20 ros2 service call /vimbax_camera/features/float_set vimbax_camera_msgs/srv/FeatureFloatSet '{"feature_name": "ExposureTime", "value": 10000.0}'
+requester: making request: vimbax_camera_msgs.srv.FeatureFloatSet_Request(feature_name='ExposureTime', feature_module=vimbax_camera_msgs.msg.FeatureModule(id=0), value=10000.0)
+
+response:
+vimbax_camera_msgs.srv.FeatureFloatSet_Response(error=vimbax_camera_msgs.msg.Error(code=0, text=''))
+[exit 0, 0.59 s]
+
+# check A8: PASS wrote ExposureTime 10000.0
+
+$ timeout 20 ros2 service call /vimbax_camera/features/float_set vimbax_camera_msgs/srv/FeatureFloatSet '{"feature_name": "AcquisitionFrameRate", "value": 20.0}'
+requester: making request: vimbax_camera_msgs.srv.FeatureFloatSet_Request(feature_name='AcquisitionFrameRate', feature_module=vimbax_camera_msgs.msg.FeatureModule(id=0), value=20.0)
+
+response:
+vimbax_camera_msgs.srv.FeatureFloatSet_Response(error=vimbax_camera_msgs.msg.Error(code=0, text=''))
+[exit 0, 0.50 s]
+
+# check A9: PASS wrote AcquisitionFrameRate 20.0
+
+$ timeout 20 ros2 service call /vimbax_camera/features/float_get vimbax_camera_msgs/srv/FeatureFloatGet '{"feature_name": "ExposureTime"}'
+requester: making request: vimbax_camera_msgs.srv.FeatureFloatGet_Request(feature_name='ExposureTime', feature_module=vimbax_camera_msgs.msg.FeatureModule(id=0))
+
+response:
+vimbax_camera_msgs.srv.FeatureFloatGet_Response(value=10004.707, error=vimbax_camera_msgs.msg.Error(code=0, text=''))
+[exit 0, 0.59 s]
+
+$ timeout 20 ros2 service call /vimbax_camera/features/float_get vimbax_camera_msgs/srv/FeatureFloatGet '{"feature_name": "AcquisitionFrameRate"}'
+requester: making request: vimbax_camera_msgs.srv.FeatureFloatGet_Request(feature_name='AcquisitionFrameRate', feature_module=vimbax_camera_msgs.msg.FeatureModule(id=0))
+
+response:
+vimbax_camera_msgs.srv.FeatureFloatGet_Response(value=20.0, error=vimbax_camera_msgs.msg.Error(code=0, text=''))
+[exit 0, 0.49 s]
+
+# check A10: PASS read back {'ExposureTime': 10004.707, 'AcquisitionFrameRate': 20.0}
+
+$ timeout 20 ros2 service call /vimbax_camera/features/float_info_get vimbax_camera_msgs/srv/FeatureFloatInfoGet '{"feature_name": "ExposureTime"}'
+requester: making request: vimbax_camera_msgs.srv.FeatureFloatInfoGet_Request(feature_name='ExposureTime', feature_module=vimbax_camera_msgs.msg.FeatureModule(id=0))
+
+response:
+vimbax_camera_msgs.srv.FeatureFloatInfoGet_Response(min=20.545, max=10000001.394, inc=13.172, inc_available=True, error=vimbax_camera_msgs.msg.Error(code=0, text=''))
+[exit 0, 0.59 s]
+
+# check A11: PASS Part A step 11 passed (ExposureTime rounded within 1 live increment: requested=10000.0, read=10004.707, abs_diff=4.707000 <= inc=13.172; AcquisitionFrameRate within 0.001)
+
+# stopped driver group 939108; processes left: []
+
+$ ros2 daemon stop
+The daemon is not running
+[exit 0, 0.27 s]
+
+# check A12: PASS stopped driver_a
+
+$ ros2 launch venimapping_bringup camera.launch.py 2>&1 | tee driver_b.log  (started in the background)
+
+# check A13: PASS launched again with the default arguments
+
+$ timeout 60 sh -c 'until grep -qF "Initialization done!" "$1"; do sleep 0.5; done' sh driver_b.log
+
+[exit 0, 40.71 s]
+
+# check A14: PASS init wait on driver_b.log ended with status 0 after 40.71 s
+
+$ grep -F 'Loading settings from file' driver_a.log driver_b.log
+
+[exit 1, 0.01 s]
+
+# check A15: PASS grep exit 1, no match
+
+# check A16: PASS neither driver_a.log nor driver_b.log has the failed-load line
+
+$ /home/labuser/workspace/projects/venimapping-image-acq-step-8/install/venimapping_camera/lib/venimapping_camera/camera_feed_probe --mode bringup --attempt-id rig-1-a1-1797346620 --output /home/labuser/workspace/projects/venimapping-image-acq-step-8-run/attempts/rig-1/1/out/docs/architecture/image-acquisition-step-8/output/rig/rig-1-a1/probe-bringup.json --expected-settings-file /home/labuser/workspace/projects/venimapping-image-acq-step-8/install/venimapping_bringup/share/venimapping_bringup/config/camera_settings.xml --ros-args --params-file /home/labuser/workspace/projects/venimapping-image-acq-step-8/install/venimapping_bringup/share/venimapping_bringup/config/acquisition_profile.yaml
+RMW rmw_cyclonedds_cpp rmem_max=4194304 (below 8388608) rmem_default=212992 (below 8388608)
+[exit 0, 0.77 s]
+
+# check probe-bringup: PASS bringup passed all 9 Part B steps (0 corrective writes, first_frame=46.89 ms, stamp_skew=2.64 ms, match=0.01 ms)
+
+$ /home/labuser/workspace/projects/venimapping-image-acq-step-8/install/venimapping_camera/lib/venimapping_camera/camera_feed_probe --mode feed --attempt-id rig-1-a1-1797346620 --output /home/labuser/workspace/projects/venimapping-image-acq-step-8-run/attempts/rig-1/1/out/docs/architecture/image-acquisition-step-8/output/rig/rig-1-a1/probe-feed.json --ros-args --params-file /home/labuser/workspace/projects/venimapping-image-acq-step-8/install/venimapping_bringup/share/venimapping_bringup/config/acquisition_profile.yaml
+RMW rmw_cyclonedds_cpp rmem_max=4194304 (below 8388608) rmem_default=212992 (below 8388608)
+746990093370144 ns kStreaming epoch=1 leases=1 last_error=none last_reconciliation=none
+First observed frame of epoch 1 at sequence 1
+[exit 0, 30.56 s]
+
+# check probe-feed: PASS feed passed (901 frames / 30.012 s = 30.02 Hz, discards=0, transport_lost=0, evictions=0)
+
+$ /home/labuser/workspace/projects/venimapping-image-acq-step-8/install/venimapping_camera/lib/venimapping_camera/camera_feed_probe --mode load --attempt-id rig-1-a1-1797346620 --output /home/labuser/workspace/projects/venimapping-image-acq-step-8-run/attempts/rig-1/1/out/docs/architecture/image-acquisition-step-8/output/rig/rig-1-a1/probe-load.json --ros-args --params-file /home/labuser/workspace/projects/venimapping-image-acq-step-8/install/venimapping_bringup/share/venimapping_bringup/config/acquisition_profile.yaml -p profile.acquisition_frame_rate:=69.71556
+RMW rmw_cyclonedds_cpp rmem_max=4194304 (below 8388608) rmem_default=212992 (below 8388608)
+747020678107171 ns kStreaming epoch=1 leases=1 last_error=none last_reconciliation=none
+First observed frame of epoch 1 at sequence 3
+747051158422340 ns kStreaming epoch=2 leases=1 last_error=none last_reconciliation=none
+First observed frame of epoch 2 at sequence 2101
+[exit 0, 41.06 s]
+
+# check probe-load: PASS load passed (load.high_rate passed (2093 frames / 30.015 s = 69.73 Hz, discards=0, transport_lost=0, evictions=0); load.recovery_30hz passed (300 frames / 10.004 s = 29.99 Hz, discards=0, transport_lost=0, evictions=0))
+
+$ timeout 20 ros2 service call /vimbax_camera/status vimbax_camera_msgs/srv/Status
+requester: making request: vimbax_camera_msgs.srv.Status_Request()
+
+response:
+vimbax_camera_msgs.srv.Status_Response(error=vimbax_camera_msgs.msg.Error(code=0, text=''), display_name='Allied Vision Alvium G1-130 VSWIR (DEV_000A471E3D7C)', model_name='Alvium G1-130 VSWIR', device_firmware_version='14.1.D83C7207', device_id='DEV_000A471E3D7C', device_user_id='', device_serial_number='0GPF3', interface_id='enp132s0', transport_layer_id='/home/labuser/workspace/upstream/vimbax-sdk/cti/VimbaGigETL.cti', streaming=False, width=1296, height=1032, frame_rate=30.000001907348633, pixel_format='Mono8', trigger_info=[vimbax_camera_msgs.msg.TriggerInfo(selector='AcquisitionStart', mode='Off', source='Software'), vimbax_camera_msgs.msg.TriggerInfo(selector='AcquisitionEnd', mode='Off', source='Software'), vimbax_camera_msgs.msg.TriggerInfo(selector='AcquisitionActive', mode='Off', source='Software'), vimbax_camera_msgs.msg.TriggerInfo(selector='FrameStart', mode='Off', source='Software'), vimbax_camera_msgs.msg.TriggerInfo(selector='ExposureStart', mode='Off', source='Software'), vimbax_camera_msgs.msg.TriggerInfo(selector='ExposureEnd', mode='Off', source='Software'), vimbax_camera_msgs.msg.TriggerInfo(selector='ExposureActive', mode='Off', source='Software')], ip_address='', mac_address='')
+[exit 0, 0.59 s]
+
+$ timeout 20 ros2 service call /vimbax_camera/features/float_get vimbax_camera_msgs/srv/FeatureFloatGet '{"feature_name": "AcquisitionFrameRate"}'
+requester: making request: vimbax_camera_msgs.srv.FeatureFloatGet_Request(feature_name='AcquisitionFrameRate', feature_module=vimbax_camera_msgs.msg.FeatureModule(id=0))
+
+response:
+vimbax_camera_msgs.srv.FeatureFloatGet_Response(value=30.000001907348633, error=vimbax_camera_msgs.msg.Error(code=0, text=''))
+[exit 0, 0.59 s]
+
+# check load-probe-restored-rate: PASS verified probe restored AcquisitionFrameRate=30.000001907348633
+
+$ /home/labuser/workspace/projects/venimapping-image-acq-step-8/install/venimapping_camera/lib/venimapping_camera/camera_feed_probe --mode get_image --attempt-id rig-1-a1-1797346620 --output /home/labuser/workspace/projects/venimapping-image-acq-step-8-run/attempts/rig-1/1/out/docs/architecture/image-acquisition-step-8/output/rig/rig-1-a1/probe-get_image.json --ros-args --params-file /home/labuser/workspace/projects/venimapping-image-acq-step-8/install/venimapping_bringup/share/venimapping_bringup/config/acquisition_profile.yaml
+RMW rmw_cyclonedds_cpp rmem_max=4194304 (below 8388608) rmem_default=212992 (below 8388608)
+[exit 0, 21.91 s]
+
+# check probe-get_image: PASS get_image passed (cold max=152.62 ms < 2000 ms, warm max=33.54 ms < 67 ms)
+
+$ /home/labuser/workspace/projects/venimapping-image-acq-step-8/install/venimapping_camera/lib/venimapping_camera/camera_feed_probe --mode rtt --attempt-id rig-1-a1-1797346620 --output /home/labuser/workspace/projects/venimapping-image-acq-step-8-run/attempts/rig-1/1/out/docs/architecture/image-acquisition-step-8/output/rig/rig-1-a1/probe-rtt.json --ros-args --params-file /home/labuser/workspace/projects/venimapping-image-acq-step-8/install/venimapping_bringup/share/venimapping_bringup/config/acquisition_profile.yaml -p profile.acquisition_frame_rate:=69.7
+RMW rmw_cyclonedds_cpp rmem_max=4194304 (below 8388608) rmem_default=212992 (below 8388608)
+[exit 0, 3.59 s]
+
+# check probe-rtt: PASS rtt passed (stopped med=0.663 ms / p95=1.127 ms; streaming med=0.651 ms / p95=1.056 ms at 70.0 Hz; delta=-0.012 ms; step_9a_triggered=False)
+
+$ timeout 20 ros2 service call /vimbax_camera/status vimbax_camera_msgs/srv/Status
+requester: making request: vimbax_camera_msgs.srv.Status_Request()
+
+response:
+vimbax_camera_msgs.srv.Status_Response(error=vimbax_camera_msgs.msg.Error(code=0, text=''), display_name='Allied Vision Alvium G1-130 VSWIR (DEV_000A471E3D7C)', model_name='Alvium G1-130 VSWIR', device_firmware_version='14.1.D83C7207', device_id='DEV_000A471E3D7C', device_user_id='', device_serial_number='0GPF3', interface_id='enp132s0', transport_layer_id='/home/labuser/workspace/upstream/vimbax-sdk/cti/VimbaGigETL.cti', streaming=False, width=1296, height=1032, frame_rate=30.000001907348633, pixel_format='Mono8', trigger_info=[vimbax_camera_msgs.msg.TriggerInfo(selector='AcquisitionStart', mode='Off', source='Software'), vimbax_camera_msgs.msg.TriggerInfo(selector='AcquisitionEnd', mode='Off', source='Software'), vimbax_camera_msgs.msg.TriggerInfo(selector='AcquisitionActive', mode='Off', source='Software'), vimbax_camera_msgs.msg.TriggerInfo(selector='FrameStart', mode='Off', source='Software'), vimbax_camera_msgs.msg.TriggerInfo(selector='ExposureStart', mode='Off', source='Software'), vimbax_camera_msgs.msg.TriggerInfo(selector='ExposureEnd', mode='Off', source='Software'), vimbax_camera_msgs.msg.TriggerInfo(selector='ExposureActive', mode='Off', source='Software')], ip_address='', mac_address='')
+[exit 0, 0.60 s]
+
+$ timeout 20 ros2 service call /vimbax_camera/features/float_get vimbax_camera_msgs/srv/FeatureFloatGet '{"feature_name": "AcquisitionFrameRate"}'
+requester: making request: vimbax_camera_msgs.srv.FeatureFloatGet_Request(feature_name='AcquisitionFrameRate', feature_module=vimbax_camera_msgs.msg.FeatureModule(id=0))
+
+response:
+vimbax_camera_msgs.srv.FeatureFloatGet_Response(value=30.000001907348633, error=vimbax_camera_msgs.msg.Error(code=0, text=''))
+[exit 0, 0.59 s]
+
+# check rtt-probe-restored-rate: PASS verified probe restored AcquisitionFrameRate=30.000001907348633
+
+# stopped driver group 941060; processes left: []
+
+$ ros2 daemon stop
+The daemon is not running
+[exit 0, 0.27 s]
+
+# check rig-driver-stop: PASS stopped driver_b after hardware modes
+
