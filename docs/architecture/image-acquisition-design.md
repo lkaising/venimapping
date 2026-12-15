@@ -219,14 +219,25 @@ Each row comes from arithmetic on the measured results. No check measured it dir
 | Selector write before each `TriggerMode` read | Selector writes, selector during a stream, and the selector dependency inference |
 | No software trigger in phase 1 | Trigger features, one command one frame |
 
+### Step 1 measurements on camera 0GPF3
+
+The [Step 1 report](image-acquisition-step-1/output/report.md) and [rig results](image-acquisition-step-1/output/rig/rig-1-a1/results.json) record these observations on the Alvium G1-130 VSWIR. They apply to this rig and the files tested.
+
+| Check | Observed result |
+|---|---|
+| Controlled writes | A 10000.0 µs request gave 10004.707 µs. The 4.707 µs difference was less than the reported 13.172 µs increment. A 20.0 Hz request gave 20.0 Hz. |
+| Restart without power loss (P11) | In a separate restart test without a profile reload, 10004.707 µs and 20.0 Hz survived. Rate control remained enabled. This test did not cover a power cycle. |
+| Default reopen (P2) | All seven profile values matched. Exposure was 4999.455 µs and rate was 30.000001907348633 Hz. The five retained settings outside the profile also matched. |
+| Launch overrides | The live driver reported host stamps enabled and the installed settings path. |
+| Initialization and capture | All six waits succeeded in 13.57 to 15.08 s. The control log showed the failed load on line 12 and initialization on line 19. |
+
 ### Questions that no check answered
 
 1. `[Q]` The spread of device stamp deltas, and whether a stamp gap counter agrees with the driver loss log. The feed probe `stamps` mode measures it.
 2. `[Q]` The gateway round-trip time under image load (P10). The `rtt` mode measures it.
 3. `[Q]` `AcquisitionFrameRate` writability during a stream (T7). Phase 1 does not need it.
 4. `[Q]` The device stamp origin and its exposure event (T4).
-5. `[Q]` Whether the camera keeps service writes across a driver restart without a power cycle (P11). The bring-up part A check depends on it. The bring-up section gives a fallback.
-6. `[Q]` The match time between reader creation and the first matched publisher (T12). The `feed` mode measures it.
+5. `[Q]` The match time between reader creation and the first matched publisher (T12). The `feed` mode measures it.
 
 ## 5. Requirements and working assumptions
 
@@ -267,7 +278,7 @@ T1, T2, T5, T6, and T8 are closed by the camera checks (section 4). The rows bel
 | T11 | Host socket buffers are not tuned. Bring-up lists the 8 MiB values as a host check. | Subscriber QoS | Low |
 | T12 | Match time is unknown. The feed start waits on the match, so no rule needs the number. | Feed start, get image idle behavior | Low |
 | P1 | The camera power-on values equal the phase 1 shape values. | Configuration, outage rules | Low |
-| P2 | The settings file and the profile file describe the same values. A bring-up test checks this. | Configuration | Low |
+| P2 | Step 1 verified agreement between the settings and profile files on 0GPF3. Repeat the check after a controlled reopen. | Configuration | Low |
 | P3 | One frame take costs a few milliseconds on the executor thread. | Threads | Low |
 | P4 | The double shared lock in the driver does not hang on glibc. | Driver changes, L3 | Medium |
 | P5 | A `buffer_count` change during a disconnect crashes the driver. Only the file sets it. | Queue and `buffer_count`, driver changes | Low |
@@ -276,7 +287,7 @@ T1, T2, T5, T6, and T8 are closed by the camera checks (section 4). The rows bel
 | P8 | `std::chrono::system_clock` reads `CLOCK_REALTIME` on the project toolchain. | Admission | Low |
 | P9 | A 1 s limit between the header stamp and the receipt time catches a device-clock stamp and never rejects a host stamp. | Admission, bring-up | Low |
 | P10 | Each in-process gateway call takes a few milliseconds, so the cold path is less than 500 ms. The `rtt` probe mode measures it. | Get image deadline, `FeedOptions::deadline` | Low |
-| P11 | The camera keeps service writes across a driver restart without a power cycle. The bring-up part A check uses it. | Bring-up | Low |
+| P11 | Step 1 observed exposure and rate persistence across a driver restart on 0GPF3 without a power cycle. R16 covers power loss separately. | Bring-up | Low |
 
 ## 6. Architecture overview
 
@@ -1367,7 +1378,7 @@ Node(
 ```
 
 1. `[F]` `launch_ros` reads a substituted parameter value as YAML, so `"true"` becomes a boolean (`ros:ros2/launch_ros/launch_ros/launch_ros/utilities/evaluate_parameters.py:71-79`).
-2. `[A]` A later entry in `parameters` overrides an earlier one for the same name. The rig check reads both values back, so a wrong order fails the check.
+2. Step 1 verified the parameter overrides on this launch by reading both live values. Repeat these reads in part B.
 3. `settings_file` must be an absolute installed path. A YAML file cannot use `FindPackageShare`, so the launch file sets it.
 4. The `use_ros_time` argument exists only for the device stamp probe run. That run uses `use_ros_time:=false` and never uses the controller.
 
@@ -1396,7 +1407,7 @@ The init line:
 1. `[F]` The node constructor runs `initialize_camera` as one of its init steps (`driver:vimbax_camera/src/vimbax_camera_node.cpp:97`). That function tries the load and logs a failed load before it returns (`:390-400`).
 2. `[F]` The node logs `Initialization done!` through `RCLCPP_INFO` only after each init step succeeded (`driver:vimbax_camera/src/vimbax_camera_node.cpp:97-134`). A search of the driver source finds that text at this one place.
 3. `[F]` rcutils sends each severity to the same stream, stderr by default (`ros:ros2/rcutils/src/logging.c:659-670`). The failed-load line and the init line therefore leave the driver on one stream, in program order.
-4. `[A]` `launch` and `tee` keep the line order of one stream. The control launch in part A tests this. Its failed-load line must be in the file when the init line is.
+4. Step 1 observed the expected line order. The control launch in part A checks capture again. Its failed-load line must be in the file when the init line is.
 5. `[F]` If the camera does not open, the driver logs a fatal line and calls `rclcpp::shutdown()` (`driver:vimbax_camera/src/vimbax_camera_node.cpp:375-382`). No init line appears, so the init wait fails.
 6. `[F]` The driver also tries the load on each reconnect, from its observer thread (`driver:vimbax_camera/src/vimbax_camera_node.cpp:561-566`). The checks below make no cable change, so each launch log holds one load attempt.
 
@@ -1408,7 +1419,7 @@ timeout 60 sh -c 'until grep -qF "Initialization done!" "$1"; do sleep 0.5; done
 
 1. The command ends with status 0 when the init line is in the file. It ends with status 124 at the 60 s limit.
 2. If the status is not 0, the check fails. Stop the check and keep the log.
-3. `[A]` The limit is 60 s. No measurement of the driver start time exists. A slow start fails the check with a clear status, and the limit is one number to change.
+3. Keep the 60 s limit. The longest of six Step 1 waits was 15.08 s. A later start can still time out.
 
 The controller readback is a check of the seven listed profile values and the selector write only. It does not check any other feature in the file. It also cannot see a failed load when the camera already holds the listed values. The rig check below reads the failed-load line after the init wait, so it sees the load result of each launch. A controlled reopen from known different values then proves that the installed file applied.
 
@@ -1451,7 +1462,7 @@ New file `config/acquisition_profile.yaml`. It holds the values that the control
 
 1. The file goes only to the application node through `--params-file`. The key `/**` therefore reaches no other node.
 2. `use_sim_time: false` on the application node keeps its clock on `CLOCK_REALTIME`.
-3. `[A]` The settings file and this file describe the same values (P2). The rig check proves it.
+3. Step 1 verified agreement on this rig (P2). Part B checks it again before any corrections.
 4. In phase 1, the application node is the feed probe, `camera_feed_probe`. It declares `camera_namespace` with the default `/vimbax_camera`, as `camera_gateway_probe` does (`src/venimapping_camera/probes/camera_gateway_probe.cpp:136`).
 
 ### Namespace
@@ -1483,7 +1494,7 @@ Configuration test without a camera, `test/test_camera_config.py`:
 2. Load `config/acquisition_profile.yaml`. Check that each `allowed_formats` entry is `Mono8` or `Mono12`.
 3. Call `generate_launch_description()`. Check that the arguments `use_ros_time` and `settings_file` exist with their defaults.
 
-The test fails on the current files, because `camera.yaml` has no `use_ros_time` key and the launch file has no `settings_file` argument.
+The Step 1 configuration tests passed with the new keys and launch arguments.
 
 The rig check has two parts. The operator does part A, and `camera_feed_probe` with `mode:=bringup` does part B. Part A makes a controlled reopen from known different values, so a pass proves that the installed file applied.
 
@@ -1505,7 +1516,7 @@ Part A, the controlled reopen:
 8. With the stream stopped, write `ExposureTime` 10000.0 with the CLI.
 9. Write `AcquisitionFrameRate` 20.0 with the CLI.
 10. Read back `ExposureTime` and `AcquisitionFrameRate` with the CLI.
-11. If a value in step 10 differs from the written value by more than 0.001, stop the check. Record that the camera did not take the part A values.
+11. Record each request, readback and absolute difference. Record the live exposure increment or its unavailability. Require finite readings. Accept exposure within 0.001 µs of 10000.0 µs. For a larger difference, require a finite positive increment reported by the camera for `ExposureTime` and a difference no greater than that increment. Require the rate within 0.001 Hz of 20.0 Hz. Both readings must differ from their corresponding profile values under section 8 comparison rules. Stop on any failure.
 12. Stop the driver.
 13. Launch the driver again with the default arguments. Write its console output to `driver_b.log`.
 14. Run the init wait on `driver_b.log`.
@@ -1516,9 +1527,9 @@ Notes on part A:
 
 1. Steps 1 to 4 prove that the check can fail. A capture that misses stderr, or a match on the wrong text, stops the check at step 4.
 2. Steps 2, 7, and 14 make each `grep` run after the driver tried the load. So no `grep` reads a log before its failed-load line can be in it.
-3. Step 11 makes sure that the camera held 10000.0 and 20.0 before the reopen. Part B step 6 then fails if the file did not set the profile values.
+3. Step 11 establishes two distinct values before the reopen. Only this exposure check allows increment rounding. Section 8 profile tolerances and part B stay unchanged.
 4. `[F]` `AcquisitionFrameRate` is writable only while `AcquisitionFrameRateEnable` is true (see "Measured camera behavior", access while streaming and c3). Step 6 loads the file, which sets the enable to true.
-5. `[A]` The camera keeps written values across a driver restart without a power cycle (P11). No check has measured this. If it does not, the camera returns to its own defaults. c1 observed the enable false with a 69.7 Hz free run at the start of its check, and R16 assumes that a power cycle resets service writes (see "Measured camera behavior", initial rate state). With those defaults, part B still fails on a failed load.
+5. Step 1 measured persistence in a separate restart test on 0GPF3 (P11, section 4). Step 11 alone proves only acceptance before restart. Always check both load logs and the reopened profile.
 6. The launch in step 1 also loads no profile. The camera keeps its last values, and step 6 loads the file again.
 
 Part B, `camera_feed_probe` with `mode:=bringup`, before any `stream_start`:
@@ -1540,7 +1551,7 @@ Notes on part B:
 3. The 2000 ms limit is far above the measured start latency (see "Measured camera behavior", derived estimates).
 4. Part B runs on the driver of part A step 13, after the init wait of step 14. So each service and parameter exists when the probe starts.
 
-Failures that part B catches: with the current launch file, there is no `settings_file` argument, so the driver loads no file, and part A stops at step 4. Part B step 1 fails, because `use_ros_time` is false. Step 2 fails, because `settings_file` is empty. Step 6 fails, because the camera keeps 10000.0 and 20.0 from part A. Step 8 fails, because the stamp is camera-clock time (see "Measured camera behavior", timestamp).
+Part B must observe the uncorrected reopened profile. Selecting `FrameStart` to read `TriggerMode` is part of the section 8 readback. A mismatch fails the check before the controller can correct it or start the stream.
 
 ### Host check
 
@@ -2232,7 +2243,7 @@ Exit check. The feed probe comes in step 8, so this check uses the CLI. It does 
 
 1. `colcon build --packages-select venimapping_bringup` succeeds.
 2. `colcon test --packages-select venimapping_bringup` passes.
-3. On the rig, do part A of the bring-up rig check, steps 1 to 16. Each init wait ends with status 0 before the `grep` or the CLI step that follows it. After its init wait, the control launch log has the failed-load line. The part A readback before the reopen shows 10000.0 and 20.0. After the init wait on `driver_b.log`, `grep -F 'Loading settings from file' driver_a.log driver_b.log` prints nothing.
+3. On the rig, do part A of the bring-up rig check, steps 1 to 16. Each init wait ends with status 0 before the `grep` or the CLI step that follows it. After its init wait, the control launch log has the failed-load line. The pre-reopen readings meet section 10 part A step 11, including its exposure rounding rule. After the init wait on `driver_b.log`, `grep -F 'Loading settings from file' driver_a.log driver_b.log` prints nothing.
 4. `ros2 param get /vimbax_camera/vimbax_camera use_ros_time` prints `True`.
 5. `ros2 param get /vimbax_camera/vimbax_camera settings_file` prints the installed path of `camera_settings.xml`. The file exists at that path.
 6. `ros2 param get /vimbax_camera/vimbax_camera image_raw.enable_pub_plugins` prints only `image_transport/raw`.
@@ -2396,7 +2407,9 @@ Exit check, on the rig, with the driver on the default launch arguments:
 2. `mode:=feed` gives 29 to 31 Hz with the counters in section 11.
 3. `mode:=load` gives 69 to 70.5 Hz.
 4. `mode:=get_image` passes the cold and warm limits.
-5. `mode:=rtt` gives two medians. Record them in this document with the callback time and the match time (T12).
+5. `mode:=rtt` gives both medians and p95s. After independent review, record the measurements here with the callback and match times (T12). A streaming median more than 5 ms above the stopped median requires step 9a. Keep the single executor throughout step 8.
+
+Implement all seven modes in this step. Run only the five above. Step 9 exercises `stamps` and `wedge` with an operator. Each mode that changes the profile restores 30 Hz. After the hardware stage, restore and verify the original rig baseline even if the stage failed or was interrupted. When rate control was disabled, restore that state and record the derived read-only rate.
 
 ### Step 9. Hardware checks and the device stamp run
 
@@ -2463,8 +2476,8 @@ The design runs on a default until a measurement decides it.
    1. Condition 1 needs no device gap and no driver gap at 30 Hz, and a device stamp delta spread within 0.5 period. An ambiguous item makes it inconclusive.
    2. Condition 2 needs each driver gap line at 69.7 Hz to be a matched driver gap, with no reader gap. A run with no driver gap, a reader gap, or an ambiguous item makes it inconclusive. An inconclusive condition does not pass.
    3. If no driver gap occurs in two runs, the report states "inconclusive", and L1 stays open.
-3. Camera write persistence (P11). Bring-up part A step 11 verifies the written values before the reopen. It proves only that the camera accepted the writes. Whether the writes survive a driver restart stays open under P11. Part B checks the loaded profile after the reopen. If the writes do not survive, the camera returns to its own defaults, and part B still fails on a failed load.
-4. Init wait limit. The 60 s limit has no measurement behind it. A slow driver start fails the check with status 124.
+3. Camera write persistence (P11). Step 1 measured persistence of exposure and frame rate on this rig across a driver restart without power loss (section 4). Keep the controlled reopen in section 10.
+4. Init wait limit. Keep 60 s based on the Step 1 observations in section 4. A slow driver start fails the check with status 124.
 5. Gateway call time (P10). The `rtt` mode measures it. If the in-process call time is far above a few milliseconds, revise the cold path estimate of less than 500 ms. The 5000 ms `FeedOptions::deadline` stays the design default.
 
 ### L1. Host header stamp or camera-side loss count
