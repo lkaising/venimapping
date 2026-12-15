@@ -155,9 +155,12 @@ class CloseAtExit final {
   Feed* feed_;
 };
 
-void enter_wedge(Rig& rig)
+void enter_wedge(Rig& rig, std::optional<ScriptedResult> confirmation = std::nullopt)
 {
   script_start_wedge(rig.gateway);
+  if (confirmation) {
+    rig.gateway.script(GatewayMethod::kStreamStop, {std::move(*confirmation)});
+  }
   ASSERT_TRUE(rig.start());
   const auto feed = rig.open();
   ASSERT_TRUE(is_code(feed, AcquisitionCode::kStreamWedged)) << describe(feed);
@@ -318,30 +321,30 @@ TEST_F(Controller, WedgePollErrorKeepsWedge)
   // Arm the timeout before wedge entry so the first poll consumes it.
   rig_.gateway.script(GatewayMethod::kConnectionStatus,
                       {ScriptedResult::fail(fake_gateway_timeout())});
-  ASSERT_NO_FATAL_FAILURE(enter_wedge(rig_));
-  const auto wedged_at = SteadyClock::now();
-  rig_.gateway.script(GatewayMethod::kStreamStop,
-                      {ScriptedResult::fail(fake_driver_error(fakes::kVmbErrorInvalidCall))});
-  // The next poll limit counts from the confirmation stop, not from the test thread wake.
-  const auto stopped_at = std::make_shared<std::atomic<SteadyClock::time_point>>();
-  rig_.gateway.on_stream_stop([stopped_at] { stopped_at->store(SteadyClock::now()); });
+  ASSERT_NO_FATAL_FAILURE(
+      enter_wedge(rig_, ScriptedResult::fail(fake_driver_error(fakes::kVmbErrorInvalidCall))));
 
   ASSERT_TRUE(rig_.gateway.wait_for_call_count("stream_stop", 2, kWaitLimit))
       << "no confirmation stop after the change signal";
-  const auto at_stop = rig_.gateway_calls();
-  const auto confirmation = nth_entry(at_stop, "stream_stop", 2);
-  ASSERT_TRUE(confirmation.has_value());
-  ASSERT_GE(*confirmation, 2U);
-  EXPECT_EQ(nth_entry(at_stop, "connection_status", 1),
-            std::optional<std::size_t>{*confirmation - 2})
-      << "the confirmation stop did not follow a timeout and then true";
-  EXPECT_EQ(nth_entry(at_stop, "connection_status", 2),
-            std::optional<std::size_t>{*confirmation - 1});
   ASSERT_TRUE(rig_.gateway.wait_for_call_count("connection_status", 3, kWaitLimit));
-  const auto stop_time = stopped_at->load();
-  EXPECT_LE(SteadyClock::now() - stop_time, kWedgeNextPoll)
+
+  // Use the worker's call times even if the test thread wakes late.
+  const auto calls = rig_.gateway.calls();
+  const auto times = rig_.gateway.call_times();
+  const auto initial = nth_entry(calls, "stream_stop", 1);
+  const auto confirmation = nth_entry(calls, "stream_stop", 2);
+  const auto next_poll = nth_entry(calls, "connection_status", 3);
+  ASSERT_TRUE(initial.has_value());
+  ASSERT_TRUE(confirmation.has_value());
+  ASSERT_TRUE(next_poll.has_value());
+  ASSERT_LT(*confirmation, *next_poll);
+  ASSERT_LT(*next_poll, times.size());
+  EXPECT_EQ(entries_between(calls, *initial, *confirmation),
+            (CallLog{"connection_status", "connection_status"}))
+      << "the confirmation stop did not follow a timeout and then true";
+  EXPECT_LE(times[*next_poll] - times[*confirmation], kWedgeNextPoll)
       << "no poll within 300 ms after the failed confirmation stop";
-  EXPECT_GE(stop_time - wedged_at, kTwoPollPeriods - kTolerance)
+  EXPECT_GE(times[*confirmation] - times[*initial], kTwoPollPeriods - kTolerance)
       << "a wedge poll came before its 250 ms period";
   std::this_thread::sleep_for(kLiveWedgeTime);
 

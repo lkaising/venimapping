@@ -9,6 +9,7 @@
 
 #pragma once
 
+#include <chrono>
 #include <condition_variable>
 #include <deque>
 #include <format>
@@ -179,6 +180,7 @@ class FakeCameraGateway final : public CameraGateway {
   [[nodiscard]] std::optional<std::string> trigger_mode(const std::string& selector) const;
 
   [[nodiscard]] std::vector<std::string> calls() const;
+  [[nodiscard]] std::vector<std::chrono::steady_clock::time_point> call_times() const;
   [[nodiscard]] std::vector<std::thread::id> call_threads() const;
   [[nodiscard]] std::vector<FeatureModule> feature_modules() const;
   void note(std::string entry);
@@ -378,6 +380,7 @@ class FakeCameraGateway final : public CameraGateway {
   mutable std::mutex mutex_;
   mutable std::condition_variable logged_;
   std::vector<std::string> calls_;
+  std::vector<std::chrono::steady_clock::time_point> call_times_;
   std::vector<std::thread::id> call_threads_;
   std::vector<FeatureModule> feature_modules_;
   std::map<CallKey, std::deque<ScriptedResult>> scripts_;

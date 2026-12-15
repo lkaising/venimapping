@@ -122,13 +122,15 @@ TEST_F(Controller, ExpiredDuringReadback)
   // The next feed orders its log after the expired request.
   const auto next = rig_.open();
   ASSERT_TRUE(next.has_value()) << describe(next);
-  const auto calls = rig_.gateway_calls();
-  const auto width = find_entry(calls, "int_get Width");
+  const auto log = rig_.gateway.calls();
+  const auto width = find_entry(log, "int_get Width");
   ASSERT_TRUE(width.has_value());
-  ASSERT_LT(*width + 1, calls.size());
-  EXPECT_EQ(calls[*width + 1], "enum_get PixelFormat") << "a call came after the deadline";
-  EXPECT_EQ(count_entry(calls, "stream_stop"), 0U);
-  EXPECT_EQ(count_entry(calls, "stream_start"), 1U);
+  const auto next_subscribe = find_entry(log, "source subscribe 1", *width);
+  ASSERT_TRUE(next_subscribe.has_value());
+  EXPECT_TRUE(entries_between(log, *width, *next_subscribe).empty())
+      << "a call came after the deadline";
+  EXPECT_EQ(count_entry(log, "stream_stop"), 0U);
+  EXPECT_EQ(count_entry(log, "stream_start"), 1U);
 }
 
 TEST_F(Controller, ExpiredBeforeStart)
@@ -368,9 +370,7 @@ TEST_F(Controller, ExpiredDuringMatch)
   {
     const std::lock_guard lock{polls->mutex};
     ASSERT_GT(polls->count, 0U) << "the worker never reached the match wait";
-    const auto last_poll =
-        std::chrono::duration_cast<std::chrono::milliseconds>(polls->last - began);
-    EXPECT_LE(last_poll.count(), kExpiredMatchLastPoll.count())
+    EXPECT_LE(polls->last - began, kExpiredMatchLastPoll)
         << "the worker polled after the deadline";
   }
   const auto log = rig_.gateway.calls();
