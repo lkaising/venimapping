@@ -165,7 +165,7 @@ if(BUILD_TESTING)
   target_link_libraries(test_acquisition_controller_stress venimapping_camera_acquisition)
 endif()
 
-# --- camera_feed_probe (temporary) ---------------------------------------------
+# --- camera_feed_probe (temporary) --------------------------------------------
 
 add_executable(camera_feed_probe probes/camera_feed_probe.cpp)
 target_include_directories(camera_feed_probe PRIVATE src)

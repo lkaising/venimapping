@@ -1,7 +1,10 @@
 // -----------------------------------------------------------------------------
 //  Filename: camera_feed_probe.cpp
 //
-//  Purpose:  Checks camera acquisition on one ROS node for design steps 8 and 9.
+//  Purpose:  Temporary probe that checks camera acquisition on one ROS node for
+//            design steps 8 and 9.
+//
+//  Copyright (C) 2026 Logan Kaising.  All rights reserved.
 // -----------------------------------------------------------------------------
 
 #include <filesystem>
@@ -31,6 +34,19 @@ constexpr std::int64_t kSecond = 1'000'000'000;
 constexpr double kNormalRate = 30.0;
 constexpr double kLoadRate = 69.71556;
 constexpr double kFastRate = 69.7;
+// The Step 8 feed lasts 30 s. A longer feed is the tier 4 unplug check (design section 11).
+constexpr double kFeedSeconds = 30.0;
+constexpr double kOutageLimitMs = 400.0;
+constexpr std::int64_t kRmemLimit = 8'388'608;
+constexpr auto kMatchLimit = 5s;
+constexpr auto kWedgeRecoveryLimit = 300s;
+// 50 calls on a 30 ms grid span 1.47 s of the 1.5 s RTT window.
+constexpr std::size_t kRttCalls = 50;
+constexpr auto kRttSpacing = 30ms;
+constexpr auto kRttWindow = 1500ms;
+constexpr std::int64_t kRttMinSpanNs = kSecond;
+// Seven frame periods at 69.7 Hz, well below the 250 ms silence floor of the controller.
+constexpr std::int64_t kRttStallLimitNs = 100'000'000;
 
 // Keep counters and clock samples as integers through serialization.
 struct Json;
@@ -150,6 +166,8 @@ struct Report {
               {"status_after_close_known", false}};
   std::string error;
   std::string kind;
+  // True after a post-close status call reads streaming false. The 30 Hz restore needs it.
+  bool camera_stopped = false;
 
   // Keep the first failure and append any errors from independent cleanup steps.
   void fail(const std::string& message, const std::string& category)
@@ -226,12 +244,21 @@ void block_signals()
   require(pthread_sigmask(SIG_BLOCK, &signals, nullptr) == 0, "Cannot block stop signals");
 }
 
+// The spin thread sets this flag when the executor returns before the probe cancels it.
+std::atomic<bool>& executor_stopped()
+{
+  static std::atomic<bool> stopped{false};
+  return stopped;
+}
+
 void check_running()
 {
   sigset_t pending{};
   require(sigpending(&pending) == 0 && sigismember(&pending, SIGINT) == 0 &&
               sigismember(&pending, SIGTERM) == 0,
           "Probe interrupted");
+  // Without the executor no service reply arrives, so each wait and retry loop stops here.
+  require(!executor_stopped().load(), "The executor stopped");
 }
 
 void wait_until(Clock::time_point end)
@@ -299,7 +326,6 @@ void parse_cli(int argc, char** argv, Options& options)
     require(flag == "--attempt-id" || (!value.starts_with("--") && !value.empty()),
             "Invalid value for " + flag);
     if (flag == "--mode") {
-      validate_mode(value);
       options.mode = value;
     } else if (flag == "--output") {
       options.output = value;
@@ -321,11 +347,74 @@ void parse_cli(int argc, char** argv, Options& options)
       throw Failure("Unknown probe flag " + flag, "probe");
     }
   }
+  // Check the mode after the loop, so a failure report still reaches --output.
+  if (!options.mode.empty()) {
+    validate_mode(options.mode);
+  }
   require(options.help || !options.mode.empty() || ros_args,
           "Specify --mode or the ROS mode parameter");
   if (options.expected_settings.empty() && !params_file.empty()) {
     options.expected_settings = params_file.parent_path() / "camera_settings.xml";
   }
+}
+
+// The profile has no built-in values, so each run uses the loaded acquisition_profile.yaml.
+template <typename T>
+T profile_parameter(rclcpp::Node& node, const std::string& name)
+{
+  try {
+    return node.declare_parameter<T>("profile." + name);
+  } catch (const rclcpp::exceptions::UninitializedStaticallyTypedParameterException&) {
+    throw Failure("Missing profile." + name + ". Pass --params-file acquisition_profile.yaml",
+                  "profile");
+  }
+}
+
+// load and rtt change only the rate of the 30 Hz file (design section 11).
+double mode_rate(const std::string& mode, double file_rate)
+{
+  const auto near = [file_rate](double rate) {
+    return std::abs(file_rate - rate) <= support::kFloatTolerance;
+  };
+  if (mode == "load") {
+    require(near(kNormalRate) || near(kLoadRate),
+            std::format("load needs a profile rate of {} or {} Hz", kNormalRate, kLoadRate),
+            "profile");
+    return kLoadRate;
+  }
+  if (mode == "rtt") {
+    require(near(kNormalRate) || near(kFastRate) || near(kLoadRate),
+            std::format(
+                "rtt needs a profile rate of {}, {} or {} Hz", kNormalRate, kFastRate, kLoadRate),
+            "profile");
+    return near(kLoadRate) ? kLoadRate : kFastRate;
+  }
+  require(near(kNormalRate),
+          std::format("{} needs a profile rate of {} Hz", mode, kNormalRate),
+          "profile");
+  return kNormalRate;
+}
+
+void read_profile_file(rclcpp::Node& node, Options& options)
+{
+  auto& profile = options.profile;
+  profile.pixel_format = profile_parameter<std::string>(node, "pixel_format");
+  profile.width = profile_parameter<std::int64_t>(node, "width");
+  profile.height = profile_parameter<std::int64_t>(node, "height");
+  profile.trigger_mode = profile_parameter<std::string>(node, "trigger_mode");
+  profile.frame_rate_enable = profile_parameter<bool>(node, "acquisition_frame_rate_enable");
+  profile.frame_rate_hz =
+      mode_rate(options.mode, profile_parameter<double>(node, "acquisition_frame_rate"));
+  profile.exposure_time_us = profile_parameter<double>(node, "exposure_time");
+  profile.allowed_formats = profile_parameter<std::vector<std::string>>(node, "allowed_formats");
+  // The frame checks count one byte per pixel, and the rate checks need free run.
+  require(profile.pixel_format == "Mono8" &&
+              std::ranges::contains(profile.allowed_formats, profile.pixel_format) &&
+              profile.trigger_mode == "Off" && profile.frame_rate_enable && profile.width > 0 &&
+              profile.height > 0 && std::isfinite(profile.exposure_time_us) &&
+              profile.exposure_time_us > 0.0,
+          "The profile is not a free-run Mono8 profile with rate control",
+          "profile");
 }
 
 void read_options(rclcpp::Node& node, Options& options)
@@ -359,48 +448,346 @@ void read_options(rclcpp::Node& node, Options& options)
     name.pop_back();
   }
   require(!name.empty(), "Empty camera namespace");
-
-  auto& profile = options.profile;
-  profile.pixel_format = node.declare_parameter<std::string>("profile.pixel_format", "Mono8");
-  profile.width = node.declare_parameter<std::int64_t>("profile.width", 1296);
-  profile.height = node.declare_parameter<std::int64_t>("profile.height", 1032);
-  profile.trigger_mode = node.declare_parameter<std::string>("profile.trigger_mode", "Off");
-  profile.frame_rate_enable = node.declare_parameter("profile.acquisition_frame_rate_enable", true);
-  double target = kNormalRate;
-  if (options.mode == "load") {
-    target = kLoadRate;
-  } else if (options.mode == "rtt") {
-    target = kFastRate;
+  // The stamp run uses the probe gateway and no controller profile.
+  if (options.mode != "stamps") {
+    read_profile_file(node, options);
   }
-  profile.frame_rate_hz = node.declare_parameter("profile.acquisition_frame_rate", target);
-  profile.exposure_time_us = node.declare_parameter("profile.exposure_time", 4999.455);
-  profile.allowed_formats =
-      node.declare_parameter<std::vector<std::string>>("profile.allowed_formats", {"Mono8"});
-  require(profile.frame_rate_enable &&
-              std::abs(profile.frame_rate_hz - target) <= support::kFloatTolerance &&
-              profile.width == 1296 && profile.height == 1032 && profile.pixel_format == "Mono8" &&
-              profile.trigger_mode == "Off" &&
-              std::abs(profile.exposure_time_us - 4999.455) <= support::kFloatTolerance &&
-              std::ranges::contains(profile.allowed_formats, "Mono8"),
-          "The profile differs from the requested rig mode",
-          "profile");
-}
-
-void host_check()
-{
-  std::cout << "RMW " << rmw_get_implementation_identifier();
-  for (const auto* path : {"/proc/sys/net/core/rmem_max", "/proc/sys/net/core/rmem_default"}) {
-    std::ifstream file(path);
-    std::string value;
-    std::cout << ' ' << path << '=' << (file >> value ? value : "unavailable");
-  }
-  std::cout << '\n' << std::flush;
 }
 
 double match_wait(FrameSource& frames, std::chrono::milliseconds limit)
 {
   return wait_for(
       [&] { return frames.matched_publishers() >= 1; }, limit, "No matched image_raw publisher");
+}
+
+// The T12 match time. Empty at the limit, so bring-up can still run its graph steps first.
+std::optional<double> initial_match(FrameSource& frames, Clock::time_point created_at)
+{
+  const auto deadline = created_at + kMatchLimit;
+  for (;;) {
+    check_running();
+    const bool done = frames.matched_publishers() >= 1;
+    const auto now = Clock::now();
+    if (done && now <= deadline) {
+      return std::chrono::duration<double, std::milli>(now - created_at).count();
+    }
+    if (now >= deadline) {
+      return std::nullopt;
+    }
+    std::this_thread::sleep_until(std::min(deadline, now + 10ms));
+  }
+}
+
+Json optional_json(const std::optional<double>& value)
+{
+  return value ? Json{*value} : Json{nullptr};
+}
+
+// Two loads of frames_received around the other loads prove that no callback started between
+// them. Each received frame then has its one admit or discard count, so no callback is half done.
+FrameSourceStats stable_stats(const FrameSource& frames)
+{
+  for (int attempt = 0; attempt < 1000; ++attempt) {
+    const auto first = frames.stats();
+    const auto second = frames.stats();
+    const auto outcomes = first.frames_admitted + first.discarded_layout +
+                          first.discarded_stamp_basis + first.discarded_admission;
+    if (first.frames_received == second.frames_received && outcomes == first.frames_received) {
+      return first;
+    }
+    std::this_thread::sleep_for(100us);
+  }
+  throw Failure("Frame source counters did not settle", "probe");
+}
+
+// Forwards each call to the adapter. It times the match wait of the controller start sequence,
+// which is the only caller of matched_publishers through this port.
+class WatchedSource final : public FrameSource {
+ public:
+  explicit WatchedSource(FrameSource& inner) : inner_{inner} {}
+
+  [[nodiscard]] Expected<std::unique_ptr<FrameSubscription>> subscribe(
+      const SubscribeOptions& options) override
+  {
+    return inner_.subscribe(options);
+  }
+
+  [[nodiscard]] std::size_t matched_publishers() const override
+  {
+    const auto polled = steady_ns();
+    const auto count = inner_.matched_publishers();
+    const std::lock_guard lock(mutex_);
+    if (!wait_start_) {
+      wait_start_ = polled;
+    }
+    if (count > 0) {
+      wait_ns_ = polled - wait_start_.value_or(polled);
+      wait_start_.reset();
+    }
+    return count;
+  }
+
+  [[nodiscard]] EpochStart open_admission(std::uint8_t significant_bits) override
+  {
+    return inner_.open_admission(significant_bits);
+  }
+
+  void close_admission() noexcept override { inner_.close_admission(); }
+
+  [[nodiscard]] FrameSourceStats stats() const override { return inner_.stats(); }
+
+  // Call before a feed_open, then read the wait of its start sequence after the reply.
+  void reset()
+  {
+    const std::lock_guard lock(mutex_);
+    wait_start_.reset();
+    wait_ns_.reset();
+  }
+
+  [[nodiscard]] Json wait_ms() const
+  {
+    const std::lock_guard lock(mutex_);
+    return wait_ns_ ? Json{static_cast<double>(*wait_ns_) / 1e6} : Json{nullptr};
+  }
+
+ private:
+  FrameSource& inner_;
+  mutable std::mutex mutex_;
+  mutable std::optional<std::int64_t> wait_start_;
+  mutable std::optional<std::int64_t> wait_ns_;
+};
+
+// Forwards each call to the controller gateway and counts its profile writes. In bring-up it
+// refuses each write before the driver gets it. The FrameStart selector is part of readback.
+class GuardedGateway final : public CameraGateway {
+ public:
+  GuardedGateway(CameraGateway& inner, bool refuse) : inner_{inner}, refuse_{refuse} {}
+
+  [[nodiscard]] std::uint64_t writes() const { return writes_.load(); }
+
+  [[nodiscard]] Array written() const
+  {
+    const std::lock_guard lock(mutex_);
+    return Array(features_.begin(), features_.end());
+  }
+
+  [[nodiscard]] Expected<bool> connection_status() override { return inner_.connection_status(); }
+  [[nodiscard]] Expected<CameraStatus> camera_status() override { return inner_.camera_status(); }
+  [[nodiscard]] Expected<void> stream_start() override { return inner_.stream_start(); }
+  [[nodiscard]] Expected<void> stream_stop() override { return inner_.stream_stop(); }
+
+  [[nodiscard]] Expected<void> settings_save(const std::string& filename) override
+  {
+    return inner_.settings_save(filename);
+  }
+
+  [[nodiscard]] Expected<void> settings_load(const std::string& filename) override
+  {
+    return write("settings_load", [&] { return inner_.settings_load(filename); });
+  }
+
+  [[nodiscard]] Expected<FeatureList> feature_list_get(FeatureModule where) override
+  {
+    return inner_.feature_list_get(where);
+  }
+
+  [[nodiscard]] Expected<FeatureInfoList> feature_info_list_get(const FeatureList& list,
+                                                                FeatureModule where) override
+  {
+    return inner_.feature_info_list_get(list, where);
+  }
+
+  [[nodiscard]] Expected<FeatureAccessMode> feature_access_mode_get(const std::string& name,
+                                                                    FeatureModule where) override
+  {
+    return inner_.feature_access_mode_get(name, where);
+  }
+
+  [[nodiscard]] Expected<std::int64_t> feature_int_get(const std::string& name,
+                                                       FeatureModule where) override
+  {
+    return inner_.feature_int_get(name, where);
+  }
+
+  [[nodiscard]] Expected<void> feature_int_set(const std::string& name,
+                                               std::int64_t value,
+                                               FeatureModule where) override
+  {
+    return write(name, [&] { return inner_.feature_int_set(name, value, where); });
+  }
+
+  [[nodiscard]] Expected<FeatureIntInfo> feature_int_info_get(const std::string& name,
+                                                              FeatureModule where) override
+  {
+    return inner_.feature_int_info_get(name, where);
+  }
+
+  [[nodiscard]] Expected<double> feature_float_get(const std::string& name,
+                                                   FeatureModule where) override
+  {
+    return inner_.feature_float_get(name, where);
+  }
+
+  [[nodiscard]] Expected<void> feature_float_set(const std::string& name,
+                                                 double value,
+                                                 FeatureModule where) override
+  {
+    return write(name, [&] { return inner_.feature_float_set(name, value, where); });
+  }
+
+  [[nodiscard]] Expected<FeatureFloatInfo> feature_float_info_get(const std::string& name,
+                                                                  FeatureModule where) override
+  {
+    return inner_.feature_float_info_get(name, where);
+  }
+
+  [[nodiscard]] Expected<std::string> feature_string_get(const std::string& name,
+                                                         FeatureModule where) override
+  {
+    return inner_.feature_string_get(name, where);
+  }
+
+  [[nodiscard]] Expected<void> feature_string_set(const std::string& name,
+                                                  const std::string& value,
+                                                  FeatureModule where) override
+  {
+    return write(name, [&] { return inner_.feature_string_set(name, value, where); });
+  }
+
+  [[nodiscard]] Expected<std::int64_t> feature_string_info_get(const std::string& name,
+                                                               FeatureModule where) override
+  {
+    return inner_.feature_string_info_get(name, where);
+  }
+
+  [[nodiscard]] Expected<bool> feature_bool_get(const std::string& name,
+                                                FeatureModule where) override
+  {
+    return inner_.feature_bool_get(name, where);
+  }
+
+  [[nodiscard]] Expected<void> feature_bool_set(const std::string& name,
+                                                bool value,
+                                                FeatureModule where) override
+  {
+    return write(name, [&] { return inner_.feature_bool_set(name, value, where); });
+  }
+
+  [[nodiscard]] Expected<std::string> feature_enum_get(const std::string& name,
+                                                       FeatureModule where) override
+  {
+    return inner_.feature_enum_get(name, where);
+  }
+
+  [[nodiscard]] Expected<void> feature_enum_set(const std::string& name,
+                                                const std::string& value,
+                                                FeatureModule where) override
+  {
+    if (name == "TriggerSelector" && value == "FrameStart") {
+      return inner_.feature_enum_set(name, value, where);
+    }
+    return write(name, [&] { return inner_.feature_enum_set(name, value, where); });
+  }
+
+  [[nodiscard]] Expected<FeatureEnumInfo> feature_enum_info_get(const std::string& name,
+                                                                FeatureModule where) override
+  {
+    return inner_.feature_enum_info_get(name, where);
+  }
+
+  [[nodiscard]] Expected<std::int64_t> feature_enum_as_int_get(const std::string& name,
+                                                               const std::string& option,
+                                                               FeatureModule where) override
+  {
+    return inner_.feature_enum_as_int_get(name, option, where);
+  }
+
+  [[nodiscard]] Expected<std::string> feature_enum_as_string_get(const std::string& name,
+                                                                 std::int64_t value,
+                                                                 FeatureModule where) override
+  {
+    return inner_.feature_enum_as_string_get(name, value, where);
+  }
+
+  [[nodiscard]] Expected<void> feature_command_run(const std::string& name,
+                                                   FeatureModule where) override
+  {
+    return inner_.feature_command_run(name, where);
+  }
+
+  [[nodiscard]] Expected<bool> feature_command_is_done(const std::string& name,
+                                                       FeatureModule where) override
+  {
+    return inner_.feature_command_is_done(name, where);
+  }
+
+  [[nodiscard]] Expected<FeatureRawValue> feature_raw_get(const std::string& name,
+                                                          FeatureModule where) override
+  {
+    return inner_.feature_raw_get(name, where);
+  }
+
+  [[nodiscard]] Expected<void> feature_raw_set(const std::string& name,
+                                               const FeatureRawValue& value,
+                                               FeatureModule where) override
+  {
+    return write(name, [&] { return inner_.feature_raw_set(name, value, where); });
+  }
+
+  [[nodiscard]] Expected<std::int64_t> feature_raw_info_get(const std::string& name,
+                                                            FeatureModule where) override
+  {
+    return inner_.feature_raw_info_get(name, where);
+  }
+
+ private:
+  Expected<void> write(const std::string& feature, const auto& call)
+  {
+    writes_.fetch_add(1);
+    {
+      const std::lock_guard lock(mutex_);
+      features_.push_back(feature);
+    }
+    if (refuse_) {
+      return std::unexpected(acquisition_error(
+          AcquisitionCode::kProfileMismatch,
+          std::format("bring-up refused a corrective write to {} before the driver got it",
+                      feature)));
+    }
+    return call();
+  }
+
+  CameraGateway& inner_;
+  bool refuse_;
+  std::atomic<std::uint64_t> writes_{0};
+  mutable std::mutex mutex_;
+  std::vector<std::string> features_;
+};
+
+struct StatusRead {
+  Expected<CameraStatus> status;
+  Expected<void> restored;
+};
+
+// The driver status service leaves TriggerSelector on its last entry. Restore the prior entry.
+StatusRead read_status(CameraGateway& probe)
+{
+  const auto selector = probe.feature_enum_get("TriggerSelector", kRemote);
+  if (!selector) {
+    return {.status = std::unexpected(selector.error()),
+            .restored = std::unexpected(selector.error())};
+  }
+  auto status = probe.camera_status();
+  auto restored = probe.feature_enum_set("TriggerSelector", *selector, kRemote);
+  return {.status = std::move(status), .restored = std::move(restored)};
+}
+
+CameraStatus checked_status(CameraGateway& probe, std::string_view operation)
+{
+  auto read = read_status(probe);
+  auto status = checked(std::move(read.status), operation);
+  checked(std::move(read.restored), "Restore TriggerSelector");
+  return status;
 }
 
 std::string state_name(StreamState state)
@@ -441,9 +828,10 @@ void log_status(const ControllerStatus& status)
             << std::flush;
 }
 
-bool mono8(const ImageFrame& frame)
+bool mono8(const ImageFrame& frame, const AcquisitionProfile& profile)
 {
-  return frame.width() == 1296 && frame.height() == 1032 && frame.step() == frame.width() &&
+  return frame.width() == profile.width && frame.height() == profile.height &&
+         frame.step() == frame.width() &&
          (frame.encoding() == "mono8" || frame.encoding() == "Mono8") &&
          frame.significant_bits() == 8 &&
          frame.pixels().size_bytes() == static_cast<std::size_t>(frame.width()) * frame.height();
@@ -468,15 +856,61 @@ rclcpp::Parameter driver_parameter(Parameters& client, const std::string& name)
   return reply.get().front();
 }
 
+// frames is the adapter for probe reads. The controllers use watched, which forwards to it.
 struct Session {
   AcquisitionController* controller;
   FrameSource* frames;
+  WatchedSource* watched;
   VimbaXCameraGateway* probe;
-  double match_ms;
+  std::optional<double> match_ms;
+  AcquisitionProfile profile;
+};
+
+struct RawArrival {
+  std::int64_t stamp_ns;
+  std::int64_t realtime_ns;
+  std::int64_t steady_ns;
+};
+
+// Records the first raw images after arm() with both clocks read at callback entry.
+struct ArrivalRecorder {
+  static constexpr std::size_t kKept = 8;
+  std::mutex mutex;
+  bool armed = false;
+  std::vector<RawArrival> arrivals;
+
+  void receive(const Image& image)
+  {
+    const auto steady = steady_ns();
+    const auto realtime = realtime_ns();
+    const auto& stamp = image.header.stamp;
+    const std::lock_guard lock(mutex);
+    if (armed && arrivals.size() < kKept) {
+      arrivals.push_back({.stamp_ns = (stamp.sec * kSecond) + stamp.nanosec,
+                          .realtime_ns = realtime,
+                          .steady_ns = steady});
+    }
+  }
+
+  void arm()
+  {
+    const std::lock_guard lock(mutex);
+    arrivals.reserve(kKept);
+    armed = true;
+  }
+
+  std::optional<RawArrival> find(std::int64_t stamp_ns)
+  {
+    const std::lock_guard lock(mutex);
+    const auto found = std::ranges::find(arrivals, stamp_ns, &RawArrival::stamp_ns);
+    return found == arrivals.end() ? std::nullopt : std::optional{*found};
+  }
 };
 
 struct Bringup {
   int completed = 0;
+  // Step 9 stops a stream that step 7 started. Without a start it did not run.
+  bool stream_opened = false;
 
   Array steps(const Report& report, bool stopped) const
   {
@@ -493,8 +927,8 @@ struct Bringup {
     int index = 0;
     for (const auto name : kNames) {
       ++index;
-      const bool ok = index == 9 ? stopped : index <= completed;
-      const bool failed = index == completed + 1 || index == 9;
+      const bool ok = index == 9 ? stream_opened && stopped : index <= completed;
+      const bool failed = index == 9 ? stream_opened : index == completed + 1;
       const auto detail = failed ? report.error : "Did not run";
       result.emplace_back(Object{{"step", index},
                                  {"name", std::string{name}},
@@ -555,12 +989,11 @@ struct Bringup {
 
   void check_profile(CameraGateway& probe, const AcquisitionProfile& profile, Object& data)
   {
-    const bool streaming = checked(probe.camera_status(), "Camera status").streaming;
+    const bool streaming = checked_status(probe, "Camera status").streaming;
     data["status_before_open_streaming"] = streaming;
     require(!streaming, "Camera already streams before readback", "camera");
 
     // read_profile selects FrameStart immediately before it reads TriggerMode.
-    data["corrective_writes"] = 0;
     const auto reading = support::read_profile(probe, [] {
       check_running();
       return true;
@@ -584,39 +1017,80 @@ struct Bringup {
     completed = 6;
   }
 
-  void check_start(Session& session, Object& data)
+  void check_start(Session& session,
+                   Object& data,
+                   ArrivalRecorder& arrivals,
+                   const rclcpp::SubscriptionBase& raw,
+                   const GuardedGateway& guard)
   {
-    data["match_time_ms"] = session.match_ms;
-    data["in_start_match_wait_ms"] = match_wait(*session.frames, 1s);
+    require(session.match_ms.has_value(),
+            "No matched image_raw publisher within 5000 ms",
+            "driver");
+    data["pre_open_match_wait_ms"] = match_wait(*session.frames, 1s);
+    data["raw_match_wait_ms"] = wait_for([&raw] { return raw.get_publisher_count() >= 1; },
+                                         1000ms,
+                                         "No match for the raw first-image subscription");
     data["feed_open_ok"] = false;
     data["first_frame_ok"] = false;
+    // The camera is stopped, so the next message takes this sequence number.
+    const auto expected_seq = stable_stats(*session.frames).frames_received + 1;
+    session.watched->reset();
+    arrivals.arm();
     const auto start = steady_ns();
     auto opened = session.controller->feed_open(FeedOptions{.capacity = 4, .deadline = 2s});
     data["stream_start_steady_ns"] = start;
+    data["in_start_match_wait_ms"] = session.watched->wait_ms();
+    data["corrective_writes"] = guard.writes();
     auto feed = checked(std::move(opened), "Bringup feed_open");
+    stream_opened = true;
     data["feed_open_ok"] = true;
+    require(guard.writes() == 0, "The controller made a corrective write", "profile");
     std::optional<ImageFrame> frame;
     while (!frame && steady_ns() - start < 2 * kSecond) {
       check_running();
       frame = checked(feed.take(10ms), "First frame");
     }
-    const auto first = steady_ns();
-    const auto receipt = realtime_ns();
-    data["first_frame_steady_ns"] = first;
-    if (!frame || first - start >= 2 * kSecond) {
+    const auto taken = steady_ns();
+    const auto taken_realtime = realtime_ns();
+    data["first_frame_taken_steady_ns"] = taken;
+    if (!frame) {
       throw Failure("No first frame within 2000 ms", "camera");
     }
+
+    // The raw and adapter callbacks share one executor thread and run in either order.
+    const auto stamp = frame->host_stamp_ns();
+    auto arrival = arrivals.find(stamp);
+    for (const auto give_up = Clock::now() + 100ms; !arrival && Clock::now() < give_up;) {
+      check_running();
+      std::this_thread::sleep_for(5ms);
+      arrival = arrivals.find(stamp);
+    }
+    // Consumer clocks read later than callback clocks, so the fallback can only fail a pass.
+    const auto first = arrival ? arrival->steady_ns : taken;
+    const auto receipt = arrival ? arrival->realtime_ns : taken_realtime;
+    data["first_frame_steady_ns"] = first;
+    data["first_frame_ms"] = static_cast<double>(first - start) / 1e6;
+    data["first_frame_clock"] = arrival ? "callback" : "consumer";
+    require(first - start < 2 * kSecond, "No first frame within 2000 ms", "camera");
     data["first_frame_ok"] = true;
     completed = 7;
 
     Object fields = frame_data(*frame);
     fields["byte_size"] = frame->pixels().size_bytes();
-    fields["host_stamp_ns"] = frame->host_stamp_ns();
+    fields["host_stamp_ns"] = stamp;
     fields["receipt_realtime_ns"] = receipt;
-    const bool host = std::abs(receipt - frame->host_stamp_ns()) <= kSecond;
+    fields["expected_receive_seq"] = expected_seq;
+    fields["queue_evictions"] = feed.stats().queue_evictions;
+    const bool host = std::abs(receipt - stamp) <= kSecond;
     fields["stamp_basis"] = host ? "ros_time" : "unknown";
     data["first_frame"] = fields;
-    require(mono8(*frame) && frame->receive_seq() >= 1, "Unexpected first frame layout", "camera");
+    require(mono8(*frame, session.profile), "Unexpected first frame layout", "camera");
+    // A discard or an eviction of the first raw image gives a later sequence number.
+    require(frame->receive_seq() == expected_seq,
+            std::format("The first delivered frame has sequence {}, not the first raw image {}",
+                        frame->receive_seq(),
+                        expected_seq),
+            "camera");
     require(host, "First stamp differs from CLOCK_REALTIME by more than 1 s", "driver");
     completed = 8;
     feed.close();
@@ -635,49 +1109,110 @@ Object source_data(const FrameSourceStats& stats)
           {"callback_ns_total", stats.callback_ns_total}};
 }
 
+Object sub_data(const FrameSubscriptionStats& stats)
+{
+  return {{"frames_delivered", stats.frames_delivered},
+          {"queue_evictions", stats.queue_evictions},
+          {"frames_cleared", stats.frames_cleared}};
+}
+
+std::int64_t counted(std::uint64_t later, std::uint64_t earlier)
+{
+  return static_cast<std::int64_t>(later - earlier);
+}
+
+// The rate interval starts after the feed_open reply. The startup counts before it are
+// reported apart, because their pushes happen before the interval starts.
 struct Window {
+  FrameSourceStats opened;
   FrameSourceStats before;
   FrameSourceStats after;
+  FrameSubscriptionStats sub_before;
   FrameSubscriptionStats sub;
   std::int64_t start = 0;
   std::int64_t end = 0;
+  bool streaming_at_end = false;
+
+  // Source reads come before feed reads at the start and after them at the end. So the
+  // delivered count of the interval cannot exceed its received count.
+  void begin(const FrameSource& frames, const Feed& feed)
+  {
+    start = steady_ns();
+    before = stable_stats(frames);
+    sub_before = feed.stats();
+  }
+
+  void finish(const Session& session, const Feed& feed)
+  {
+    streaming_at_end = session.controller->status().state == StreamState::kStreaming;
+    end = steady_ns();
+    sub = feed.stats();
+    after = stable_stats(*session.frames);
+  }
+
+  [[nodiscard]] double rate() const
+  {
+    const double seconds = static_cast<double>(end - start) / kSecond;
+    const auto delivered = counted(sub.frames_delivered, sub_before.frames_delivered);
+    return seconds > 0.0 ? static_cast<double>(delivered) / seconds : 0.0;
+  }
 
   void record(Object& data, double target) const
   {
     data["target_rate_hz"] = target;
     data["start_steady_ns"] = start;
     data["end_steady_ns"] = end;
+    data["source_stats_open"] = source_data(opened);
     data["source_stats_start"] = source_data(before);
     data["source_stats_end"] = source_data(after);
-    data["sub_stats_end"] = Object{{"frames_delivered", sub.frames_delivered},
-                                   {"queue_evictions", sub.queue_evictions},
-                                   {"frames_cleared", sub.frames_cleared}};
-    const auto received = after.frames_received - before.frames_received;
-    const auto admitted = after.frames_admitted - before.frames_admitted;
-    const double seconds = static_cast<double>(end - start) / kSecond;
-    const double rate = static_cast<double>(sub.frames_delivered) / seconds;
-    data["measured_rate_hz"] = rate;
+    data["sub_stats_start"] = sub_data(sub_before);
+    data["sub_stats_end"] = sub_data(sub);
+    data["startup"] =
+        Object{{"frames_received", counted(before.frames_received, opened.frames_received)},
+               {"frames_admitted", counted(before.frames_admitted, opened.frames_admitted)},
+               {"frames_delivered", sub_before.frames_delivered}};
+    data["measured_rate_hz"] = rate();
+    data["streaming_at_end"] = streaming_at_end;
+    const auto received = counted(after.frames_received, before.frames_received);
+    const auto total = counted(after.callback_ns_total, before.callback_ns_total);
+    data["callback_mean_us"] =
+        received > 0 ? Json{static_cast<double>(total) / static_cast<double>(received) / 1000.0}
+                     : Json{nullptr};
+    // The source maximum is cumulative. It is a peak of this feed only if it rose here.
+    data["source_callback_max_us"] = static_cast<double>(after.callback_ns_max) / 1000.0;
+    data["callback_max_us"] = after.callback_ns_max > opened.callback_ns_max
+                                  ? Json{static_cast<double>(after.callback_ns_max) / 1000.0}
+                                  : Json{nullptr};
+  }
+
+  void verify_steady(double target) const
+  {
+    const auto received = counted(after.frames_received, before.frames_received);
+    const auto admitted = counted(after.frames_admitted, before.frames_admitted);
+    const auto delivered = counted(sub.frames_delivered, sub_before.frames_delivered);
     require(received > 0 && admitted <= received && received - admitted <= 4 &&
-                sub.frames_delivered <= received && received - sub.frames_delivered <= 4 &&
+                delivered <= received && received - delivered <= 4 &&
                 sub.queue_evictions + sub.frames_cleared <= sub.frames_delivered,
             "Source and feed counts disagree",
             "camera");
-    const auto total = after.callback_ns_total - before.callback_ns_total;
-    data["callback_mean_us"] = static_cast<double>(total) / static_cast<double>(received) / 1000.0;
-    data["callback_max_us"] = static_cast<double>(after.callback_ns_max) / 1000.0;
+    const auto total = after.callback_ns_total - opened.callback_ns_total;
     require(total > 0 && after.callback_ns_max > 0 &&
-                (after.callback_ns_max == before.callback_ns_max || total >= after.callback_ns_max),
+                (after.callback_ns_max == opened.callback_ns_max || total >= after.callback_ns_max),
             "Invalid callback time counters");
-    require(target == kNormalRate ? rate >= 29 && rate <= 31 : rate >= 69 && rate <= 70.5,
-            std::format("Feed rate outside limits at {} Hz", rate),
+    const double hz = rate();
+    require(target == kNormalRate ? hz >= 29 && hz <= 31 : hz >= 69 && hz <= 70.5,
+            std::format("Feed rate outside limits at {} Hz", hz),
             "camera");
-    require(before.discarded_layout == after.discarded_layout &&
-                before.discarded_stamp_basis == after.discarded_stamp_basis &&
-                before.discarded_admission == after.discarded_admission,
+    require(opened.discarded_layout == after.discarded_layout &&
+                opened.discarded_stamp_basis == after.discarded_stamp_basis &&
+                opened.discarded_admission == after.discarded_admission,
             "Frame source discarded frames",
             "camera");
-    require(before.transport_lost && before.transport_lost == after.transport_lost,
-            "Transport loss count unavailable or changed",
+    // close_admission clears the queues at a stall, an outage, or a stream failure.
+    require(sub.frames_cleared == 0, "The controller cleared queued frames", "camera");
+    require(streaming_at_end, "The controller left kStreaming during the feed", "camera");
+    require(after.transport_lost.has_value() && *after.transport_lost == 0,
+            "Transport loss count unavailable or above 0",
             "driver");
     require(sub.queue_evictions * 100 < sub.frames_delivered,
             "Queue evictions reached 1 percent",
@@ -685,8 +1220,16 @@ struct Window {
   }
 };
 
-void consume(Session& session, Feed& feed, double seconds)
+struct FeedEvents {
+  Array states;
+  Array epochs;
+  std::optional<double> outage_ms;
+  bool epoch_two_after_outage = false;
+};
+
+FeedEvents consume(Session& session, Feed& feed, double seconds)
 {
+  FeedEvents events;
   const auto start = Clock::now();
   // Empty the startup queue before the first status log can block on stdout.
   auto initial = checked(feed.try_take(), "Startup frame");
@@ -695,56 +1238,101 @@ void consume(Session& session, Feed& feed, double seconds)
   }
   auto state = StreamState::kIdle;
   std::uint32_t epoch = 0;
+  bool outage = false;
   while (std::chrono::duration<double>(Clock::now() - start).count() < seconds) {
     check_running();
     const auto frame =
         initial ? std::exchange(initial, std::nullopt) : checked(feed.take(20ms), "Feed take");
     const auto status = session.controller->status();
     if (state != status.state) {
+      const auto seen = Clock::now();
       log_status(status);
       state = status.state;
-      if (state == StreamState::kOutage) {
-        if (const auto last = session.frames->stats().last_admitted) {
-          std::cout << "Last admission to outage observation "
-                    << std::chrono::duration<double, std::milli>(Clock::now() - *last).count()
-                    << " ms" << '\n'
-                    << std::flush;
+      events.states.emplace_back(Object{{"state", state_name(state)},
+                                        {"epoch", status.epoch},
+                                        {"steady_ns", steady_ns()}});
+      const auto last = session.frames->stats().last_admitted;
+      if (state == StreamState::kOutage && last) {
+        const auto delay = std::chrono::duration<double, std::milli>(seen - *last).count();
+        std::cout << "Last admission to outage observation " << delay << " ms" << '\n'
+                  << std::flush;
+        if (!outage) {
+          events.outage_ms = delay;
         }
       }
+      outage |= state == StreamState::kOutage;
     }
     if (frame && frame->stream_epoch() != epoch) {
       epoch = frame->stream_epoch();
+      events.epochs.emplace_back(Object{{"epoch", epoch},
+                                        {"receive_seq", frame->receive_seq()},
+                                        {"after_outage", outage}});
+      events.epoch_two_after_outage |= outage && epoch == 2;
       std::cout << "First observed frame of epoch " << epoch << " at sequence "
                 << frame->receive_seq() << '\n'
                 << std::flush;
     }
   }
+  return events;
 }
 
-void measure_feed(Session& session, Object& data, double seconds, double target)
+// Tier 4 unplug check: an outage within 400 ms, epoch 2 after the reconnect, and an open feed.
+void verify_unplug(Object& data, const FeedEvents& events, bool streaming_at_end, bool feed_open)
 {
-  data["match_time_ms"] = session.match_ms;
-  data["in_start_match_wait_ms"] = match_wait(*session.frames, 1s);
+  data["unplug"] = Object{{"outage_ms", optional_json(events.outage_ms)},
+                          {"outage_limit_ms", kOutageLimitMs},
+                          {"epoch_two_after_outage", events.epoch_two_after_outage},
+                          {"feed_open_at_end", feed_open},
+                          {"streaming_at_end", streaming_at_end}};
+  require(events.outage_ms.has_value(),
+          "No kOutage after a frame during the unplug check",
+          "camera");
+  const double outage = events.outage_ms.value_or(std::numeric_limits<double>::infinity());
+  require(outage <= kOutageLimitMs,
+          std::format("kOutage came {} ms after the last frame", outage),
+          "camera");
+  require(events.epoch_two_after_outage, "No epoch 2 frame after the reconnect", "camera");
+  require(feed_open, "The feed closed during the unplug check", "camera");
+  require(streaming_at_end, "The controller did not return to kStreaming", "camera");
+}
+
+void measure_feed(Session& session, Object& data, double seconds, double target, bool unplug)
+{
+  data["match_time_ms"] = optional_json(session.match_ms);
+  data["pre_open_match_wait_ms"] = match_wait(*session.frames, 1s);
+  data["check"] = unplug ? "unplug" : "steady";
   Window window;
-  window.before = session.frames->stats();
+  window.opened = stable_stats(*session.frames);
+  session.watched->reset();
   auto opened = session.controller->feed_open(FeedOptions{.capacity = 4});
-  window.start = steady_ns();
+  data["in_start_match_wait_ms"] = session.watched->wait_ms();
   auto feed = checked(std::move(opened), "Feed open");
-  consume(session, feed, seconds);
-  // Include pushes during start. Exclude traffic during stream_stop.
-  window.end = steady_ns();
-  window.sub = feed.stats();
-  window.after = session.frames->stats();
+  window.begin(*session.frames, feed);
+  // A take error such as kFeedClosed ends the feed with a failure.
+  const auto events = consume(session, feed, seconds);
+  window.finish(session, feed);
+  // A closed subscription answers each pull with kFeedClosed.
+  const bool feed_open = feed.try_take().has_value();
   feed.close();
   window.record(data, target);
+  data["state_changes"] = events.states;
+  data["epochs"] = events.epochs;
+  if (unplug) {
+    verify_unplug(data, events, window.streaming_at_end, feed_open);
+  } else {
+    window.verify_steady(target);
+  }
 }
 
 // One consumer owns all pulls, including those on frames queued during feed_open.
 void with_drain(Session& session, Object& data, std::uint64_t minimum, const auto& measure)
 {
-  data["in_start_match_wait_ms"] = match_wait(*session.frames, 1s);
+  data["pre_open_match_wait_ms"] = match_wait(*session.frames, 1s);
   const auto baseline = session.frames->stats().frames_received;
-  auto feed = checked(session.controller->feed_open(FeedOptions{.capacity = 4}), "Drain feed_open");
+  session.watched->reset();
+  auto opened = session.controller->feed_open(FeedOptions{.capacity = 4});
+  data["in_start_match_wait_ms"] = session.watched->wait_ms();
+  auto feed = checked(std::move(opened), "Drain feed_open");
   std::exception_ptr failure;
   std::jthread drain([&](const std::stop_token& stop) {
     try {
@@ -793,7 +1381,9 @@ Array image_calls(Session& session, StreamState expected)
     call["frames_received_before"] = before;
     call["request_start_ns"] = start;
     call["request_end_ns"] = end;
-    require(mono8(frame) && frame.receive_seq() > before, "Unexpected or stale image", "camera");
+    require(mono8(frame, session.profile) && frame.receive_seq() > before,
+            "Unexpected or stale image",
+            "camera");
     require(end > start && end - start < (cold ? 2 * kSecond : 67'000'000),
             std::format("get_image call {} took {} ns", index, end - start),
             "camera");
@@ -822,35 +1412,84 @@ void get_images(Session& session, Object& data)
   });
 }
 
-std::int64_t enum_calls(CameraGateway& probe, Object& data, const std::string& phase)
+// Tracks frame progress between calls. A long gap means that the calls ran without image load.
+struct Progress {
+  std::uint64_t frames = 0;
+  std::int64_t changed_ns = 0;
+  std::int64_t longest_ns = 0;
+
+  std::uint64_t sample(const FrameSource& source)
+  {
+    const auto received = source.stats().frames_received;
+    const auto now = steady_ns();
+    if (received != frames || changed_ns == 0) {
+      frames = received;
+      changed_ns = now;
+    }
+    longest_ns = std::max(longest_ns, now - changed_ns);
+    return received;
+  }
+};
+
+// Both phases use the same 30 ms grid. The pacing waits stay outside each call timer.
+std::int64_t enum_calls(Session& session, Object& data, const std::string& phase, bool streaming)
 {
   Array calls;
-  std::array<std::int64_t, 50> times{};
-  for (auto& elapsed : times) {
-    check_running();
+  std::array<std::int64_t, kRttCalls> times{};
+  Progress progress;
+  const auto epoch = session.controller->status().epoch;
+  const auto grid = Clock::now();
+  std::int64_t first_start = 0;
+  std::int64_t last_end = 0;
+  for (std::size_t index = 0; index < times.size(); ++index) {
+    wait_until(grid + (kRttSpacing * static_cast<std::int64_t>(index)));
+    const auto received = progress.sample(*session.frames);
+    if (streaming) {
+      const auto status = session.controller->status();
+      require(status.state == StreamState::kStreaming && status.epoch == epoch,
+              "The stream left its epoch during the RTT calls",
+              "camera");
+    }
     const auto start = steady_ns();
-    auto result = probe.feature_enum_get("PixelFormat", kRemote);
+    auto result = session.probe->feature_enum_get("PixelFormat", kRemote);
     const auto end = steady_ns();
-    elapsed = end - start;
+    times.at(index) = end - start;
+    first_start = index == 0 ? start : first_start;
+    last_end = end;
     const auto value = checked(std::move(result), "Read PixelFormat");
-    require(value == "Mono8", "PixelFormat differs from Mono8", "profile");
-    calls.emplace_back(Object{{"start_ns", start}, {"end_ns", end}, {"value", value}});
+    require(value == session.profile.pixel_format,
+            "PixelFormat differs from the profile",
+            "profile");
+    calls.emplace_back(Object{{"start_ns", start},
+                              {"end_ns", end},
+                              {"value", value},
+                              {"frames_received_before", received}});
   }
+  progress.sample(*session.frames);
   data[phase + "_calls"] = calls;
+  data[phase + "_span_ns"] = last_end - first_start;
+  data[phase + "_longest_frame_gap_ns"] = progress.longest_ns;
+  if (streaming) {
+    require(last_end - first_start >= kRttMinSpanNs, "The RTT calls span less than 1 s", "probe");
+    require(progress.longest_ns < kRttStallLimitNs,
+            std::format("No frame arrived for {} ns during the RTT calls", progress.longest_ns),
+            "camera");
+  }
   std::ranges::sort(times);
-  const auto twice_median = times.at(24) + times.at(25);
+  const auto twice_median = times.at((kRttCalls / 2) - 1) + times.at(kRttCalls / 2);
   data[phase + "_median_ns"] = static_cast<double>(twice_median) / 2;
-  data[phase + "_p95_ns"] = times.at(47);
+  // Nearest rank: ceil(0.95 * 50) is rank 48.
+  data[phase + "_p95_ns"] = times.at((((kRttCalls * 95) + 99) / 100) - 1);
   return twice_median;
 }
 
 void round_trips(Session& session, Object& data)
 {
-  const bool active = checked(session.probe->camera_status(), "Stopped status").streaming;
+  const bool active = checked_status(*session.probe, "Stopped status").streaming;
   data["stopped_streaming"] = active;
   require(!active, "Stream active before stopped calls", "camera");
   const auto baseline = session.frames->stats().frames_received;
-  const auto stopped = enum_calls(*session.probe, data, "stopped");
+  const auto stopped = enum_calls(session, data, "stopped", false);
   const auto received = session.frames->stats().frames_received - baseline;
   data["stopped_frames_received"] = received;
   require(received == 0, "Frames arrived during stopped calls", "camera");
@@ -858,8 +1497,8 @@ void round_trips(Session& session, Object& data)
   with_drain(session, data, 5, [&] {
     const auto start = steady_ns();
     const auto before = session.frames->stats().frames_received;
-    const auto streaming = enum_calls(*session.probe, data, "streaming");
-    wait_until(Clock::time_point{std::chrono::nanoseconds{start}} + 1500ms);
+    const auto streaming = enum_calls(session, data, "streaming", true);
+    wait_until(Clock::time_point{std::chrono::nanoseconds{start}} + kRttWindow);
     const auto end = steady_ns();
     const auto count = session.frames->stats().frames_received - before;
     data["streaming_window_start_ns"] = start;
@@ -894,8 +1533,10 @@ void wedge(Session& session, Object& data)
     }
   });
   auto next = Clock::now();
-  data["in_start_match_wait_ms"] = match_wait(*session.frames, 1s);
+  data["pre_open_match_wait_ms"] = match_wait(*session.frames, 1s);
+  session.watched->reset();
   auto first = controller.feed_open(FeedOptions{.capacity = 4});
+  data["in_start_match_wait_ms"] = session.watched->wait_ms();
   const auto wedged = controller.status();
   log_status(wedged);
   require(!first && is_acquisition(first.error(), AcquisitionCode::kStreamWedged) &&
@@ -910,27 +1551,49 @@ void wedge(Session& session, Object& data)
             << "feed_open returned kStreamWedged. Restart the driver.\n"
             << std::flush;
 
+  // Only a refusal of the original wedge may repeat. The first open after the wedge clears must
+  // succeed (design section 11, wedge pass condition 3).
+  const auto give_up = Clock::now() + kWedgeRecoveryLimit;
+  int refusals = 0;
   for (;;) {
     wait_until(next + 2s);
+    require(Clock::now() < give_up, "The controller stayed wedged for 300 s", "driver");
     next = Clock::now();
     auto result = controller.feed_open(FeedOptions{.capacity = 4});
     if (!result) {
+      const auto status = controller.status();
       std::cout << "feed_open " << support::describe_error(result.error()) << '\n' << std::flush;
+      require(is_acquisition(result.error(), AcquisitionCode::kStreamWedged) &&
+                  status.epoch == wedged.epoch,
+              "feed_open failed with a new error or a new epoch after the wedge: " +
+                  support::describe_error(result.error()),
+              "driver");
+      ++refusals;
       continue;
     }
+    data["wedged_refusals"] = refusals;
     std::cout << "feed_open succeeded after recovery" << '\n' << std::flush;
     auto feed = std::move(*result);
-    const auto start = Clock::now();
     const auto recovered = controller.status();
     require(recovered.epoch > wedged.epoch && recovered.state == StreamState::kStreaming &&
                 !recovered.last_reconciliation,
             "Controller did not start a new epoch",
             "driver");
+    // Frames queued before the feed_open reply arrived before the timed interval.
+    std::uint64_t startup = 0;
+    while (const auto frame = checked(feed.try_take(), "Recovered startup frame")) {
+      check_running();
+      require(mono8(*frame, session.profile) && frame->stream_epoch() == recovered.epoch,
+              "Wrong frame or epoch after recovery",
+              "camera");
+      ++startup;
+    }
+    const auto start = Clock::now();
     std::uint64_t count = 0;
     while (Clock::now() - start < 10s) {
       check_running();
       if (const auto frame = checked(feed.take(50ms), "Recovered feed")) {
-        require(mono8(*frame) && frame->stream_epoch() == recovered.epoch,
+        require(mono8(*frame, session.profile) && frame->stream_epoch() == recovered.epoch,
                 "Wrong frame or epoch after recovery",
                 "camera");
         ++count;
@@ -940,6 +1603,7 @@ void wedge(Session& session, Object& data)
     feed.close();
     const double rate = static_cast<double>(count) / seconds;
     data["recovered_epoch"] = recovered.epoch;
+    data["recovered_startup_frames"] = startup;
     data["recovered_rate_hz"] = rate;
     require(rate >= 29 && rate <= 31, "Recovered feed outside 29 to 31 Hz", "camera");
     return;
@@ -1026,6 +1690,9 @@ std::optional<std::int64_t> log_time(std::string_view line)
 
 struct DriverLog {
   std::vector<Gap> lines;
+  // Times of the driver lines "Stream started" and "Stream stopped" (vimbax_camera_node.cpp).
+  std::vector<std::int64_t> starts;
+  std::vector<std::int64_t> stops;
   bool valid = false;
 };
 
@@ -1041,6 +1708,12 @@ DriverLog read_log(const std::string& path)
   while (std::getline(file, line)) {
     const auto time = log_time(line);
     timestamped |= time.has_value();
+    if (time && line.contains("Stream started")) {
+      log.starts.push_back(*time);
+    }
+    if (time && line.contains("Stream stopped")) {
+      log.stops.push_back(*time);
+    }
     const auto end = line.find(" frames missing");
     if (end == std::string::npos) {
       continue;
@@ -1122,6 +1795,15 @@ Object analyse_stamps(const StampRun& run, const DriverLog& log, double rate)
     previous = stamp.source;
   }
 
+  // The log covers this run only if it holds one start line and one later stop line inside
+  // the run. Another run, a missing capture, or another clock leaves the result inconclusive.
+  const auto in_run = [&run](std::int64_t time) { return time >= run.start && time <= run.end; };
+  const auto started = std::ranges::find_if(log.starts, in_run);
+  const auto stopped = std::ranges::find_if(log.stops, in_run);
+  const bool covered = std::ranges::count_if(log.starts, in_run) == 1 &&
+                       std::ranges::count_if(log.stops, in_run) == 1 && *started <= *stopped;
+  const bool reliable = log.valid && covered && comparable;
+
   // Assign a line only once. A shared endpoint cannot identify a unique pair.
   Array gaps;
   std::vector<PairEvidence> by_pair(samples.size());
@@ -1151,12 +1833,12 @@ Object analyse_stamps(const StampRun& run, const DriverLog& log, double rate)
     counts.pair(samples.at(i).device - samples.at(i - 1).device,
                 period,
                 by_pair.at(i),
-                log.valid && comparable);
+                reliable);
   }
 
   const auto spread = counts.largest - counts.smallest;
   std::string condition = "inconclusive";
-  if (log.valid && comparable && counts.ambiguous == 0) {
+  if (reliable && counts.ambiguous == 0) {
     if (rate == kNormalRate) {
       condition =
           counts.device == 0 && counts.driver == 0 && static_cast<double>(spread) <= 0.5 * period
@@ -1172,6 +1854,9 @@ Object analyse_stamps(const StampRun& run, const DriverLog& log, double rate)
   return {{"rate_hz", rate},
           {"condition", condition},
           {"log_available", log.valid},
+          {"log_covers_run", covered},
+          {"driver_stream_started_ns", covered ? Json{*started} : Json{nullptr}},
+          {"driver_stream_stopped_ns", covered ? Json{*stopped} : Json{nullptr}},
           {"timestamps_comparable", comparable},
           {"delta_spread_ns", spread},
           {"device_gaps", counts.device},
@@ -1219,6 +1904,7 @@ void with_executor(const rclcpp::Node::SharedPtr& node, Report& report, const au
   rclcpp::executors::SingleThreadedExecutor executor;
   executor.add_node(node);
   std::atomic<bool> finished{false};
+  std::atomic<bool> cancelling{false};
   std::exception_ptr error;
   std::jthread spin([&] {
     try {
@@ -1226,31 +1912,43 @@ void with_executor(const rclcpp::Node::SharedPtr& node, Report& report, const au
     } catch (...) {
       error = std::current_exception();
     }
+    // check_running then ends each wait and retry loop of the operation.
+    if (!cancelling.load()) {
+      executor_stopped().store(true);
+    }
     finished = true;
   });
   // A cancel before spin sets its flag would leave join blocked.
   while (!executor.is_spinning() && !finished) {
     std::this_thread::yield();
   }
-  if (finished) {
-    report.fail("Executor stopped before the first request", "probe");
-  } else {
+  const bool spun = !finished;
+  if (spun) {
     report.attempt(operation);
+  } else {
+    report.fail("Executor stopped before the first request", "probe");
   }
+  cancelling.store(true);
   report.attempt([&] { executor.cancel(); });
   spin.join();
+  const bool early = executor_stopped().exchange(false);
   if (error) {
     std::rethrow_exception(error);
   }
+  require(!spun || !early, "The executor returned before the probe cancelled it");
 }
 
 void confirm_stopped(Report& report, CameraGateway& probe, bool clean)
 {
   report.data["clean_shutdown_ok"] = false;
   report.data["status_after_close_known"] = false;
-  const auto status = checked(probe.camera_status(), "Post-close status");
+  report.camera_stopped = false;
+  auto read = read_status(probe);
+  const auto status = checked(std::move(read.status), "Post-close status");
   report.data["status_after_close_known"] = true;
   report.data["status_after_close_streaming"] = status.streaming;
+  report.camera_stopped = !status.streaming;
+  checked(std::move(read.restored), "Restore TriggerSelector");
   require(!status.streaming && clean, "Cannot confirm a clean stream stop", "driver");
   report.data["clean_shutdown_ok"] = true;
 }
@@ -1267,6 +1965,14 @@ void restore_rate(Report& report, CameraGateway& probe, bool write)
             "Camera did not return to 30 Hz",
             "profile");
   });
+}
+
+// A stop with a reconciliation error can still leave the camera stopped. Restore 30 Hz then.
+void restore_if_stopped(Report& report, CameraGateway& probe)
+{
+  if (report.camera_stopped) {
+    restore_rate(report, probe, true);
+  }
 }
 
 void stamps(const rclcpp::Node::SharedPtr& node,
@@ -1289,7 +1995,7 @@ void stamps(const rclcpp::Node::SharedPtr& node,
     require(!driver_parameter(parameters, "use_ros_time").as_bool(),
             "Stamp run requires use_ros_time=false",
             "driver");
-    require(!checked(probe.camera_status(), "Initial stamp status").streaming,
+    require(!checked_status(probe, "Initial stamp status").streaming,
             "Camera already streams before stamp run",
             "camera");
     require(checked(probe.feature_bool_get("AcquisitionFrameRateEnable", kRemote),
@@ -1309,9 +2015,8 @@ void stamps(const rclcpp::Node::SharedPtr& node,
         need_stop = false;
       });
     }
-    if (report.attempt([&] { confirm_stopped(report, probe, !need_stop); })) {
-      restore_rate(report, probe, true);
-    }
+    report.attempt([&] { confirm_stopped(report, probe, !need_stop); });
+    restore_if_stopped(report, probe);
     if (complete) {
       const auto log = read_log(options.driver_log);
       report.data["condition_1"] = analyse_stamps(normal, log, kNormalRate);
@@ -1360,15 +2065,12 @@ void load(Session& high,
           Report& report)
 {
   Object high_data;
-  const bool measured =
-      report.attempt([&] { measure_feed(high, high_data, 30, profile.frame_rate_hz); });
+  const bool measured = report.attempt(
+      [&] { measure_feed(high, high_data, kFeedSeconds, profile.frame_rate_hz, false); });
   const bool stopped = shutdown_phase(high, report);
   report.data["high_rate"] = high_data;
-  if (!stopped) {
-    return;
-  }
-  if (!measured) {
-    restore_rate(report, *high.probe, true);
+  if (!stopped || !measured) {
+    restore_if_stopped(report, *high.probe);
     return;
   }
 
@@ -1377,17 +2079,19 @@ void load(Session& high,
   const bool recovered = report.attempt([&] {
     wait_for_quiet(*high.frames);
     profile.frame_rate_hz = kNormalRate;
-    recovery =
-        checked(AcquisitionController::create(recovery_gateway, *high.frames, {.profile = profile}),
-                "Create recovery controller");
+    low.profile = profile;
+    recovery = checked(
+        AcquisitionController::create(recovery_gateway, *high.watched, {.profile = profile}),
+        "Create recovery controller");
     low.controller = recovery.get();
     start_worker(*recovery, recovery_gateway);
-    measure_feed(low, recovery_data, 10, profile.frame_rate_hz);
+    measure_feed(low, recovery_data, 10, profile.frame_rate_hz, false);
   });
+  report.data["recovery_30hz"] = recovery_data;
   if (recovery && !shutdown_phase(low, report)) {
+    restore_if_stopped(report, *high.probe);
     return;
   }
-  report.data["recovery_30hz"] = recovery_data;
   restore_rate(report, *high.probe, !recovered);
 }
 
@@ -1403,22 +2107,35 @@ void controlled(const rclcpp::Node::SharedPtr& node,
   };
   auto primary = gateway();
   auto secondary = options.mode == "load" ? gateway() : nullptr;
+  const bool bringup = options.mode == "bringup";
+  GuardedGateway guarded(*primary, bringup);
+  // Bring-up keeps the first raw image clocks at callback entry (design section 10, part B).
+  ArrivalRecorder arrivals;
+  rclcpp::Subscription<Image>::SharedPtr raw;
+  if (bringup) {
+    raw = node->create_subscription<Image>(
+        options.topic(),
+        rclcpp::QoS{rclcpp::KeepLast{2}}.best_effort().durability_volatile(),
+        [&arrivals](const Image& image) { arrivals.receive(image); });
+  }
   auto created = VimbaXFrameSource::create(*node, options.camera_namespace);
   const auto created_at = Clock::now();
   auto frames = checked(std::move(created), "Create source");
-  const double match_ms = wait_for([&] { return frames->matched_publishers() >= 1; },
-                                   5s,
-                                   "No matched image_raw publisher",
-                                   created_at);
-  report.data["match_time_ms"] = match_ms;
+  WatchedSource watched(*frames);
+  // Bring-up reports a missing match at step 7, after the driver and graph steps.
+  const auto match_ms = initial_match(*frames, created_at);
+  report.data["match_time_ms"] = optional_json(match_ms);
+  require(bringup || match_ms.has_value(), "No matched image_raw publisher", "driver");
   auto controller =
-      checked(AcquisitionController::create(*primary, *frames, {.profile = options.profile}),
+      checked(AcquisitionController::create(guarded, watched, {.profile = options.profile}),
               "Create controller");
   std::unique_ptr<AcquisitionController> recovery;
   Session session{.controller = controller.get(),
                   .frames = frames.get(),
+                  .watched = &watched,
                   .probe = &probe,
-                  .match_ms = match_ms};
+                  .match_ms = match_ms,
+                  .profile = options.profile};
   with_executor(node, report, [&] {
     if (!report.attempt([&] { start_worker(*controller, *primary); })) {
       shutdown_phase(session, report);
@@ -1431,14 +2148,14 @@ void controlled(const rclcpp::Node::SharedPtr& node,
 
     Bringup checks;
     report.attempt([&] {
-      if (options.mode == "bringup") {
+      if (bringup) {
         checks.check_driver(parameters, options, report.data);
         checks.check_graph(*node, options, report.data);
         checks.check_profile(probe, options.profile, report.data);
-        checks.check_start(session, report.data);
+        checks.check_start(session, report.data, arrivals, *raw, guarded);
       } else if (options.mode == "feed") {
-        measure_feed(
-            session, report.data, std::max(30.0, options.duration.value_or(0)), kNormalRate);
+        const double seconds = std::max(kFeedSeconds, options.duration.value_or(0));
+        measure_feed(session, report.data, seconds, kNormalRate, seconds > kFeedSeconds);
       } else if (options.mode == "get_image") {
         get_images(session, report.data);
       } else if (options.mode == "rtt") {
@@ -1448,10 +2165,12 @@ void controlled(const rclcpp::Node::SharedPtr& node,
       }
     });
     const bool stopped = shutdown_phase(session, report);
-    if (options.mode == "rtt" && stopped) {
-      restore_rate(report, probe, true);
+    report.data["corrective_writes"] = guarded.writes();
+    report.data["corrective_write_features"] = guarded.written();
+    if (options.mode == "rtt") {
+      restore_if_stopped(report, probe);
     }
-    if (options.mode == "bringup") {
+    if (bringup) {
       report.data["part_b_steps"] = checks.steps(report, stopped);
       report.data["callback_max_us"] =
           static_cast<double>(frames->stats().callback_ns_max) / 1000.0;
@@ -1459,11 +2178,33 @@ void controlled(const rclcpp::Node::SharedPtr& node,
   });
 }
 
+// Design section 10 host check: the RMW in use and each rmem value below 8388608.
+void host_check(Object& data)
+{
+  const std::string rmw = rmw_get_implementation_identifier();
+  data["rmw_implementation"] = rmw;
+  std::cout << "RMW " << rmw;
+  constexpr std::array<std::string_view, 2> kKeys{"rmem_max", "rmem_default"};
+  for (const auto key : kKeys) {
+    std::ifstream file(std::format("/proc/sys/net/core/{}", key));
+    std::string text;
+    const auto value = file >> text ? decimal(text) : std::nullopt;
+    const std::string name{key};
+    data[name] = value ? Json{*value} : Json{nullptr};
+    data[name + "_below_limit"] = value ? Json{*value < kRmemLimit} : Json{nullptr};
+    std::cout << ' ' << name << '=' << (value ? std::to_string(*value) : "unavailable");
+    if (value && *value < kRmemLimit) {
+      std::cout << " (below " << kRmemLimit << ')';
+    }
+  }
+  std::cout << '\n' << std::flush;
+}
+
 void run_node(Options& options, Report& report)
 {
   auto node = rclcpp::Node::make_shared("camera_feed_probe");
   read_options(*node, options);
-  host_check();
+  host_check(report.data);
   check_running();
   auto probe = checked(VimbaXCameraGateway::create(*node, options.camera_namespace, 2s),
                        "Create probe gateway");
@@ -1499,6 +2240,11 @@ int run(int argc, char** argv)
                  "  [--expected-settings-file PATH] [--duration SECONDS] [--driver-log PATH]\n"
                  "  [--ros-args --params-file PROFILE.yaml -p mode:=feed -p duration:=120]\n"
                  "Use --mode or the ROS mode parameter. CLI values take priority.\n"
+                 "Each mode except stamps needs the profile file. load runs at 69.71556 Hz\n"
+                 "and rtt at 69.7 Hz from its 30 Hz rate. -p profile.acquisition_frame_rate\n"
+                 "may also give that rate.\n"
+                 "feed runs 30 s. A longer feed is the tier 4 unplug check and needs\n"
+                 "kOutage within 400 ms, then epoch 2 on the same open feed.\n"
                  "Use --help to show these options without ROS startup.\n";
     return EXIT_SUCCESS;
   }
