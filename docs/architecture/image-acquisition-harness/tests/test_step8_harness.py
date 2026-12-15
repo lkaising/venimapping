@@ -13,8 +13,12 @@
 
 from __future__ import annotations
 
+import importlib.util
 import json
+import os
 import re
+import stat
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -378,13 +382,22 @@ def test_step8_prompts_render_cleanly_with_single_source_limits() -> None:
             assert "discarded_layout" in rendered
             assert "discarded_boundary" not in rendered
             assert "AsyncParametersClient" in rendered
+            assert "kThreadContractViolation" in rendered
+            assert "FeedOptions{.capacity = 4}" in rendered
+            assert "-p mode:=feed" in rendered
             assert "200" in rendered
         elif kind_name == "review-codex":
             assert "ownership and lifetime" in rendered
+            assert "load` Phase 1 and Phase 2" in rendered
         elif kind_name == "review-claude":
             assert "complete design coverage across all seven modes" in rendered
+            assert "ROS parameter fallback" in rendered
         elif kind_name == "review-gemini":
             assert "experimental validity" in rendered
+            assert "FeedOptions{.capacity = 4}" in rendered
+        elif kind_name == "verify-review":
+            assert "FeedOptions{.capacity = 4}" in rendered
+            assert "load` Phase 1 and Phase 2" in rendered
         elif kind_name in ("fix", "verify-fix"):
             assert "12" in rendered and "25" in rendered
         elif kind_name in ("repair", "hw-repair"):
@@ -410,7 +423,11 @@ def test_step8_prose_rules_ste_style() -> None:
 
 
 def test_cmake_step8_validator_blocks_bracket_comments() -> None:
-    base = (REPO_ROOT / checks.CMAKE).read_text(encoding="utf-8")
+    base = subprocess.check_output(
+        ["git", "show", f"d634f83:{checks.CMAKE}"],
+        cwd=REPO_ROOT,
+        text=True,
+    )
     good_add = (
         "\nadd_executable(camera_feed_probe probes/camera_feed_probe.cpp)\n"
         "target_include_directories(camera_feed_probe PRIVATE src)\n"
@@ -815,3 +832,110 @@ def test_skip_late_review_skips_when_already_verified_at_head() -> None:
         _FakeRun(), {"id": "late-review-1", "tool": "codex", "params": {"failed": "tidy-1"}}
     )
     assert reason is not None and "already verified" in reason
+
+
+def _make_consumer_ctx(tmp_path: Path, fake_cmake_body: str, with_setup: bool) -> checks.Context:
+    work = tmp_path / "work"
+    (work / checks.CONSUMER).mkdir(parents=True, exist_ok=True)
+    install = work / "install"
+    install.mkdir(parents=True, exist_ok=True)
+    if with_setup:
+        (install / "setup.bash").write_text("#!/usr/bin/env bash\ntrue\n", encoding="utf-8")
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir(parents=True, exist_ok=True)
+    cmake_bin = bin_dir / "cmake"
+    cmake_bin.write_text(fake_cmake_body, encoding="utf-8")
+    cmake_bin.chmod(cmake_bin.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    env = dict(os.environ)
+    env["PATH"] = f"{bin_dir}:{env.get('PATH', '')}"
+    log_dir = tmp_path / "logs"
+    run_dir = tmp_path / "run"
+    shell = checks.Shell(env, log_dir, log_dir / "commands.log")
+    return checks.Context(
+        worktree=work,
+        base="0" * 40,
+        shell=shell,
+        log_dir=log_dir,
+        colcon=["colcon"],
+        timeout_s=30.0,
+        run_dir=run_dir,
+        baseline=[],
+        settings={},
+        ros_env=lambda: env,
+        install=install,
+    )
+
+
+@pytest.mark.parametrize("with_setup", [True, False])
+def test_check_consumer_fails_closed_when_executable_missing(
+    tmp_path: Path, with_setup: bool
+) -> None:
+    # A cmake stub that exits 0 without producing installed_consumer MUST FAIL!
+    ctx = _make_consumer_ctx(tmp_path, "#!/usr/bin/env bash\nexit 0\n", with_setup)
+    ok, detail = checks.check_consumer(ctx)
+    assert not ok
+    assert "executable missing" in detail
+
+
+@pytest.mark.parametrize("with_setup", [True, False])
+def test_check_consumer_fails_when_executable_exits_nonzero(
+    tmp_path: Path, with_setup: bool
+) -> None:
+    failing_cmake = (
+        "#!/usr/bin/env python3\n"
+        "import stat, sys\n"
+        "from pathlib import Path\n"
+        "args = sys.argv[1:]\n"
+        "if '--build' in args:\n"
+        "    b = Path(args[args.index('--build') + 1])\n"
+        "    b.mkdir(parents=True, exist_ok=True)\n"
+        "    exe = b / 'installed_consumer'\n"
+        "    exe.write_text('#!/usr/bin/env bash\\nexit 7\\n')\n"
+        "    exe.chmod(exe.stat().st_mode | stat.S_IXUSR)\n"
+    )
+    ctx = _make_consumer_ctx(tmp_path, failing_cmake, with_setup)
+    ok, detail = checks.check_consumer(ctx)
+    assert not ok
+    assert "exit 7" in detail
+
+
+@pytest.mark.parametrize("with_setup", [True, False])
+def test_check_consumer_passes_with_dryrun_fake_cmake(
+    tmp_path: Path, with_setup: bool
+) -> None:
+    fake_cmake_py = STEP8_DIR / "dryrun" / "fake_cmake.py"
+    wrapper = f'#!/usr/bin/env bash\nexec "{sys.executable}" "{fake_cmake_py}" "$@"\n'
+    ctx = _make_consumer_ctx(tmp_path, wrapper, with_setup)
+    ok, detail = checks.check_consumer(ctx)
+    assert ok, detail
+    assert "and ran" in detail
+
+
+def test_step8_dryrun_pins_immutable_source_commit(tmp_path: Path) -> None:
+    spec = importlib.util.spec_from_file_location(
+        "step8_dryrun_mod", STEP8_DIR / "dryrun" / "dryrun.py"
+    )
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    assert mod.SOURCE_COMMIT == "d634f83"
+    mod.extract_pinned_sources(tmp_path)
+    assert (tmp_path / "src/venimapping_camera/CMakeLists.txt").is_file()
+    assert (tmp_path / "src/venimapping_bringup/config/camera_settings.xml").is_file()
+    assert (tmp_path / "src/venimapping_bringup/config/acquisition_profile.yaml").is_file()
+    assert (tmp_path / "src/venimapping_camera/test/installed_consumer/CMakeLists.txt").is_file()
+    assert "camera_feed_probe" not in (
+        tmp_path / "src/venimapping_camera/CMakeLists.txt"
+    ).read_text(encoding="utf-8")
+
+
+def test_report_step9_notes_are_consistent_with_cli_and_ros_param() -> None:
+    md = report.render(
+        {"worktree": "/nonexistent", "base_commit": "a" * 40, "order": [], "stages": {}, "repairs": {}},
+        {"branch": "feat/image-acquisition-step-8"},
+        step8.OUT,
+    )
+    assert "--mode feed --duration 120" in md and "-p mode:=feed -p duration:=120" in md
+    assert "--mode feed" in md and "-p mode:=feed" in md
+    assert "--mode stamps" in md and "-p mode:=stamps" in md
+    assert "--mode wedge" in md and "-p mode:=wedge" in md

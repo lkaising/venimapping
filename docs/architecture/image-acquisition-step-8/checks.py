@@ -16,6 +16,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import os
 import re
 import shlex
 import shutil
@@ -897,10 +898,17 @@ def check_consumer(ctx: Context) -> tuple[bool, str]:
                 + " | ".join(result["undefined"] or result["errors"])[:300],
             )
         exe = scratch / "build" / "installed_consumer"
-        if exe.is_file():
-            code, _, _ = shell.run([str(exe)], ctx.timeout_s, cwd=scratch / "build")
-            if code != 0:
-                return False, f"installed_consumer executable failed (exit {code})"
+        if not exe.is_file() or not os.access(exe, os.X_OK):
+            return False, f"installed_consumer executable missing after build: {exe}"
+        script = 'source "$1" && shift && exec "$@"'
+        code, _, _ = shell.run(
+            ["bash", "-c", script, "_", str(setup), str(exe)],
+            ctx.timeout_s,
+            cwd=scratch / "build",
+        )
+        result["run_exit"] = code
+        if code != 0:
+            return False, f"installed_consumer executable failed (exit {code})"
         return True, "installed_consumer configured, built, and ran with zero undefined symbols"
     code, _, _ = shell.run(
         ["cmake", "-S", str(ctx.worktree / CONSUMER), "-B", str(scratch / "build")],
@@ -913,7 +921,13 @@ def check_consumer(ctx: Context) -> tuple[bool, str]:
     )
     if code != 0 or build.UNDEFINED_RE.search(output):
         return False, f"installed_consumer build failed (exit {code})"
-    return True, "installed_consumer configured and built with zero undefined symbols"
+    exe = scratch / "build" / "installed_consumer"
+    if not exe.is_file() or not os.access(exe, os.X_OK):
+        return False, f"installed_consumer executable missing after build: {exe}"
+    code, _, _ = shell.run([str(exe)], ctx.timeout_s, cwd=scratch / "build")
+    if code != 0:
+        return False, f"installed_consumer executable failed (exit {code})"
+    return True, "installed_consumer configured, built, and ran with zero undefined symbols"
 
 
 def _join_cmake_statements(lines: list[str]) -> tuple[list[str] | None, str]:

@@ -4,8 +4,11 @@
 #
 #  Purpose:  Runs isolated end-to-end Step 8 harness scenarios against a temp
 #            git repository, bare remote, fake agents, fake colcon/cmake/probe,
-#            and fake ros2/camera state. Verifies every planned, recovery,
-#            blind-isolation, budget, ceiling, and hardware-safety scenario.
+#            and fake ros2/camera state. Pins SOURCE_COMMIT = d634f83 for
+#            src/venimapping_bringup, src/venimapping_camera/CMakeLists.txt,
+#            and src/venimapping_camera/test/installed_consumer. Verifies every
+#            planned, recovery, blind-isolation, budget, ceiling, and
+#            hardware-safety scenario.
 #
 #  Usage:    python3 docs/architecture/image-acquisition-step-8/dryrun/dryrun.py
 #            <scratch-dir> [scenario ...]
@@ -15,6 +18,7 @@
 
 from __future__ import annotations
 
+import io
 import json
 import os
 import shutil
@@ -22,6 +26,7 @@ import signal
 import stat
 import subprocess
 import sys
+import tarfile
 import time
 from pathlib import Path
 
@@ -41,6 +46,24 @@ DRY_DIR = Path(__file__).resolve().parent
 RUNNER = HARNESS_DIR / "core/run.py"
 PREFLIGHT = HARNESS_DIR / "core/preflight.py"
 OUT = "docs/architecture/image-acquisition-step-8/output"
+SOURCE_COMMIT = "d634f83"
+PINNED_SOURCE_PATHS = (
+    "src/venimapping_bringup",
+    "src/venimapping_camera/CMakeLists.txt",
+    "src/venimapping_camera/test/installed_consumer",
+)
+
+
+def extract_pinned_sources(dest: Path) -> None:
+    """Extracts immutable Step 8 source inputs from SOURCE_COMMIT via git archive."""
+    res = subprocess.run(
+        ["git", "archive", "--format=tar", SOURCE_COMMIT, "--", *PINNED_SOURCE_PATHS],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        check=True,
+    )
+    with tarfile.open(fileobj=io.BytesIO(res.stdout), mode="r:") as archive:
+        archive.extractall(dest, filter="data")
 
 
 def write_exec(path: Path, body: str) -> None:
@@ -87,11 +110,10 @@ done
     git("config", "user.name", "Dryrun", cwd=work)
     git("config", "user.email", "dryrun@local", cwd=work)
 
-    # Copy required repository paths into temp worktree.
+    # Copy current harness definitions under test into temp worktree.
     copy_dirs = [
         "docs/architecture/image-acquisition-harness",
         "docs/architecture/image-acquisition-step-8",
-        "src/venimapping_bringup",
     ]
     for rel in copy_dirs:
         src = REPO_ROOT / rel
@@ -101,15 +123,9 @@ done
             dst,
             ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "output"),
         )
-    # Copy minimal camera package files (CMakeLists.txt + probes dir + consumer dir).
+    # Extract bringup configs, CMakeLists.txt, and installed_consumer from immutable SOURCE_COMMIT.
+    extract_pinned_sources(work)
     (work / "src/venimapping_camera/probes").mkdir(parents=True, exist_ok=True)
-    (work / "src/venimapping_camera/test/installed_consumer").mkdir(
-        parents=True, exist_ok=True
-    )
-    shutil.copyfile(
-        REPO_ROOT / "src/venimapping_camera/CMakeLists.txt",
-        work / "src/venimapping_camera/CMakeLists.txt",
-    )
     (work / ".gitignore").write_text("/build/\n/install/\n/log/\n__pycache__/\n*.pyc\n", encoding="utf-8")
     (work / "docs/architecture/image-acquisition-design.md").write_text(
         "# Design reference\n", encoding="utf-8"

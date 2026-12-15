@@ -157,6 +157,9 @@ def do_build(args: list[str]) -> int:
             dst.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(FAKE_PROBE, dst)
             dst.chmod(dst.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+        setup_bash = install_base / "setup.bash"
+        setup_bash.parent.mkdir(parents=True, exist_ok=True)
+        setup_bash.write_text("#!/usr/bin/env bash\ntrue\n", encoding="utf-8")
     return 0
 
 

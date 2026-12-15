@@ -107,8 +107,11 @@ def main() -> int:
         )
         return 0
 
+    ros_args: list[str] = []
     if "--ros-args" in raw_args:
-        raw_args = raw_args[: raw_args.index("--ros-args")]
+        split_at = raw_args.index("--ros-args")
+        ros_args = raw_args[split_at + 1 :]
+        raw_args = raw_args[:split_at]
 
     mode = ""
     output = ""
@@ -131,6 +134,18 @@ def main() -> int:
             idx += 2
         else:
             idx += 1
+
+    # Fallback to ROS parameter mode:=... when --ros-args is passed without --mode.
+    if not mode and ros_args:
+        ridx = 0
+        while ridx < len(ros_args):
+            if ros_args[ridx] in ("-p", "--param") and ridx + 1 < len(ros_args):
+                kv = ros_args[ridx + 1]
+                if kv.startswith("mode:="):
+                    mode = kv.split(":=", 1)[1]
+                ridx += 2
+            else:
+                ridx += 1
 
     if not mode or mode not in VALID_MODES:
         print(f"error: invalid or missing --mode ({mode!r})", file=sys.stderr)
