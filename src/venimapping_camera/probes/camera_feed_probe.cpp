@@ -693,7 +693,7 @@ class GuardedGateway final : public CameraGateway {
   [[nodiscard]] Array written() const
   {
     const std::lock_guard lock(mutex_);
-    return Array(features_.begin(), features_.end());
+    return {features_.begin(), features_.end()};
   }
 
   [[nodiscard]] Expected<bool> connection_status() override { return inner_.connection_status(); }
@@ -955,8 +955,8 @@ void log_status(const ControllerStatus& status)
 
 bool mono8(const ImageFrame& frame, const AcquisitionProfile& profile)
 {
-  return frame.width() == profile.width && frame.height() == profile.height &&
-         frame.step() == frame.width() &&
+  return std::cmp_equal(frame.width(), profile.width) &&
+         std::cmp_equal(frame.height(), profile.height) && frame.step() == frame.width() &&
          (frame.encoding() == "mono8" || frame.encoding() == "Mono8") &&
          frame.significant_bits() == 8 &&
          frame.pixels().size_bytes() == static_cast<std::size_t>(frame.width()) * frame.height();
@@ -1011,7 +1011,8 @@ struct RawArrival {
 
 bool raw_mono8(const RawArrival& raw, const AcquisitionProfile& profile)
 {
-  return raw.width == profile.width && raw.height == profile.height && raw.step == raw.width &&
+  return std::cmp_equal(raw.width, profile.width) && std::cmp_equal(raw.height, profile.height) &&
+         raw.step == raw.width &&
          (raw.encoding == "mono8" || raw.encoding == "Mono8") &&
          raw.byte_size == static_cast<std::size_t>(raw.width) * raw.height;
 }
@@ -1212,7 +1213,9 @@ struct Bringup {
       arrival = arrivals.get();
     }
     data["first_frame_consumer_realtime_ns"] = taken_realtime;
-    require(arrival.has_value(), "The raw reader got no first image", "camera");
+    if (!arrival) {
+      throw Failure("The raw reader got no first image", "camera");
+    }
     data["raw_first_image"] = Object{{"host_stamp_ns", arrival->stamp_ns},
                                      {"receipt_realtime_ns", arrival->realtime_ns},
                                      {"receipt_steady_ns", arrival->steady_ns},
