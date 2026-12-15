@@ -1,0 +1,211 @@
+$ colcon build --packages-select venimapping_camera --build-base /home/labuser/workspace/projects/venimapping-image-acq-step-8-run/sanitize-thread/build --install-base /home/labuser/workspace/projects/venimapping-image-acq-step-8-run/sanitize-thread/install --cmake-args '-DCMAKE_CXX_FLAGS=-fsanitize=thread -fno-omit-frame-pointer -g -O1' -DCMAKE_EXE_LINKER_FLAGS=-fsanitize=thread -DCMAKE_SHARED_LINKER_FLAGS=-fsanitize=thread -DBUILD_TESTING=ON
+Starting >>> venimapping_camera
+--- stderr: venimapping_camera
+In function ‘void venimapping::camera::{anonymous}::host_check(Object&)’,
+    inlined from ‘void venimapping::camera::{anonymous}::run_node(Options&, Report&)’ at /home/labuser/workspace/projects/venimapping-image-acq-step-8/src/venimapping_camera/probes/camera_feed_probe.cpp:2462:13,
+    inlined from ‘venimapping::camera::{anonymous}::run(int, char**)::<lambda()>::<lambda()>’ at /home/labuser/workspace/projects/venimapping-image-acq-step-8/src/venimapping_camera/probes/camera_feed_probe.cpp:2488:34,
+    inlined from ‘bool venimapping::camera::{anonymous}::Report::attempt(const auto:67&) [with auto:67 = venimapping::camera::{anonymous}::run(int, char**)::<lambda()>::<lambda()>]’ at /home/labuser/workspace/projects/venimapping-image-acq-step-8/src/venimapping_camera/probes/camera_feed_probe.cpp:244:16,
+    inlined from ‘venimapping::camera::{anonymous}::run(int, char**)::<lambda()>’ at /home/labuser/workspace/projects/venimapping-image-acq-step-8/src/venimapping_camera/probes/camera_feed_probe.cpp:2488:19,
+    inlined from ‘bool venimapping::camera::{anonymous}::Report::attempt(const auto:67&) [with auto:67 = venimapping::camera::{anonymous}::run(int, char**)::<lambda()>]’ at /home/labuser/workspace/projects/venimapping-image-acq-step-8/src/venimapping_camera/probes/camera_feed_probe.cpp:244:16,
+    inlined from ‘int venimapping::camera::{anonymous}::run(int, char**)’ at /home/labuser/workspace/projects/venimapping-image-acq-step-8/src/venimapping_camera/probes/camera_feed_probe.cpp:2479:17:
+/home/labuser/workspace/projects/venimapping-image-acq-step-8/src/venimapping_camera/probes/camera_feed_probe.cpp:2448:24: warning: ‘*(const long int*)((char*)&value + offsetof(const std::optional<long int>,std::optional<long int>::<unnamed>.std::_Optional_base<long int, true, true>::<unnamed>))’ may be used uninitialized [-Wmaybe-uninitialized]
+ 2448 |     data[name] = value ? Json{*value} : Json{nullptr};
+      |                  ~~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/labuser/workspace/projects/venimapping-image-acq-step-8/src/venimapping_camera/probes/camera_feed_probe.cpp: In function ‘int venimapping::camera::{anonymous}::run(int, char**)’:
+/home/labuser/workspace/projects/venimapping-image-acq-step-8/src/venimapping_camera/probes/camera_feed_probe.cpp:2446:16: note: ‘*(const long int*)((char*)&value + offsetof(const std::optional<long int>,std::optional<long int>::<unnamed>.std::_Optional_base<long int, true, true>::<unnamed>))’ was declared here
+ 2446 |     const auto value = file >> text ? decimal(text) : std::nullopt;
+      |                ^~~~~
+---
+[Processing: venimapping_camera]
+Finished <<< venimapping_camera [32.8s]
+
+Summary: 1 package finished [33.0s]
+  1 package had stderr output: venimapping_camera
+[exit 0, 33.21 s]
+
+$ setarch x86_64 -R /home/labuser/workspace/projects/venimapping-image-acq-step-8-run/sanitize-thread/build/venimapping_camera/test_acquisition_controller --gtest_output=xml:/home/labuser/workspace/projects/venimapping-image-acq-step-8-run/attempts/sanitize-1/1/out/docs/architecture/image-acquisition-step-8/output/sanitize/sanitize-1-a1/gtest-thread/test_acquisition_controller.gtest.xml
+Running main() from /home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/src/gtest_main.cc
+[==========] Running 59 tests from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 59 tests from Controller
+[ RUN      ] Controller.Busy
+[       OK ] Controller.Busy (2 ms)
+[ RUN      ] Controller.FeedOpenDeadline
+[       OK ] Controller.FeedOpenDeadline (500 ms)
+[ RUN      ] Controller.ExpiredDuringReadback
+[       OK ] Controller.ExpiredDuringReadback (401 ms)
+[ RUN      ] Controller.ExpiredBeforeStart
+[       OK ] Controller.ExpiredBeforeStart (401 ms)
+[ RUN      ] Controller.LeaseCount
+[       OK ] Controller.LeaseCount (3 ms)
+[ RUN      ] Controller.WarmFreshness
+[       OK ] Controller.WarmFreshness (1 ms)
+[ RUN      ] Controller.InFlightFrameSkipped
+[       OK ] Controller.InFlightFrameSkipped (2 ms)
+[ RUN      ] Controller.FrameAfterDeadlineRejected
+[       OK ] Controller.FrameAfterDeadlineRejected (351 ms)
+[ RUN      ] Controller.DeadlinePassed
+[       OK ] Controller.DeadlinePassed (3001 ms)
+[ RUN      ] Controller.ExpiredInQueue
+[       OK ] Controller.ExpiredInQueue (1002 ms)
+[ RUN      ] Controller.ExpiredDuringMatch
+[       OK ] Controller.ExpiredDuringMatch (501 ms)
+[ RUN      ] Controller.StopOutsideDeadline
+[       OK ] Controller.StopOutsideDeadline (501 ms)
+[ RUN      ] Controller.QueuedBeforeStart
+[       OK ] Controller.QueuedBeforeStart (1 ms)
+[ RUN      ] Controller.InitFailure
+[       OK ] Controller.InitFailure (1 ms)
+[ RUN      ] Controller.ShutdownFromInit
+[       OK ] Controller.ShutdownFromInit (0 ms)
+[ RUN      ] Controller.ShutdownBeforeStart
+[       OK ] Controller.ShutdownBeforeStart (1 ms)
+[ RUN      ] Controller.StartShutdownOverlap
+[       OK ] Controller.StartShutdownOverlap (411 ms)
+[ RUN      ] Controller.InitFailureWithShutdown
+[       OK ] Controller.InitFailureWithShutdown (2026 ms)
+[ RUN      ] Controller.ShutdownFromInitWithWaiter
+[       OK ] Controller.ShutdownFromInitWithWaiter (2423 ms)
+[ RUN      ] Controller.ShutdownJoinedBeforeStartReads
+[       OK ] Controller.ShutdownJoinedBeforeStartReads (418 ms)
+[ RUN      ] Controller.Shutdown
+[       OK ] Controller.Shutdown (1 ms)
+[ RUN      ] Controller.ShutdownWakesGetImage
+[       OK ] Controller.ShutdownWakesGetImage (1 ms)
+[ RUN      ] Controller.DestroyWithPendingRequest
+[       OK ] Controller.DestroyWithPendingRequest (1 ms)
+[ RUN      ] Controller.FeedOutlivesController
+[       OK ] Controller.FeedOutlivesController (0 ms)
+[ RUN      ] Controller.FeedDestroyDuringShutdown
+[       OK ] Controller.FeedDestroyDuringShutdown (327 ms)
+[ RUN      ] Controller.FeedMoveAssignIntoLive
+[       OK ] Controller.FeedMoveAssignIntoLive (0 ms)
+[ RUN      ] Controller.FeedCloseThenDestroy
+[       OK ] Controller.FeedCloseThenDestroy (302 ms)
+[ RUN      ] Controller.StartFailReconciled
+[       OK ] Controller.StartFailReconciled (51 ms)
+[ RUN      ] Controller.FirstErrorMinus15
+[       OK ] Controller.FirstErrorMinus15 (51 ms)
+[ RUN      ] Controller.WedgeOnStartTimeout
+[       OK ] Controller.WedgeOnStartTimeout (0 ms)
+[ RUN      ] Controller.WedgeOnStopFailure
+[       OK ] Controller.WedgeOnStopFailure (1 ms)
+[ RUN      ] Controller.StartFailClearsQueue
+[       OK ] Controller.StartFailClearsQueue (301 ms)
+[ RUN      ] Controller.ConsumerDuringFailingStart
+[       OK ] Controller.ConsumerDuringFailingStart (602 ms)
+[ RUN      ] Controller.NoUserStopFails
+[       OK ] Controller.NoUserStopFails (101 ms)
+[ RUN      ] Controller.WedgeCleared
+[       OK ] Controller.WedgeCleared (501 ms)
+[ RUN      ] Controller.WedgePollErrorKeepsWedge
+[       OK ] Controller.WedgePollErrorKeepsWedge (1751 ms)
+[ RUN      ] Controller.WedgeConfirmMinus3
+[       OK ] Controller.WedgeConfirmMinus3 (1251 ms)
+[ RUN      ] Controller.SilenceToOutage
+[       OK ] Controller.SilenceToOutage (301 ms)
+[ RUN      ] Controller.ConnectionUnknown
+[       OK ] Controller.ConnectionUnknown (301 ms)
+[ RUN      ] Controller.RequestDuringOutage
+[       OK ] Controller.RequestDuringOutage (1301 ms)
+[ RUN      ] Controller.ReconnectNewEpoch
+[       OK ] Controller.ReconnectNewEpoch (601 ms)
+[ RUN      ] Controller.ReconnectProfileChanged
+[       OK ] Controller.ReconnectProfileChanged (551 ms)
+[ RUN      ] Controller.ReconnectNoRestart
+[       OK ] Controller.ReconnectNoRestart (2153 ms)
+[ RUN      ] Controller.Stall
+[       OK ] Controller.Stall (1401 ms)
+[ RUN      ] Controller.FaultedRetry
+[       OK ] Controller.FaultedRetry (551 ms)
+[ RUN      ] Controller.NoUserStreamStopped
+[       OK ] Controller.NoUserStreamStopped (100 ms)
+[ RUN      ] Controller.Linger
+[       OK ] Controller.Linger (604 ms)
+[ RUN      ] Controller.ColdFeedOrder
+[       OK ] Controller.ColdFeedOrder (0 ms)
+[ RUN      ] Controller.SelectorBeforeMode
+[       OK ] Controller.SelectorBeforeMode (0 ms)
+[ RUN      ] Controller.RemoteDeviceModule
+[       OK ] Controller.RemoteDeviceModule (0 ms)
+[ RUN      ] Controller.KeepsFramesBeforeReply
+[       OK ] Controller.KeepsFramesBeforeReply (0 ms)
+[ RUN      ] Controller.MatchTimeout
+[       OK ] Controller.MatchTimeout (1001 ms)
+[ RUN      ] Controller.FormatRefusal
+[       OK ] Controller.FormatRefusal (1 ms)
+[ RUN      ] Controller.FormatCorrectionBits
+[       OK ] Controller.FormatCorrectionBits (0 ms)
+[ RUN      ] Controller.WriteNeedsConfirmedStop
+[       OK ] Controller.WriteNeedsConfirmedStop (0 ms)
+[ RUN      ] Controller.CorrectiveWriteOrder
+[       OK ] Controller.CorrectiveWriteOrder (0 ms)
+[ RUN      ] Controller.WriteErrorReadbackDecides
+[       OK ] Controller.WriteErrorReadbackDecides (0 ms)
+[ RUN      ] Controller.ProfileMismatch
+[       OK ] Controller.ProfileMismatch (0 ms)
+[ RUN      ] Controller.FloatTolerance
+[       OK ] Controller.FloatTolerance (0 ms)
+[----------] 59 tests from Controller (26082 ms total)
+
+[----------] Global test environment tear-down
+[==========] 59 tests from 1 test suite ran. (26082 ms total)
+[  PASSED  ] 59 tests.
+[exit 0, 26.10 s]
+
+$ setarch x86_64 -R /home/labuser/workspace/projects/venimapping-image-acq-step-8-run/sanitize-thread/build/venimapping_camera/test_acquisition_controller_stress --gtest_output=xml:/home/labuser/workspace/projects/venimapping-image-acq-step-8-run/attempts/sanitize-1/1/out/docs/architecture/image-acquisition-step-8/output/sanitize/sanitize-1-a1/gtest-thread/test_acquisition_controller_stress.gtest.xml
+Running main() from /home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/src/gtest_main.cc
+[==========] Running 22 tests from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 22 tests from ControllerStress
+[ RUN      ] ControllerStress.TakeCloseConcurrent
+[       OK ] ControllerStress.TakeCloseConcurrent (112 ms)
+[ RUN      ] ControllerStress.ShutdownSweep
+[       OK ] ControllerStress.ShutdownSweep (817 ms)
+[ RUN      ] ControllerStress.OptionValidation
+[       OK ] ControllerStress.OptionValidation (0 ms)
+[ RUN      ] ControllerStress.DuplicateAndEmptyStart
+[       OK ] ControllerStress.DuplicateAndEmptyStart (0 ms)
+[ RUN      ] ControllerStress.EmptyFeedAndBadOptions
+[       OK ] ControllerStress.EmptyFeedAndBadOptions (3 ms)
+[ RUN      ] ControllerStress.DriverNotFound
+[       OK ] ControllerStress.DriverNotFound (3 ms)
+[ RUN      ] ControllerStress.CreatedConcurrentShutdown
+[       OK ] ControllerStress.CreatedConcurrentShutdown (227 ms)
+[ RUN      ] ControllerStress.DestroyDuringPost
+[       OK ] ControllerStress.DestroyDuringPost (566 ms)
+[ RUN      ] ControllerStress.CloseVsOpenRace
+[       OK ] ControllerStress.CloseVsOpenRace (1247 ms)
+[ RUN      ] ControllerStress.RecoveryChecksShutdown
+[       OK ] ControllerStress.RecoveryChecksShutdown (0 ms)
+[ RUN      ] ControllerStress.TriggerSelectorDriverRefusalSkipsMode
+[       OK ] ControllerStress.TriggerSelectorDriverRefusalSkipsMode (0 ms)
+[ RUN      ] ControllerStress.TriggerSelectorTimeoutContinues
+[       OK ] ControllerStress.TriggerSelectorTimeoutContinues (0 ms)
+[ RUN      ] ControllerStress.GetImageBusyMessage
+[       OK ] ControllerStress.GetImageBusyMessage (0 ms)
+[ RUN      ] ControllerStress.WedgeMessageNamesBothErrors
+[       OK ] ControllerStress.WedgeMessageNamesBothErrors (0 ms)
+[ RUN      ] ControllerStress.ShutdownFalseWedgeStopsStream
+[       OK ] ControllerStress.ShutdownFalseWedgeStopsStream (0 ms)
+[ RUN      ] ControllerStress.ShutdownDuringReconciliation
+[       OK ] ControllerStress.ShutdownDuringReconciliation (201 ms)
+[ RUN      ] ControllerStress.ShutdownTrueWedgeKeepsLastError
+[       OK ] ControllerStress.ShutdownTrueWedgeKeepsLastError (1 ms)
+[ RUN      ] ControllerStress.ColdStartFailureMatrix
+[       OK ] ControllerStress.ColdStartFailureMatrix (1067 ms)
+[ RUN      ] ControllerStress.RandomizedChaos
+[       OK ] ControllerStress.RandomizedChaos (3669 ms)
+[ RUN      ] ControllerStress.GetImageShutdownDestroyRace
+[       OK ] ControllerStress.GetImageShutdownDestroyRace (56 ms)
+[ RUN      ] ControllerStress.SilenceThresholdScaling
+[       OK ] ControllerStress.SilenceThresholdScaling (701 ms)
+[ RUN      ] ControllerStress.RecoveryLingerShutdownRace
+[       OK ] ControllerStress.RecoveryLingerShutdownRace (4422 ms)
+[----------] 22 tests from ControllerStress (13103 ms total)
+
+[----------] Global test environment tear-down
+[==========] 22 tests from 1 test suite ran. (13103 ms total)
+[  PASSED  ] 22 tests.
+[exit 0, 13.12 s]
+
