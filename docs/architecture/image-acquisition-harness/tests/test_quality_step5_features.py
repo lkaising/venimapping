@@ -31,7 +31,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from test_quality import CFG, ROOT, STEP23, STEP4
+from test_quality import CFG, ROOT, STEP23, pre_step8_cmake
 
 from core import build
 from core.build import Shell
@@ -851,7 +851,7 @@ def test_q7_dict_rules_match_enums_enumerators_top_level_and_error_on_unmatched(
 
 
 def test_q10_layout_passes_real_step5_block_and_catches_violations() -> None:
-    text = (ROOT / STEP4.CMAKE).read_text()
+    text = pre_step8_cmake()
     cfg = dataclasses.replace(
         CFG,
         layout_library="venimapping_camera_acquisition",

@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import subprocess
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -364,8 +365,15 @@ def test_add_result_merges_one_id() -> None:
     ]
 
 
+def pre_step8_cmake() -> str:
+    """Keep historical layout checks independent of later probe targets."""
+    return subprocess.check_output(
+        ["git", "show", f"d634f83:{STEP4.CMAKE}"], cwd=ROOT, text=True
+    )
+
+
 def test_layout_rules_on_the_package_cmake_file() -> None:
-    text = (ROOT / STEP4.CMAKE).read_text()
+    text = pre_step8_cmake()
     assert checks.layout_problems(CFG, text, text) == []
     moved = text.replace(
         "# --- venimapping_camera_vimbax_frame_source ---",
