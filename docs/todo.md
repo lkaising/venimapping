@@ -83,11 +83,8 @@ Ideas parked for later. None of these are blocking.
     complexity in parentheses):
     - `write_corrections` (15) in `src/acquisition_support/profile_readback.cpp`
       (parked untouched during step 6 to 7 quality)
-    - `validate` (13) in `src/acquisition_controller.cpp`
-    - `StreamSession::run_due_work` (13) in `src/acquisition_support/stream_session.cpp`
+    - `validate` (11) in `src/acquisition_controller.cpp`
     - `StreamSession::serve` (12) in `src/acquisition_support/stream_session.cpp`
-    - `take_fresh` (11) in `src/acquisition_controller.cpp`
-    - `StreamSession::run_poll` (10) in `src/acquisition_support/stream_recovery.cpp`
 
 ## Upstream driver
 
