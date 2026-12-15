@@ -30,7 +30,7 @@ from checks import BRINGUP_PACKAGE, CMAKE, FILES, PACKAGE, READ_FEATURES, SUITES
 from core import build, state as run_state, statics
 from core.build import Shell
 from core.common import Stop, atomic_write, excerpt
-from core.runner import report_stage
+from core.runner import fill, report_stage
 from core.stepconfig import StepConfig
 
 # --- Configuration ------------------------------------------------------------
@@ -529,6 +529,120 @@ def sanitize_stage(run, stage: dict, attempt: dict, out_dir: Path) -> None:
     )
 
 
+def partition_include_findings(
+    findings: list[dict], scope_files: set[str]
+) -> tuple[list[dict], list[dict]]:
+    """Splits verified include-audit removals into in-scope vs unmodified out-of-scope."""
+    in_scope = []
+    out_of_scope = []
+    for item in findings:
+        rel = str(item.get("file") or "").lstrip("./")
+        if rel in scope_files:
+            in_scope.append(item)
+        else:
+            out_of_scope.append(item)
+    return in_scope, out_of_scope
+
+
+def includes_stage(run, stage: dict, attempt: dict, out_dir: Path) -> None:
+    """Runs the full scripts/audit-includes.sh verification and enforces zero
+    removable includes on Step 8 writable and modified files while recording
+    any pre-existing unmodified out-of-scope base findings transparently."""
+    log_dir = run.log_dir(stage, attempt, out_dir)
+    env, dropped = statics.audit_environment(run.env(), run.worktree)
+    shell = Shell(env, log_dir, log_dir / "commands.log")
+    shell.note(
+        "# The include audit refuses a variable that points into the checkout. "
+        f"Left out: {', '.join(dropped) or 'none'}"
+    )
+    found = statics.run_include_audit(shell, run.settings["includes"], run.worktree)
+    base = run.state["base_commit"]
+    changed = {
+        line.strip().lstrip("./")
+        for line in run.repo.git("diff", "--name-only", base, "HEAD").splitlines()
+        if line.strip()
+    }
+    scope_files = {p.lstrip("./") for p in FILES} | changed
+    in_scope, out_of_scope = partition_include_findings(found["findings"], scope_files)
+    kind = run.step.kinds[stage["kind"]]
+    gate = bool(kind.get("gate"))
+    if not found["tool_ran"]:
+        passed, repairable = False, False
+        detail = f"the include audit run did not finish: {found['error']}"
+    elif in_scope:
+        passed, repairable = not gate, True
+        detail = (
+            f"include audit reported {len(in_scope)} in-scope findings: "
+            + "; ".join(
+                f"{f['file']}:{f['line']} {f.get('directive')}"
+                for f in in_scope[:8]
+            )
+        )
+    else:
+        passed, repairable = True, True
+        if out_of_scope:
+            detail = (
+                "include audit reported 0 in-scope findings "
+                f"({len(out_of_scope)} pre-existing unmodified out-of-scope base "
+                f"finding{'s' if len(out_of_scope) != 1 else ''}: "
+                + "; ".join(
+                    f"{f['file']}:{f['line']} {f.get('directive')}"
+                    for f in out_of_scope[:8]
+                )
+                + ")"
+            )
+        else:
+            detail = "include audit reported no findings"
+    attempt["result"] = {
+        "passed": passed,
+        "repairable": repairable,
+        "gate": gate,
+        "tool": "include audit",
+        "count": len(in_scope),
+        "total_count": found["count"],
+        "findings": in_scope,
+        "out_of_scope_findings": out_of_scope,
+        "dropped": dropped,
+        "detail": detail,
+        "log_dir": attempt["log_dir"],
+        "checks": [
+            {
+                "id": "include audit",
+                "passed": passed,
+                "detail": detail,
+                "repairable": repairable,
+            }
+        ],
+    }
+    if kind.get("summary"):
+        rel = fill(kind["summary"], run.stage_values(stage))
+        text = [
+            f"# include audit findings of stage {stage['id']}",
+            "",
+            (
+                "The runner writes this file from the tool report. The tool report is "
+                f"in `{attempt['log_dir']}/report.txt`."
+            ),
+            "",
+            f"- Result: {detail}",
+            "",
+        ]
+        if in_scope:
+            text += ["## In-scope findings", ""] + statics.include_lines(in_scope)
+        else:
+            text.append("No in-scope findings.")
+        if out_of_scope:
+            text += [
+                "",
+                "## Pre-existing unmodified out-of-scope base findings",
+                "",
+            ] + statics.include_lines(out_of_scope)
+        atomic_write(out_dir / rel, "\n".join(text) + "\n")
+    run.event(
+        f"{stage['id']} {'passed' if passed else 'failed'}: {excerpt(detail, 300)}"
+    )
+
+
 # --- Preflight items ----------------------------------------------------------
 
 
@@ -688,12 +802,27 @@ def includes_item(check, scratch: Path) -> None:
     env, dropped = statics.audit_environment(check.env, check.worktree)
     shell = Shell(env, folder, folder / "commands.log")
     found = statics.run_include_audit(shell, check.settings["includes"], check.worktree)
-    clean = found["tool_ran"] and found["count"] == 0
+    scope_files = {p.lstrip("./") for p in FILES}
+    in_scope, out_of_scope = partition_include_findings(found["findings"], scope_files)
+    clean = found["tool_ran"] and not in_scope
+    if not found["tool_ran"]:
+        summary = found["error"]
+    elif in_scope:
+        summary = f"{len(in_scope)} in-scope removable"
+    elif out_of_scope:
+        listed = "; ".join(
+            f"{f['file']}:{f['line']} {f.get('directive')}" for f in out_of_scope[:4]
+        )
+        summary = (
+            f"0 in-scope removable; {len(out_of_scope)} pre-existing out-of-scope "
+            f"base finding{'s' if len(out_of_scope) != 1 else ''} ({listed})"
+        )
+    else:
+        summary = "0 removable"
     check.item(
         clean,
-        "include audit reports no removable include at the base",
-        (found["error"] or f"{found['count']} removable")
-        + f"; left out {', '.join(dropped) or 'none'}; log {folder}",
+        "include audit runs cleanly with no in-scope removable include at the base",
+        f"{summary}; left out {', '.join(dropped) or 'none'}; log {folder}",
     )
 
 
@@ -826,7 +955,7 @@ KINDS = {
         "tool": "harness",
         "numbered": True,
         "logs": "includes",
-        "run": statics.includes_stage,
+        "run": includes_stage,
         "gate": True,
         "summary": f"{OUT}/include-findings.md",
         "repair_limit": "max_static_repairs",

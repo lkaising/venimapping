@@ -111,6 +111,13 @@ def _inspect_in_process(
         ctypes.POINTER(ctypes.c_double),
     ]
     lib.VmbFeatureFloatGet.restype = ctypes.c_int32
+    lib.VmbFeatureFloatIncrementQuery.argtypes = [
+        ctypes.c_void_p,
+        ctypes.c_char_p,
+        ctypes.POINTER(ctypes.c_uint8),
+        ctypes.POINTER(ctypes.c_double),
+    ]
+    lib.VmbFeatureFloatIncrementQuery.restype = ctypes.c_int32
     lib.VmbFeatureBoolGet.argtypes = [
         ctypes.c_void_p,
         ctypes.c_char_p,
@@ -259,11 +266,28 @@ def _inspect_in_process(
                         "camera": chosen,
                     }
                 features[name] = bool(val.value)
+        metadata: dict[str, object] = {}
+        pkt = ctypes.c_int64()
+        if lib.VmbFeatureIntGet(handle, b"GevSCPSPacketSize", ctypes.byref(pkt)) == VMB_ERROR_SUCCESS:
+            metadata["GevSCPSPacketSize"] = int(pkt.value)
+        inc_avail = ctypes.c_uint8()
+        inc_val = ctypes.c_double()
+        if (
+            lib.VmbFeatureFloatIncrementQuery(
+                handle, b"ExposureTime", ctypes.byref(inc_avail), ctypes.byref(inc_val)
+            )
+            == VMB_ERROR_SUCCESS
+            and bool(inc_avail.value)
+            and math.isfinite(float(inc_val.value))
+            and float(inc_val.value) > 0.0
+        ):
+            metadata["ExposureTime_inc"] = float(inc_val.value)
         return {
             "ok": True,
             "camera": chosen,
             "discovered_count": len(discovered),
             "features": features,
+            "metadata": metadata,
         }
     finally:
         if handle.value:
@@ -345,6 +369,55 @@ def compare_features(before: dict, after: dict, tolerance: float = 0.001) -> lis
         elif bval != aval:
             diffs.append({"name": name, "before": bval, "after": aval})
     return diffs
+
+
+def compare_probes(
+    before_probe: dict | None, after_probe: dict | None, tolerance: float = 0.001
+) -> tuple[list[dict], list[str]]:
+    """Compares two read-only VmbC probe records and returns (diffs, notes).
+
+    Every writable feature is compared strictly. Only when GevSCPSPacketSize
+    actually changed between probes (for example when vimbax_camera_node runs
+    GVSPAdjustPacketSize on first open after power-on), an ExposureTime shift
+    within one finite positive ExposureTime increment is recorded in notes
+    rather than failing as unexpected drift.
+    """
+    before_feats = (before_probe or {}).get("features") or {}
+    after_feats = (after_probe or {}).get("features") or {}
+    before_meta = (before_probe or {}).get("metadata") or {}
+    after_meta = (after_probe or {}).get("metadata") or {}
+    raw_diffs = compare_features(before_feats, after_feats, tolerance=tolerance)
+    b_pkt = before_meta.get("GevSCPSPacketSize")
+    a_pkt = after_meta.get("GevSCPSPacketSize")
+    pkt_changed = (
+        isinstance(b_pkt, int)
+        and isinstance(a_pkt, int)
+        and not isinstance(b_pkt, bool)
+        and not isinstance(a_pkt, bool)
+        and b_pkt != a_pkt
+    )
+    exp_inc = after_meta.get("ExposureTime_inc")
+    valid_inc = (
+        isinstance(exp_inc, (int, float))
+        and not isinstance(exp_inc, bool)
+        and math.isfinite(float(exp_inc))
+        and float(exp_inc) > 0.0
+    )
+    diffs: list[dict] = []
+    notes: list[str] = []
+    for item in raw_diffs:
+        if item["name"] == "ExposureTime" and pkt_changed and valid_inc:
+            delta = abs(float(item["after"]) - float(item["before"]))
+            if delta <= float(exp_inc):
+                notes.append(
+                    f"GVSPAdjustPacketSize changed GevSCPSPacketSize "
+                    f"{b_pkt} -> {a_pkt}; ExposureTime quantized "
+                    f"{item['before']} -> {item['after']} us "
+                    f"(delta {delta:.3f} <= inc {float(exp_inc):.3f} us)"
+                )
+                continue
+        diffs.append(item)
+    return diffs, notes
 
 
 def main() -> int:

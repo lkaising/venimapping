@@ -269,10 +269,13 @@ class Camera:
                     json.dumps(pre_probe, indent=2),
                 )
             else:
-                orig_feats = (runner.state["pre_driver_baseline"] or {}).get("features") or {}
-                drift = vmbc_readonly.compare_features(
-                    orig_feats, pre_probe.get("features") or {}
+                drift, drift_notes = vmbc_readonly.compare_probes(
+                    runner.state["pre_driver_baseline"], pre_probe
                 )
+                if drift_notes:
+                    runner.event(
+                        "pre-driver VmbC note: " + "; ".join(drift_notes)
+                    )
                 if drift:
                     fcntl.flock(self.lock, fcntl.LOCK_UN)
                     self.lock.close()
@@ -375,10 +378,14 @@ class Camera:
                         f"{post.get('error')}"
                     )
                 else:
-                    pre_feats = (runner.state["pre_driver_baseline"] or {}).get("features") or {}
-                    diffs = vmbc_readonly.compare_features(
-                        pre_feats, post.get("features") or {}
+                    diffs, notes = vmbc_readonly.compare_probes(
+                        runner.state["pre_driver_baseline"], post
                     )
+                    if notes:
+                        report_data["vmbc_post_notes"] = notes
+                        runner.event(
+                            "post-cleanup VmbC note: " + "; ".join(notes)
+                        )
                     if diffs:
                         failures.append(
                             f"post-cleanup VmbC read-only features differ from "

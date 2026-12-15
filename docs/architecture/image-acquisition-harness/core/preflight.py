@@ -440,9 +440,7 @@ class Preflight:
                 detail += f"; post-preflight VmbC check failed: {err}"
                 ok = False
             else:
-                diffs = vmbc_readonly.compare_features(
-                    pre_features or {}, post_probe.get("features") or {}
-                )
+                diffs, notes = vmbc_readonly.compare_probes(pre_probe, post_probe)
                 # If init timed out or streaming prevented in-driver restore and
                 # ONLY TriggerSelector drifted on the VmbC-verified camera,
                 # recover TriggerSelector via bare driver (with identity check).
@@ -476,10 +474,13 @@ class Preflight:
                         post_probe = vmbc_readonly.probe(settings, self.env)
                         record["vmbc_post"] = post_probe
                         if post_probe and post_probe.get("ok"):
-                            diffs = vmbc_readonly.compare_features(
-                                pre_features or {}, post_probe.get("features") or {}
+                            diffs, notes = vmbc_readonly.compare_probes(
+                                pre_probe, post_probe
                             )
                 record["vmbc_diffs"] = diffs
+                if notes:
+                    record["vmbc_notes"] = notes
+                    detail += f"; {'; '.join(notes)}"
                 if diffs:
                     detail += f"; post-preflight camera features changed: {diffs}"
                     ok = False
@@ -721,11 +722,14 @@ class Preflight:
             kind, detail = "error", "no answer in 300 s"
         except OSError as error:
             kind, detail = "error", str(error)
-        self.item(
-            kind == "ok",
-            f"{name} works",
-            "answered" if kind == "ok" else f"{kind}: {excerpt(detail, 300)}",
-        )
+        summary = "answered"
+        if kind != "ok":
+            # Prefer the leading structured error message (for example a quota
+            # message with its reset time) over trailing CLI warning banners.
+            trimmed = detail.strip()
+            snippet = trimmed[:300] if len(trimmed) > 300 else trimmed
+            summary = f"{kind}: {snippet}"
+        self.item(kind == "ok", f"{name} works", summary)
 
 
 # --- Entry point --------------------------------------------------------------

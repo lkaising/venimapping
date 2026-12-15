@@ -148,20 +148,28 @@ from pathlib import Path
 state = Path({str(fake_state)!r}) / "scenario.json"
 data = json.loads(state.read_text()) if state.is_file() else {{}}
 fails = (data.get("static") or {{}}).get("includes_fail") or []
+oos = (data.get("static") or {{}}).get("includes_oos") or []
 report = Path("build/include-audit/report.txt")
 report.parent.mkdir(parents=True, exist_ok=True)
+blocks = []
+count = 0
 if fails:
     msg = fails.pop(0)
     state.write_text(json.dumps(data, indent=2))
+    blocks.append("src/venimapping_camera/probes/camera_feed_probe.cpp\\n  3  #include <string>\\n")
+    count += 1
+for entry in oos:
+    blocks.append(f"{{entry['file']}}\\n  {{entry['line']}}  {{entry['directive']}}\\n")
+    count += 1
+if blocks:
     report.write_text(
         "Result    VERIFIED\\n"
-        "Verified removable together    1\\n\\n"
+        f"Verified removable together    {{count}}\\n\\n"
         "Removable together (verified)\\n"
         "-----------------------------\\n"
-        "src/venimapping_camera/probes/camera_feed_probe.cpp\\n"
-        "  3  #include <string>\\n"
+        + "".join(blocks)
     )
-    print(f"1 removable include: {{msg}}")
+    print(f"{{count}} removable include(s)")
     sys.exit(0)
 report.write_text(
     "Result    VERIFIED\\n"
@@ -377,6 +385,15 @@ def scenario_full_success(root: Path, c: Checks) -> None:
             },
             "camera": {"exposure_grid": True},
             "probe": {"rtt_delta_ms": 6.2},
+            "static": {
+                "includes_oos": [
+                    {
+                        "file": "src/venimapping_camera/test/fakes/fake_camera_gateway.hpp",
+                        "line": 12,
+                        "directive": "#include <chrono>",
+                    }
+                ]
+            },
         },
         camera_baseline={"AcquisitionFrameRateEnable": False, "TriggerSelector": "FrameStart"},
     )
@@ -416,6 +433,10 @@ def scenario_full_success(root: Path, c: Checks) -> None:
     c.check("SIMULATED DRY RUN" in report_text, "full: report marks simulated dry run honestly")
     c.check("`TRIGGERED`" in report_text and "`NOT TRIGGERED`" not in report_text,
             "full: report records exact Step 9a RTT TRIGGERED without failing run")
+    c.check(
+        "fake_camera_gateway.hpp:12" in report_text,
+        "full: report transparently records pre-existing unmodified out-of-scope include finding",
+    )
 
 
 def scenario_empty_reviews(root: Path, c: Checks) -> None:

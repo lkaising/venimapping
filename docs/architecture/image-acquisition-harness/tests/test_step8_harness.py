@@ -650,3 +650,72 @@ def test_vmbc_compare_and_identity() -> None:
             {"device_serial_number": "WRONG", "device_id": "DEV_000A471E3D7C", "model_name": "Alvium G1-130 VSWIR"},
             {"expected_serial": "0GPF3"},
         )
+
+
+def test_vmbc_compare_probes_gvsp_packet_size_rules() -> None:
+    base_feats = {
+        "TriggerSelector": "FrameStart",
+        "PixelFormat": "Mono8",
+        "Width": 1296,
+        "Height": 1032,
+        "TriggerMode": "Off",
+        "ExposureTime": 5005.515,
+        "AcquisitionFrameRateEnable": False,
+        "AcquisitionFrameRate": 60.556,
+        "AcquisitionFrameRateMode": "Basic",
+        "ExposureAuto": "Off",
+        "ExposureMode": "Timed",
+        "OffsetX": 0,
+        "OffsetY": 0,
+    }
+    after_feats = dict(base_feats, ExposureTime=4999.455, AcquisitionFrameRate=69.71556)
+    # Unchanged packet size: ExposureTime drift must still fail strictly.
+    pre_same = {"features": base_feats, "metadata": {"GevSCPSPacketSize": 9000, "ExposureTime_inc": 13.172}}
+    post_same = {"features": after_feats, "metadata": {"GevSCPSPacketSize": 9000, "ExposureTime_inc": 13.172}}
+    diffs, notes = vmbc_readonly.compare_probes(pre_same, post_same)
+    assert len(diffs) == 1 and diffs[0]["name"] == "ExposureTime"
+    assert notes == []
+
+    # Packet size changed by GVSPAdjustPacketSize (1500 -> 9000), shift <= 1 increment: passes with explicit note.
+    pre_boot = {"features": base_feats, "metadata": {"GevSCPSPacketSize": 1500, "ExposureTime_inc": 15.0}}
+    diffs, notes = vmbc_readonly.compare_probes(pre_boot, post_same)
+    assert diffs == []
+    assert len(notes) == 1 and "GVSPAdjustPacketSize" in notes[0] and "1500 -> 9000" in notes[0]
+
+    # Packet size changed, but ExposureTime shifted by > 1 increment: must fail.
+    post_too_far = {
+        "features": dict(base_feats, ExposureTime=5025.0),
+        "metadata": {"GevSCPSPacketSize": 9000, "ExposureTime_inc": 13.172},
+    }
+    diffs, notes = vmbc_readonly.compare_probes(pre_boot, post_too_far)
+    assert len(diffs) == 1 and diffs[0]["name"] == "ExposureTime"
+    assert notes == []
+
+    # Packet size changed, and TriggerSelector also drifted: TriggerSelector still fails.
+    post_sel = {
+        "features": dict(after_feats, TriggerSelector="ExposureActive"),
+        "metadata": {"GevSCPSPacketSize": 9000, "ExposureTime_inc": 13.172},
+    }
+    diffs, notes = vmbc_readonly.compare_probes(pre_boot, post_sel)
+    assert len(diffs) == 1 and diffs[0]["name"] == "TriggerSelector"
+    assert len(notes) == 1
+
+    # Missing/non-positive increment: cannot excuse ExposureTime shift.
+    post_no_inc = {"features": after_feats, "metadata": {"GevSCPSPacketSize": 9000}}
+    diffs, notes = vmbc_readonly.compare_probes(pre_boot, post_no_inc)
+    assert len(diffs) == 1 and diffs[0]["name"] == "ExposureTime"
+
+
+def test_step8_include_partition_scope_rules() -> None:
+    findings = [
+        {"file": "src/venimapping_camera/test/fakes/fake_camera_gateway.hpp", "public": False, "line": 12, "directive": "#include <chrono>"},
+        {"file": "src/venimapping_camera/probes/camera_feed_probe.cpp", "public": False, "line": 3, "directive": "#include <string>"},
+    ]
+    in_scope, out_of_scope = step8.partition_include_findings(findings, set(checks.FILES))
+    assert len(in_scope) == 1 and in_scope[0]["file"].endswith("camera_feed_probe.cpp")
+    assert len(out_of_scope) == 1 and out_of_scope[0]["file"].endswith("fake_camera_gateway.hpp")
+
+    # If a file outside FILES was modified since base_commit, it enters scope_files and blocks.
+    modified = set(checks.FILES) | {"src/venimapping_camera/test/fakes/fake_camera_gateway.hpp"}
+    in_scope2, out_of_scope2 = step8.partition_include_findings(findings, modified)
+    assert len(in_scope2) == 2 and out_of_scope2 == []

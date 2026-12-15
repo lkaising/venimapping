@@ -26,8 +26,8 @@ The runner executes 16 planned stages in order:
 9. `build-3` verifies changes from `verify-fix`.
 10. `sanitize-1` runs ThreadSanitizer and AddressSanitizer on both controller test targets under `setarch x86_64 -R`.
 11. `tidy-1` runs `scripts/tidy.sh check`.
-12. `includes-1` runs `scripts/audit-includes.sh`.
-13. `rig-1` runs pre-driver VmbC read-only verification, verifies no baseline drift on retries, captures the camera baseline, verifies the five XML-controlled extra features against `camera_settings.xml`, executes Bring-Up Part A (requiring assured-missing `/nonexistent.xml`, ordered failed-load log, and the strict Step 8 Step 11 rule), runs all five automated probe modes (`bringup`, `feed`, `load`, `get_image`, `rtt`), verifies 30 Hz restoration by the probe, terminates tracked probe and driver groups, restores the original camera baseline, and verifies zero drift via VmbC read-only post-check.
+12. `includes-1` runs the full `scripts/audit-includes.sh` verification (`Result: VERIFIED`, all standalone header checks, source checks, and clean full build). It enforces zero removable includes on Step 8 writable and modified files and records any pre-existing unmodified out-of-scope base findings transparently in `output/include-findings.md` and `output/report.md`.
+13. `rig-1` runs pre-driver VmbC read-only verification (recording `GevSCPSPacketSize` and live `ExposureTime` increment metadata so first-open `GVSPAdjustPacketSize` line-time quantization within one increment is distinguished and logged without weakening drift checks), verifies no baseline drift on retries, captures the camera baseline, verifies the five XML-controlled extra features against `camera_settings.xml`, executes Bring-Up Part A (requiring assured-missing `/nonexistent.xml`, ordered failed-load log, and the strict Step 8 Step 11 rule), runs all five automated probe modes (`bringup`, `feed`, `load`, `get_image`, `rtt`), verifies 30 Hz restoration by the probe, terminates tracked probe and driver groups, restores the original camera baseline, and verifies zero drift via VmbC read-only post-check.
 14. `report` renders `output/report.md` from verified on-disk stage results, all five raw probe JSON files, and cleanup evidence.
 
 ## 3. Repair Cascades and Late-Change Revalidation
@@ -80,5 +80,5 @@ Every code-modifying repair after `verify-review` triggers an independent `late-
 | `warnings` (zero new warnings) | Retained | Enforces clean compilation with multiplicity preserved |
 | `overlay-and-probe` | Added | Verifies both package overlays, assets, `--help`, and offline exit |
 | `tsan` and `asan` | Retained | Confirms sanitizer cleanliness on controller targets |
-| `tidy` and `includes` | Retained | Enforces clang-tidy and include-audit cleanliness on probe code |
+| `tidy` and `includes` | Retained (scope-aware includes) | Enforces zero clang-tidy findings repo-wide and full verified include audit with zero in-scope removable includes |
 | `rig` (live camera Part A + 5 modes) | Added | Executes Step 8 live hardware validation through the controller |

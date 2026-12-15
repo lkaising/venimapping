@@ -242,6 +242,15 @@ def render(state: dict, settings: dict, out: str) -> str:
             lines.append(
                 f"- Latest `{gate_kind}` stage: `{gstage['id']}` (`{'PASS' if gres.get('passed') else 'FAIL'}`): {gres.get('detail', '')}"
             )
+            oos = gres.get("out_of_scope_findings") or []
+            if oos:
+                lines.append(
+                    f"  - Pre-existing unmodified out-of-scope base findings ({len(oos)}): "
+                    + ", ".join(
+                        f"`{item.get('file')}:{item.get('line')}` (`{item.get('directive')}`)"
+                        for item in oos
+                    )
+                )
     lines.append("")
 
     # --- 5. Hardware Rig Validation ---
@@ -378,6 +387,10 @@ def render(state: dict, settings: dict, out: str) -> str:
         cleanup = rig_data.get("cleanup") or {}
         if cleanup:
             lines.append(f"- Cleanup mutation reasons: `{cleanup.get('mutation_reasons')}`")
+            vmbc_notes = cleanup.get("vmbc_post_notes") or []
+            if vmbc_notes:
+                for note in vmbc_notes:
+                    lines.append(f"- VmbC note: {note}")
             lines.append(f"- Restore report: `{json.dumps(cleanup.get('restore'), sort_keys=True)}`")
             lines.append(f"- Drivers left after cleanup: `{cleanup.get('driver_pids_left')}`")
             if cleanup.get("vmbc_post_check"):
