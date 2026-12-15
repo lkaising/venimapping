@@ -3,9 +3,9 @@
 The runner writes this file. Do not edit it by hand.
 
 - Status: running
-- Updated: 2026-12-15T10:02:25-05:00
+- Updated: 2026-12-15T10:02:28-05:00
 - Run base commit: d5539bbcdc0
-- Last completed checkpoint: rig-1 (this commit)
+- Last completed checkpoint: report (this commit)
 - Push pending: False
 
 ## Next step
@@ -46,8 +46,8 @@ If the workstation restarted, run this command from the worktree root. The runne
 | sanitize-2 | harness | done | 1 | pass | 9167b26998 |
 | tidy-2 | harness | done | 1 | pass | 76d9cca77b |
 | includes-1 | harness | done | 1 | pass | c617f39256 |
-| rig-1 | harness | done | 1 | pass |  |
-| report | harness | pending | 0 |  |  |
+| rig-1 | harness | done | 1 | pass | 7f4d90cfa8 |
+| report | harness | done | 1 | pass |  |
 
 ## Camera
 
