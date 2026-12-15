@@ -1,0 +1,76 @@
+{
+  "findings": [
+    {
+      "id": "c1",
+      "severity": "major",
+      "file": "src/venimapping_camera/probes/camera_feed_probe.cpp",
+      "line": 1440,
+      "summary": "The feed mode applies the 30 s pass rules to the 120 s unplug run. The Tier 4 unplug check therefore always fails, and its evidence is not in the JSON.",
+      "detail": "Design section 11 Tier 4 check 1 runs `mode:=feed` for 120 s and pulls the PoE cable for 10 s. Its pass condition is `kOutage` within 400 ms of the last frame, epoch 2 after the reconnect, and a feed that stays open. `controlled` sends any duration to `measure_feed`. `Window::record` then requires 29 to 31 Hz over the full window and unchanged `discarded_*` counters. It also allows at most 4 frames between the received and delivered counts. A 10 s outage in a 120 s window gives about 27 Hz, so `passed` is always false. Frames that arrive while admission is closed after the reconnect also change `discarded_admission`. The outage latency and the epoch changes go only to stdout from `consume`. The JSON has no outage latency, no list of epochs, and no flag that the feed stayed open. Step 9 therefore gets no machine-readable result for the unplug check. Keep the current rules for the 30 s Step 8 feed run. For a longer duration, record the outage latency, the epochs, and the feed state in the JSON, and evaluate the Tier 4 conditions instead of the 30 s rate rule."
+    },
+    {
+      "id": "c2",
+      "severity": "major",
+      "file": "src/venimapping_camera/probes/camera_feed_probe.cpp",
+      "line": 375,
+      "summary": "The `load` and `rtt` modes fail at startup with `acquisition_profile.yaml` unless the operator adds a rate override that `--help` does not name.",
+      "detail": "`read_options` gives `profile.acquisition_frame_rate` a default that depends on the mode: 69.71556 for `load` and 69.7 for `rtt`. A default applies only when no parameter file sets the key. `acquisition_profile.yaml` sets 30.0, so with `--params-file` the value is 30.0 in every mode. The check at line 379 then fails with `The profile differs from the requested rig mode`. This happens for `rtt` always, and for `load` without `-p profile.acquisition_frame_rate:=69.71556`. Design section 11 names that override only for `load`, and the `--help` text names no override. The hard-coded defaults and the literal checks for 1296, 1032, 4999.455, and Mono8 also copy the file. So the probe runs on built-in values when `--params-file` is missing, and it rejects any valid edit to the file. Set the `load` and `rtt` rate from the mode after the file loads, or document and check the override. Compare the other values with the loaded file, not with literals."
+    },
+    {
+      "id": "c3",
+      "severity": "major",
+      "file": "src/venimapping_camera/probes/camera_feed_probe.cpp",
+      "line": 389,
+      "summary": "The host check prints the RMW name and the `rmem` values only to stdout. The probe JSON report has no host data.",
+      "detail": "Design section 10 \"Host check\" says that the probe report records an `rmem` value below 8388608 and prints the RMW in use. Section 11 Tier 3 item 1 repeats the rule. `host_check` writes one stdout line and adds no field to `Report::data`. The plan report stage reads the five raw probe JSON files, so it cannot show the RMW or the `rmem` values. The probe also makes no comparison against 8388608. The `transport_lost` result depends on Cyclone DDS, so a reader of the JSON cannot interpret that counter. Add `rmw_implementation`, `rmem_max`, `rmem_default`, and a below-limit flag for each value to the JSON."
+    },
+    {
+      "id": "c4",
+      "severity": "minor",
+      "file": "src/venimapping_camera/probes/camera_feed_probe.cpp",
+      "line": 563,
+      "summary": "The `bringup` field `corrective_writes` is a constant 0 and not a measured count.",
+      "detail": "`Bringup::check_profile` sets `corrective_writes` to 0 before the readback starts. Step 7 then calls `feed_open`, and the controller start sequence runs its own readback and can write corrections. No code counts the writes on the controller gateway. The field therefore cannot show a corrective write if one occurs. The plan requires zero corrective writes in `bringup`. A small `CameraGateway` decorator around the controller gateway can count each `feature_*_set` call and put the count in the JSON."
+    },
+    {
+      "id": "c5",
+      "severity": "minor",
+      "file": "src/venimapping_camera/probes/camera_feed_probe.cpp",
+      "line": 590,
+      "summary": "`in_start_match_wait_ms` is a probe poll before `feed_open`. It is not the match wait inside the controller start sequence.",
+      "detail": "Design section 11 Tier 3 note 3 says that the probe also logs the match wait inside the start sequence. `check_start`, `measure_feed`, `with_drain`, and `wedge` call `match_wait` on the probe thread before `feed_open`. They store that result as `in_start_match_wait_ms`. The controller match wait is not measured. The field name makes a reader think that the value comes from the controller. Rename the field, for example to `pre_open_match_wait_ms`, or record a measured controller value."
+    },
+    {
+      "id": "c6",
+      "severity": "minor",
+      "file": "src/venimapping_camera/probes/camera_feed_probe.cpp",
+      "line": 302,
+      "summary": "An invalid `--mode` before `--output` sends the failure JSON to stdout and writes no output file.",
+      "detail": "`parse_cli` validates `--mode` inside the flag loop. With `--mode bad --output out.json`, the throw comes before the loop reads `--output`. `Report::finish` then prints the JSON to stdout, and no file appears at `out.json`. The JSON also has an empty `mode` value. The exit status is still 1, so the offline exit check passes. A harness that reads the output file gets no report. Parse all flags first, then validate the mode, so that each failure report goes to the requested file."
+    },
+    {
+      "id": "c7",
+      "severity": "minor",
+      "file": "src/venimapping_camera/probes/camera_feed_probe.cpp",
+      "line": 1387,
+      "summary": "`load` drops the `recovery_30hz` data when the recovery controller shutdown fails.",
+      "detail": "In `load`, the return at line 1387 comes before line 1390 stores `recovery_data`. If `shutdown_phase(low, report)` fails, the JSON has no `recovery_30hz` object. This is also true when the 10 s window at 30 Hz ran and passed. The report then shows the shutdown error but not the 30 Hz measurement. Store `recovery_30hz` before the shutdown result decides the return."
+    },
+    {
+      "id": "c8",
+      "severity": "minor",
+      "file": "src/venimapping_camera/probes/camera_feed_probe.cpp",
+      "line": 4,
+      "summary": "The probe file header has no copyright line and no temporary marker.",
+      "detail": "The other package files that this review read, for example `CMakeLists.txt:6`, `frame_source.hpp:6`, and `profile_readback.hpp:6`, have the project copyright line in the header block. `probes/camera_gateway_probe.cpp:4` also marks that probe as temporary in its purpose line. Design section 12 lists `camera_feed_probe.cpp` as temporary. The `camera_feed_probe.cpp` header block has neither item. Add the copyright line and the temporary marker to lines 1 to 5."
+    },
+    {
+      "id": "c9",
+      "severity": "minor",
+      "file": "src/venimapping_camera/CMakeLists.txt",
+      "line": 168,
+      "summary": "The `camera_feed_probe` block label is 81 characters long. Each other block label is 80 characters long.",
+      "detail": "Each labeled block in `CMakeLists.txt` uses an 80-character `# --- name ---` rule, for example lines 21, 29, 42, and 180. Line 168 has one extra dash. Remove one dash so that the new block matches the existing layout."
+    }
+  ]
+}
