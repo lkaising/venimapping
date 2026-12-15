@@ -1,0 +1,17 @@
+{"findings": [
+  {"id": "c1", "severity": "major",
+   "file": "src/venimapping_camera/test/acquisition_controller_stress_test.cpp",
+   "summary": "The connection_status faults added to RandomizedChaos never reach the controller, because each 150 ms churn ends before any silence check or 250 ms poll can call connection_status."},
+  {"id": "c2", "severity": "major",
+   "file": "src/venimapping_camera/test/acquisition_controller_stress_test.cpp",
+   "summary": "RecoveryLingerShutdownRace scenarios 1 and 2 use offsets of 0 to 11 ms against a 20 ms linger, so no request or teardown ever comes at or after the linger deadline."},
+  {"id": "c3", "severity": "minor",
+   "file": "src/venimapping_camera/src/acquisition_support/stream_session.cpp",
+   "summary": "serve() reads the no-user baseline after record_init_result() lets start() return, so frames injected right after start() can enter the baseline and NoUserStreamStopped or NoUserStopFails can fail."},
+  {"id": "c4", "severity": "minor",
+   "file": "src/venimapping_camera/src/acquisition_support/stream_session.cpp",
+   "summary": "A confirmed corrective stop in correct_profile() during a kIdle start that then fails before stream_start does not re-read the no-user baseline, so the next tick can make a second stream_stop."},
+  {"id": "c5", "severity": "minor",
+   "file": "src/venimapping_camera/test/controller_recovery_test.cpp",
+   "summary": "ReconnectNewEpoch discards an old-stamp frame whose stamp equals both the epoch 1 and epoch 2 boundaries, so the check does not show that the reconnect moved the admission boundary."}
+]}

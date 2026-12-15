@@ -156,21 +156,22 @@ def test_step6_chaos_get_image_check():
     _, checks_mod, _ = load_step6()
     repo_root = ARCH.parents[1]
 
-    def show_step5(rel: str) -> str:
+    def show_commit(commit: str, rel: str) -> str:
         return subprocess.check_output(
-            ["git", "show", f"156f9de:{rel}"], cwd=repo_root, text=True
+            ["git", "show", f"{commit}:{rel}"], cwd=repo_root, text=True
         )
 
-    real_stress = show_step5(checks_mod.STRESS_TEST)
-    real_support_hpp = show_step5(checks_mod.TEST_SUPPORT_HPP)
-    real_support_cpp = show_step5(checks_mod.TEST_SUPPORT_CPP)
+    real_stress = show_commit("156f9de", checks_mod.STRESS_TEST)
+    real_support_hpp = show_commit("156f9de", checks_mod.TEST_SUPPORT_HPP)
+    real_support_cpp = show_commit("156f9de", checks_mod.TEST_SUPPORT_CPP)
 
-    # Merged Step 6 working tree calls get_image inside RandomizedChaos.
+    # Pin to Step 6 completion commit 75996ec so later steps editing RandomizedChaos
+    # do not break this test.
     assert (
         checks_mod.chaos_get_image_problems(
-            (repo_root / checks_mod.STRESS_TEST).read_text(),
-            (repo_root / checks_mod.TEST_SUPPORT_HPP).read_text(),
-            (repo_root / checks_mod.TEST_SUPPORT_CPP).read_text(),
+            show_commit("75996ec", checks_mod.STRESS_TEST),
+            show_commit("75996ec", checks_mod.TEST_SUPPORT_HPP),
+            show_commit("75996ec", checks_mod.TEST_SUPPORT_CPP),
         )
         == []
     )

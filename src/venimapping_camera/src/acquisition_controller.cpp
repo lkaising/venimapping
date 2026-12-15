@@ -80,10 +80,9 @@ using SteadyClock = std::chrono::steady_clock;
     return invalid_option(std::format("profile.exposure_time_us {} is not a positive number",
                                       profile.exposure_time_us));
   }
-  if (options.linger != std::chrono::milliseconds::zero()) {
-    return invalid_option(std::format(
-        "linger {} ms is not supported; the stream stops at the last release",
-        options.linger.count()));
+  if (options.linger < std::chrono::milliseconds::zero()) {
+    return invalid_option(
+        std::format("linger {} ms is negative; use 0 ms or more", options.linger.count()));
   }
   return std::nullopt;
 }
@@ -131,7 +130,7 @@ using SteadyClock = std::chrono::steady_clock;
 struct AcquisitionController::Impl {
   Impl(CameraGateway& gateway, FrameSource& frames, ControllerOptions options)
       : control{std::make_shared<detail::ControlBlock>()},
-        session{gateway, frames, std::move(options.profile), control}
+        session{gateway, frames, std::move(options.profile), options.linger, control}
   {
   }
 

@@ -52,6 +52,20 @@ ControllerOptions phase1_options()
   };
 }
 
+ControllerOptions options_at_rate(double frame_rate_hz)
+{
+  ControllerOptions options = phase1_options();
+  options.profile.frame_rate_hz = frame_rate_hz;
+  return options;
+}
+
+ControllerOptions options_with_linger(std::chrono::milliseconds linger)
+{
+  ControllerOptions options = phase1_options();
+  options.linger = linger;
+  return options;
+}
+
 AcquisitionController::WorkerInit bound_init(FakeCameraGateway& gateway)
 {
   return [&gateway] {
@@ -83,6 +97,22 @@ std::optional<std::size_t> find_entry(const std::vector<std::string>& log,
     }
   }
   return std::nullopt;
+}
+
+std::optional<std::size_t> nth_entry(const std::vector<std::string>& log,
+                                     std::string_view entry,
+                                     std::size_t n)
+{
+  std::optional<std::size_t> found;
+  std::size_t from = 0;
+  for (std::size_t i = 0; i < n; ++i) {
+    found = find_entry(log, entry, from);
+    if (!found) {
+      return std::nullopt;
+    }
+    from = *found + 1;
+  }
+  return found;
 }
 
 std::size_t count_entry(const std::vector<std::string>& log, std::string_view entry)
@@ -266,6 +296,11 @@ SteadyClock::duration ImageCaller::elapsed() const
 std::uint64_t image_seq(const std::optional<Expected<ImageFrame>>& result)
 {
   return result.has_value() && result->has_value() ? (*result)->receive_seq() : 0U;
+}
+
+bool wait_for_state(const Rig& rig, StreamState state, std::chrono::milliseconds limit)
+{
+  return wait_for([&rig, state] { return rig.status().state == state; }, limit);
 }
 
 }  // namespace venimapping::camera::test_support
