@@ -1,0 +1,301 @@
+{
+  "round": 2,
+  "fixes": [
+    {
+      "id": "r2-1",
+      "status": "applied",
+      "reason": "Merged the thread-safety comment above feed_open, shortened the get_image comment to one line, and deleted the separate status comment.",
+      "check": "Checked design sections 8 and 9 and step 6 fix x11 to verify thread permissions and that kDeadlinePassed stays limited to expiry.",
+      "code_delta": 0,
+      "comment_delta": -2
+    },
+    {
+      "id": "r2-2",
+      "status": "applied",
+      "reason": "Restored the timeout >= room saturation boundary in deadline_after. Accepted the two extra lines because buys restores exact run-base behavior regressed by r1-4.",
+      "check": "Compared deadline_after with run base e69bfad and confirmed clamped_after keeps strict step > room for linger and fallback (step 7 fix x19).",
+      "code_delta": 2,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-3",
+      "status": "applied",
+      "reason": "Replaced the if initializer pinned with a temporary std::shared_ptr{control} in Impl::post_and_wait.",
+      "check": "Verified C++23 temporary lifetime drops the ControlBlock pin at the end of the condition, before feed_closed_error construction and wait (invariant 1).",
+      "code_delta": 0,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-4",
+      "status": "applied",
+      "reason": "Replaced the delivered branch in get_image with post_and_wait(request).and_then(...). Used Feed feed instead of Feed&& feed to avoid clang-tidy cppcoreguidelines-rvalue-reference-param-not-moved.",
+      "check": "Traced error and value paths in get_image against invariant 3 and VimbaXCameraGateway::camera_status, verifying the moved Feed dies before return.",
+      "code_delta": -2,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-5",
+      "status": "applied",
+      "reason": "Deleted the redundant close and reset order comment in Feed::operator=.",
+      "check": "Read Feed::operator= against design section 8 rule 7 and confirmed close() still runs before subscription_.reset() and both moves.",
+      "code_delta": 0,
+      "comment_delta": -1
+    },
+    {
+      "id": "r2-6",
+      "status": "applied",
+      "reason": "Moved LeaseLink::released and LeaseLink::kind definitions inline in lease_link.hpp with r2-8.",
+      "check": "Verified released() keeps std::memory_order_acquire, kind() reads immutable kind_, and both lines fit within 100 columns.",
+      "code_delta": 0,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-7",
+      "status": "applied",
+      "reason": "Replaced the null-request branch and final return in check_point with one conditional return.",
+      "check": "Followed all three paths of check_point to confirm shutdown still returns first and null request skips RequestState::mutex.",
+      "code_delta": -3,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-8",
+      "status": "applied",
+      "reason": "Deleted the out-of-line definitions of LeaseLink::released and LeaseLink::kind in lease_link.cpp with r2-6.",
+      "check": "Verified lease_link.hpp now defines both inline getters and all remaining includes in lease_link.cpp are still needed.",
+      "code_delta": -8,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-9",
+      "status": "applied",
+      "reason": "Changed StreamSession::open_admission in stream_session.hpp to return bool on one line with r2-10, r2-22, r2-26, and r2-33.",
+      "check": "Checked both private callers open_and_start and keep_driver_restart and verified neither needs a separate returned timestamp.",
+      "code_delta": -1,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-10",
+      "status": "applied",
+      "reason": "Changed StreamSession::admission_opened_at_ in stream_session.hpp from std::optional<TimePoint> to TimePoint admission_opened_at_{}.",
+      "check": "Audited every transition into kStreaming and every read of admission_opened_at_ to verify admission always opens before any read.",
+      "code_delta": 0,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-11",
+      "status": "applied",
+      "reason": "Replaced the timer loop in StreamSession::next_wake with std::min over next_tick_ and the three optional timers.",
+      "check": "Verified empty optionals contribute TimePoint::max(), ties match the loop, and <algorithm> is already included in stream_session.cpp.",
+      "code_delta": -3,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-12",
+      "status": "applied",
+      "reason": "Combined kOutage, kConnectionUnknown, and kStalled in StreamSession::run_tick using [[fallthrough]] and deleted the step 7 comment.",
+      "check": "Verified kOutage and kConnectionUnknown skip stats when fallback_at_ is empty and kStalled checks frame_since_open on every tick.",
+      "code_delta": 0,
+      "comment_delta": -1
+    },
+    {
+      "id": "r2-13",
+      "status": "applied",
+      "reason": "Deleted the redundant kWedged comment in StreamSession::stop_for_shutdown.",
+      "check": "Verified the kWedged branch still calls run_reconciliation_stop once, returns immediately, and never writes last_error.",
+      "code_delta": 0,
+      "comment_delta": -1
+    },
+    {
+      "id": "r2-14",
+      "status": "applied",
+      "reason": "Deleted the redundant release-drain comment at the top of StreamSession::handle_request.",
+      "check": "Verified handle_request still drains releases under !control_->stop_requested() before the first check point (step 5 fix x4).",
+      "code_delta": 0,
+      "comment_delta": -1
+    },
+    {
+      "id": "r2-15",
+      "status": "applied",
+      "reason": "Simplified the subscribe argument in StreamSession::handle_request to {.capacity = request.capacity}.",
+      "check": "Checked FrameSource::subscribe in frame_source.hpp and confirmed it has one overload taking const SubscribeOptions& with one field.",
+      "code_delta": 0,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-16",
+      "status": "applied",
+      "reason": "Scoped ready inside the if init-statement in StreamSession::handle_request.",
+      "check": "Checked VimbaXCameraGateway::call and verified feed.reset() still runs before fail_request while success leaves no extra state in scope.",
+      "code_delta": -1,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-17",
+      "status": "applied",
+      "reason": "Replaced the started branch in StreamSession::prepare_stream with run_start_sequence(&request).transform(...) and moved the publication comment above it.",
+      "check": "Checked VimbaXCameraGateway::stream_start and C++23 expected<void, StartFailure>::transform to verify only success runs apply_state.",
+      "code_delta": -3,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-18",
+      "status": "applied",
+      "reason": "Moved kIdle directly above kStreaming in StreamSession::apply_state and shared the poll reset via [[fallthrough]].",
+      "check": "Traced every StreamState case in apply_state and verified only kIdle refreshes idle_frames_baseline_ before resetting poll_at_.",
+      "code_delta": -1,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-19",
+      "status": "applied",
+      "reason": "Deleted the redundant kWedged poll-grid comment in StreamSession::apply_state.",
+      "check": "Verified kWedged entry still resets wedge_saw_not_true_ and sets poll_at_ unconditionally to SteadyClock::now() + kPollPeriod.",
+      "code_delta": 0,
+      "comment_delta": -1
+    },
+    {
+      "id": "r2-20",
+      "status": "applied",
+      "reason": "Changed the and_then callback parameter in StreamSession::run_start_sequence from SyncedProfile to SyncedProfile&&.",
+      "check": "Verified read_synced returns a prvalue expected, the callback moves synced into finish_start_sequence, and the line stays under 100 columns.",
+      "code_delta": 0,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-21",
+      "status": "applied",
+      "reason": "Replaced std::string text with auto text in both error branches of StreamSession::check_final_reading and aligned continuation lines.",
+      "check": "Verified both std::format calls deduce std::string and move into acquisition_error with the same format-before-mismatch order.",
+      "code_delta": 0,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-22",
+      "status": "applied",
+      "reason": "Changed StreamSession::open_admission to return bool and assign admission_opened_at_ directly before frames_.open_admission.",
+      "check": "Verified frames_admitted is still read before pass_check (step 7 fix x6) and SteadyClock::now() runs right before open_admission (step 5 fix x9).",
+      "code_delta": -2,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-23",
+      "status": "applied",
+      "reason": "Deleted the redundant outage comment above disconnected_state in stream_recovery.cpp.",
+      "check": "Verified kDriverCameraNotFound and camera_not_found in stream_session_helpers.hpp already document driver error -3.",
+      "code_delta": 0,
+      "comment_delta": -1
+    },
+    {
+      "id": "r2-24",
+      "status": "applied",
+      "reason": "Replaced connected.has_value() with connected on one line in disconnected_state.",
+      "check": "Verified std::expected<bool, Error>::operator bool() tests for a contained value including false and calls error() only when empty.",
+      "code_delta": -1,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-25",
+      "status": "applied",
+      "reason": "Deleted connection_up and replaced all four calls with connected.value_or(false) before applying r2-27.",
+      "check": "Checked check_silence, stop_silent_linger, run_poll, and poll_wedge to verify value_or(false) returns true only on a successful true value.",
+      "code_delta": -4,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-26",
+      "status": "applied",
+      "reason": "Simplified silence_start in StreamSession::check_silence using last.value_or(admission_opened_at_) and std::max.",
+      "check": "Verified check_silence runs only in kStreaming with an open epoch and const auto copies the std::max result before temporary destruction.",
+      "code_delta": -2,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-27",
+      "status": "applied",
+      "reason": "Inlined gateway_.connection_status().value_or(false) into the if condition of StreamSession::stop_silent_linger.",
+      "check": "Verified stop_silent_linger never classifies the connection error and keeps both control_->stop_requested() checks in place.",
+      "code_delta": -1,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-28",
+      "status": "applied",
+      "reason": "Restored control_->stop_requested() before !poll_at_ at the entry of StreamSession::run_poll.",
+      "check": "Compared run_poll with run base e69bfad and confirmed the entry check catches a shutdown started between run_due_work and run_poll.",
+      "code_delta": 0,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-29",
+      "status": "applied",
+      "reason": "Deleted the inaccurate poll-grid comment inside StreamSession::run_poll.",
+      "check": "Verified apply_state preserves the poll grid across kOutage and kConnectionUnknown and next_grid_point documents the grid advance.",
+      "code_delta": 0,
+      "comment_delta": -1
+    },
+    {
+      "id": "r2-30",
+      "status": "applied",
+      "reason": "Deleted the dead stop_confirmed_ = false assignment and its comment before run_reconnect() in StreamSession::run_poll.",
+      "check": "Audited all poll_at_ and confirm_stop() sites and confirmed every non-wedge poll starts in kOutage or kConnectionUnknown with stop_confirmed_ already false.",
+      "code_delta": -1,
+      "comment_delta": -1
+    },
+    {
+      "id": "r2-31",
+      "status": "applied",
+      "reason": "Replaced StartAttempt attempt{.request = nullptr} with StartAttempt attempt{} in StreamSession::run_reconnect.",
+      "check": "Checked StartAttempt in stream_session.hpp and confirmed all three fields have default member initializers with request defaulting to nullptr.",
+      "code_delta": 0,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-32",
+      "status": "applied",
+      "reason": "Deleted the redundant match-failure comment in StreamSession::keep_driver_restart.",
+      "check": "Verified an early return on match failure leaves poll_at_ engaged so run_poll keeps advancing the poll deadline.",
+      "code_delta": 0,
+      "comment_delta": -1
+    },
+    {
+      "id": "r2-33",
+      "status": "applied",
+      "reason": "Merged the match and open_admission failure checks into one guard and used admission_opened_at_ for fallback_at_ in StreamSession::keep_driver_restart.",
+      "check": "Verified short-circuit evaluation runs wait_for_match before open_admission and admission_opened_at_ holds the pre-open timestamp on success.",
+      "code_delta": -4,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-34",
+      "status": "applied",
+      "reason": "Deleted the redundant poll-clear comment in StreamSession::keep_driver_restart.",
+      "check": "Verified poll_at_.reset() still executes right before fallback_at_ assignment to suspend polling during fallback (step 7 fix x18).",
+      "code_delta": 0,
+      "comment_delta": -1
+    },
+    {
+      "id": "r2-35",
+      "status": "applied",
+      "reason": "Shortened the fallback timing comment in StreamSession::run_reconnect_fallback to remove the step number.",
+      "check": "Verified the shortened comment preserves the frame-before-close timing constraint and reduces comment words by two.",
+      "code_delta": 0,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-36",
+      "status": "applied",
+      "reason": "Simplified clamped_after in stream_session_helpers.hpp to template <typename Step> and aligned the second parameter at column 53.",
+      "check": "Checked all callers of clamped_after and verified value deduction keeps milliseconds for linger and SteadyClock::duration for silence and fallback.",
+      "code_delta": -2,
+      "comment_delta": 0
+    },
+    {
+      "id": "r2-37",
+      "status": "applied",
+      "reason": "Removed the redundant parentheses around (now - due) / period in next_grid_point.",
+      "check": "Verified C++ precedence performs integer division before adding 1 and multiplying by period.",
+      "code_delta": 0,
+      "comment_delta": 0
+    }
+  ]
+}

@@ -1,0 +1,584 @@
+$ clang-tidy-20 --config-file=/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/docs/architecture/image-acquisition-harness/quality/complexity.yaml -p /home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality-a-run/configure/complexity-database --header-filter=acquisition_controller\.hpp|lease_link\.hpp|stream_session\.hpp|stream_session_helpers\.hpp --quiet /home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_controller.cpp /home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/lease_link.cpp /home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_recovery.cpp /home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp /home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_start.cpp
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_controller.cpp:30:39: warning: function 'deadline_after' has cognitive complexity of 2 (threshold 0) [readability-function-cognitive-complexity]
+   30 | [[nodiscard]] SteadyClock::time_point deadline_after(std::chrono::milliseconds timeout) noexcept
+      |                                       ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_controller.cpp:30:39: warning: function 'deadline_after' exceeds recommended size/complexity thresholds [readability-function-size]
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_controller.cpp:30:39: note: 12 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_controller.cpp:30:39: note: 9 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_controller.cpp:30:39: note: 2 branches (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_controller.cpp:45:21: warning: function 'invalid_option' exceeds recommended size/complexity thresholds [readability-function-size]
+   45 | [[nodiscard]] Error invalid_option(std::string text)
+      |                     ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_controller.cpp:45:21: note: 2 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_controller.cpp:45:21: note: 1 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_controller.cpp:50:36: warning: function 'validate' has cognitive complexity of 13 (threshold 0) [readability-function-cognitive-complexity]
+   50 | [[nodiscard]] std::optional<Error> validate(const ControllerOptions& options)
+      |                                    ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_controller.cpp:50:36: warning: function 'validate' exceeds recommended size/complexity thresholds [readability-function-size]
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_controller.cpp:50:36: note: 37 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_controller.cpp:50:36: note: 29 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_controller.cpp:50:36: note: 9 branches (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_controller.cpp:90:21: warning: function 'deadline_passed_error' exceeds recommended size/complexity thresholds [readability-function-size]
+   90 | [[nodiscard]] Error deadline_passed_error()
+      |                     ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_controller.cpp:90:21: note: 3 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_controller.cpp:90:21: note: 1 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_controller.cpp:98:36: warning: function 'take_fresh' has cognitive complexity of 11 (threshold 0) [readability-function-cognitive-complexity]
+   98 | [[nodiscard]] Expected<ImageFrame> take_fresh(Feed& feed,
+      |                                    ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_controller.cpp:98:36: warning: function 'take_fresh' exceeds recommended size/complexity thresholds [readability-function-size]
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_controller.cpp:98:36: note: 25 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_controller.cpp:98:36: note: 22 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_controller.cpp:98:36: note: 6 branches (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_controller.cpp:138:32: warning: function 'post_and_wait' has cognitive complexity of 1 (threshold 0) [readability-function-cognitive-complexity]
+  138 |   [[nodiscard]] Expected<Feed> post_and_wait(const std::shared_ptr<RequestState>& request) const
+      |                                ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_controller.cpp:138:32: warning: function 'post_and_wait' exceeds recommended size/complexity thresholds [readability-function-size]
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_controller.cpp:138:32: note: 11 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_controller.cpp:138:32: note: 7 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_controller.cpp:138:32: note: 1 branches (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_controller.cpp:156:73: warning: function 'create' has cognitive complexity of 1 (threshold 0) [readability-function-cognitive-complexity]
+  156 | Expected<std::unique_ptr<AcquisitionController>> AcquisitionController::create(
+      |                                                                         ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_controller.cpp:156:73: warning: function 'create' exceeds recommended size/complexity thresholds [readability-function-size]
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_controller.cpp:156:73: note: 6 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_controller.cpp:156:73: note: 6 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_controller.cpp:156:73: note: 1 branches (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_controller.cpp:173:24: warning: function '~AcquisitionController' exceeds recommended size/complexity thresholds [readability-function-size]
+  173 | AcquisitionController::~AcquisitionController()
+      |                        ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_controller.cpp:173:24: note: 4 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_controller.cpp:173:24: note: 2 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_controller.cpp:180:39: warning: function 'start' has cognitive complexity of 2 (threshold 0) [readability-function-cognitive-complexity]
+  180 | Expected<void> AcquisitionController::start(WorkerInit init)
+      |                                       ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_controller.cpp:180:39: warning: function 'start' exceeds recommended size/complexity thresholds [readability-function-size]
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_controller.cpp:180:39: note: 11 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_controller.cpp:180:39: note: 9 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_controller.cpp:180:39: note: 2 branches (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_controller.cpp:194:29: warning: function 'shutdown' exceeds recommended size/complexity thresholds [readability-function-size]
+  194 | void AcquisitionController::shutdown() noexcept
+      |                             ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_controller.cpp:194:29: note: 4 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_controller.cpp:194:29: note: 2 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_controller.cpp:201:39: warning: function 'feed_open' exceeds recommended size/complexity thresholds [readability-function-size]
+  201 | Expected<Feed> AcquisitionController::feed_open(const FeedOptions& options)
+      |                                       ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_controller.cpp:201:39: note: 3 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_controller.cpp:201:39: note: 1 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_controller.cpp:207:45: warning: function 'get_image' has cognitive complexity of 1 (threshold 0) [readability-function-cognitive-complexity]
+  207 | Expected<ImageFrame> AcquisitionController::get_image(const GetImageOptions& options)
+      |                                             ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_controller.cpp:207:45: warning: function 'get_image' exceeds recommended size/complexity thresholds [readability-function-size]
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_controller.cpp:207:45: note: 11 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_controller.cpp:207:45: note: 8 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_controller.cpp:207:45: note: 1 branches (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_controller.cpp:221:41: warning: function 'status' exceeds recommended size/complexity thresholds [readability-function-size]
+  221 | ControllerStatus AcquisitionController::status() const
+      |                                         ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_controller.cpp:221:41: note: 2 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_controller.cpp:221:41: note: 1 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_controller.cpp:234:13: warning: function 'operator=' has cognitive complexity of 1 (threshold 0) [readability-function-cognitive-complexity]
+  234 | Feed& Feed::operator=(Feed&& other) noexcept
+      |             ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_controller.cpp:234:13: warning: function 'operator=' exceeds recommended size/complexity thresholds [readability-function-size]
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_controller.cpp:234:13: note: 10 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_controller.cpp:234:13: note: 8 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_controller.cpp:234:13: note: 1 branches (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_controller.cpp:247:7: warning: function '~Feed' exceeds recommended size/complexity thresholds [readability-function-size]
+  247 | Feed::~Feed()
+      |       ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_controller.cpp:247:7: note: 2 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_controller.cpp:247:7: note: 1 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_controller.cpp:252:43: warning: function 'take' has cognitive complexity of 1 (threshold 0) [readability-function-cognitive-complexity]
+  252 | Expected<std::optional<ImageFrame>> Feed::take(std::chrono::milliseconds timeout)
+      |                                           ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_controller.cpp:252:43: warning: function 'take' exceeds recommended size/complexity thresholds [readability-function-size]
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_controller.cpp:252:43: note: 6 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_controller.cpp:252:43: note: 4 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_controller.cpp:252:43: note: 1 branches (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_controller.cpp:261:43: warning: function 'try_take' has cognitive complexity of 1 (threshold 0) [readability-function-cognitive-complexity]
+  261 | Expected<std::optional<ImageFrame>> Feed::try_take()
+      |                                           ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_controller.cpp:261:43: warning: function 'try_take' exceeds recommended size/complexity thresholds [readability-function-size]
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_controller.cpp:261:43: note: 6 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_controller.cpp:261:43: note: 4 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_controller.cpp:261:43: note: 1 branches (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_controller.cpp:270:12: warning: function 'close' has cognitive complexity of 1 (threshold 0) [readability-function-cognitive-complexity]
+  270 | void Feed::close() noexcept
+      |            ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_controller.cpp:270:12: warning: function 'close' exceeds recommended size/complexity thresholds [readability-function-size]
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_controller.cpp:270:12: note: 4 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_controller.cpp:270:12: note: 3 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_controller.cpp:270:12: note: 1 branches (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_controller.cpp:277:30: warning: function 'stats' has cognitive complexity of 1 (threshold 0) [readability-function-cognitive-complexity]
+  277 | FrameSubscriptionStats Feed::stats() const
+      |                              ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_controller.cpp:277:30: warning: function 'stats' exceeds recommended size/complexity thresholds [readability-function-size]
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_controller.cpp:277:30: note: 2 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_controller.cpp:277:30: note: 1 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_controller.cpp:284:28: warning: function 'set_before_init_wait' exceeds recommended size/complexity thresholds [readability-function-size]
+  284 | void ControllerTestAccess::set_before_init_wait(AcquisitionController& controller,
+      |                            ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_controller.cpp:284:28: note: 2 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_controller.cpp:284:28: note: 1 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_controller.cpp:290:35: warning: function 'queued_requests' exceeds recommended size/complexity thresholds [readability-function-size]
+  290 | std::size_t ControllerTestAccess::queued_requests(const AcquisitionController& controller)
+      |                                   ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_controller.cpp:290:35: note: 2 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_controller.cpp:290:35: note: 1 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/lease_link.cpp:17:7: warning: function 'busy_error' has cognitive complexity of 1 (threshold 0) [readability-function-cognitive-complexity]
+   17 | Error busy_error(LeaseKind kind)
+      |       ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/lease_link.cpp:17:7: warning: function 'busy_error' exceeds recommended size/complexity thresholds [readability-function-size]
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/lease_link.cpp:17:7: note: 6 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/lease_link.cpp:17:7: note: 2 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/lease_link.cpp:26:7: warning: function 'feed_closed_error' exceeds recommended size/complexity thresholds [readability-function-size]
+   26 | Error feed_closed_error()
+      |       ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/lease_link.cpp:26:7: note: 3 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/lease_link.cpp:26:7: note: 1 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/lease_link.cpp:39:30: warning: function 'wait' has cognitive complexity of 3 (threshold 0) [readability-function-cognitive-complexity]
+   39 | Expected<Feed> RequestState::wait()
+      |                              ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/lease_link.cpp:39:30: warning: function 'wait' exceeds recommended size/complexity thresholds [readability-function-size]
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/lease_link.cpp:39:30: note: 12 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/lease_link.cpp:39:30: note: 9 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/lease_link.cpp:39:30: note: 2 branches (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/lease_link.cpp:54:20: warning: function 'complete' exceeds recommended size/complexity thresholds [readability-function-size]
+   54 | void RequestState::complete(Error error)
+      |                    ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/lease_link.cpp:54:20: note: 2 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/lease_link.cpp:54:20: note: 1 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/lease_link.cpp:59:20: warning: function 'deliver' has cognitive complexity of 3 (threshold 0) [readability-function-cognitive-complexity]
+   59 | void RequestState::deliver(Expected<Feed> value)
+      |                    ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/lease_link.cpp:59:20: warning: function 'deliver' exceeds recommended size/complexity thresholds [readability-function-size]
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/lease_link.cpp:59:20: note: 15 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/lease_link.cpp:59:20: note: 10 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/lease_link.cpp:59:20: note: 2 branches (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/lease_link.cpp:77:26: warning: function 'check_deadline' has cognitive complexity of 3 (threshold 0) [readability-function-cognitive-complexity]
+   77 | CheckPoint RequestState::check_deadline()
+      |                          ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/lease_link.cpp:77:26: warning: function 'check_deadline' exceeds recommended size/complexity thresholds [readability-function-size]
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/lease_link.cpp:77:26: note: 14 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/lease_link.cpp:77:26: note: 13 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/lease_link.cpp:77:26: note: 3 branches (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/lease_link.cpp:94:20: warning: function 'record_cutoff' exceeds recommended size/complexity thresholds [readability-function-size]
+   94 | void RequestState::record_cutoff(std::uint64_t frames_received)
+      |                    ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/lease_link.cpp:94:20: note: 3 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/lease_link.cpp:94:20: note: 2 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/lease_link.cpp:100:29: warning: function 'cutoff' exceeds recommended size/complexity thresholds [readability-function-size]
+  100 | std::uint64_t RequestState::cutoff()
+      |                             ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/lease_link.cpp:100:29: note: 3 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/lease_link.cpp:100:29: note: 2 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/lease_link.cpp:106:12: warning: function 'check_point' has cognitive complexity of 2 (threshold 0) [readability-function-cognitive-complexity]
+  106 | CheckPoint check_point(RequestState* request, bool stop_requested)
+      |            ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/lease_link.cpp:106:12: warning: function 'check_point' exceeds recommended size/complexity thresholds [readability-function-size]
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/lease_link.cpp:106:12: note: 8 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/lease_link.cpp:106:12: note: 7 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/lease_link.cpp:106:12: note: 2 branches (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/lease_link.cpp:124:17: warning: function 'release' has cognitive complexity of 1 (threshold 0) [readability-function-cognitive-complexity]
+  124 | void LeaseLink::release() noexcept
+      |                 ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/lease_link.cpp:124:17: warning: function 'release' exceeds recommended size/complexity thresholds [readability-function-size]
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/lease_link.cpp:124:17: note: 5 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/lease_link.cpp:124:17: note: 4 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/lease_link.cpp:124:17: note: 1 branches (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/lease_link.cpp:132:17: warning: function 'close_subscription' has cognitive complexity of 1 (threshold 0) [readability-function-cognitive-complexity]
+  132 | void LeaseLink::close_subscription() noexcept
+      |                 ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/lease_link.cpp:132:17: warning: function 'close_subscription' exceeds recommended size/complexity thresholds [readability-function-size]
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/lease_link.cpp:132:17: note: 4 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/lease_link.cpp:132:17: note: 4 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/lease_link.cpp:132:17: note: 1 branches (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/lease_link.cpp:139:17: warning: function 'released' exceeds recommended size/complexity thresholds [readability-function-size]
+  139 | bool LeaseLink::released() const noexcept
+      |                 ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/lease_link.cpp:139:17: note: 2 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/lease_link.cpp:139:17: note: 1 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/lease_link.cpp:144:22: warning: function 'kind' exceeds recommended size/complexity thresholds [readability-function-size]
+  144 | LeaseKind LeaseLink::kind() const noexcept
+      |                      ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/lease_link.cpp:144:22: note: 2 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/lease_link.cpp:144:22: note: 1 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_recovery.cpp:24:20: warning: function 'connection_lost' has cognitive complexity of 1 (threshold 0) [readability-function-cognitive-complexity]
+   24 | [[nodiscard]] bool connection_lost(const Expected<bool>& connected) noexcept
+      |                    ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_recovery.cpp:24:20: warning: function 'connection_lost' exceeds recommended size/complexity thresholds [readability-function-size]
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_recovery.cpp:24:20: note: 2 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_recovery.cpp:24:20: note: 1 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_recovery.cpp:29:20: warning: function 'connection_up' has cognitive complexity of 1 (threshold 0) [readability-function-cognitive-complexity]
+   29 | [[nodiscard]] bool connection_up(const Expected<bool>& connected) noexcept
+      |                    ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_recovery.cpp:29:20: warning: function 'connection_up' exceeds recommended size/complexity thresholds [readability-function-size]
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_recovery.cpp:29:20: note: 2 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_recovery.cpp:29:20: note: 1 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_recovery.cpp:36:39: warning: function 'on_poll_grid' has cognitive complexity of 1 (threshold 0) [readability-function-cognitive-complexity]
+   36 | [[nodiscard]] SteadyClock::time_point on_poll_grid(SteadyClock::time_point due,
+      |                                       ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_recovery.cpp:36:39: warning: function 'on_poll_grid' exceeds recommended size/complexity thresholds [readability-function-size]
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_recovery.cpp:36:39: note: 5 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_recovery.cpp:36:39: note: 4 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_recovery.cpp:36:39: note: 1 branches (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_recovery.cpp:47:21: warning: function 'check_no_user' has cognitive complexity of 4 (threshold 0) [readability-function-cognitive-complexity]
+   47 | void StreamSession::check_no_user()
+      |                     ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_recovery.cpp:47:21: warning: function 'check_no_user' exceeds recommended size/complexity thresholds [readability-function-size]
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_recovery.cpp:47:21: note: 15 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_recovery.cpp:47:21: note: 13 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_recovery.cpp:47:21: note: 3 branches (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_recovery.cpp:65:21: warning: function 'check_silence' has cognitive complexity of 6 (threshold 0) [readability-function-cognitive-complexity]
+   65 | void StreamSession::check_silence(TimePoint now)
+      |                     ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_recovery.cpp:65:21: warning: function 'check_silence' exceeds recommended size/complexity thresholds [readability-function-size]
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_recovery.cpp:65:21: note: 23 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_recovery.cpp:65:21: note: 23 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_recovery.cpp:65:21: note: 5 branches (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_recovery.cpp:91:21: warning: function 'stop_silent_linger' has cognitive complexity of 3 (threshold 0) [readability-function-cognitive-complexity]
+   91 | void StreamSession::stop_silent_linger()
+      |                     ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_recovery.cpp:91:21: warning: function 'stop_silent_linger' exceeds recommended size/complexity thresholds [readability-function-size]
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_recovery.cpp:91:21: note: 15 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_recovery.cpp:91:21: note: 13 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_recovery.cpp:91:21: note: 3 branches (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_recovery.cpp:109:21: warning: function 'run_stall_cycle' has cognitive complexity of 4 (threshold 0) [readability-function-cognitive-complexity]
+  109 | void StreamSession::run_stall_cycle()
+      |                     ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_recovery.cpp:109:21: warning: function 'run_stall_cycle' exceeds recommended size/complexity thresholds [readability-function-size]
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_recovery.cpp:109:21: note: 20 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_recovery.cpp:109:21: note: 17 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_recovery.cpp:109:21: note: 4 branches (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_recovery.cpp:132:21: warning: function 'run_poll' has cognitive complexity of 10 (threshold 0) [readability-function-cognitive-complexity]
+  132 | void StreamSession::run_poll()
+      |                     ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_recovery.cpp:132:21: warning: function 'run_poll' exceeds recommended size/complexity thresholds [readability-function-size]
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_recovery.cpp:132:21: note: 25 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_recovery.cpp:132:21: note: 20 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_recovery.cpp:132:21: note: 5 branches (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_recovery.cpp:160:21: warning: function 'poll_wedge' has cognitive complexity of 5 (threshold 0) [readability-function-cognitive-complexity]
+  160 | void StreamSession::poll_wedge(const Expected<bool>& connected)
+      |                     ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_recovery.cpp:160:21: warning: function 'poll_wedge' exceeds recommended size/complexity thresholds [readability-function-size]
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_recovery.cpp:160:21: note: 28 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_recovery.cpp:160:21: note: 23 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_recovery.cpp:160:21: note: 5 branches (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_recovery.cpp:191:21: warning: function 'run_reconnect' has cognitive complexity of 4 (threshold 0) [readability-function-cognitive-complexity]
+  191 | void StreamSession::run_reconnect()
+      |                     ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_recovery.cpp:191:21: warning: function 'run_reconnect' exceeds recommended size/complexity thresholds [readability-function-size]
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_recovery.cpp:191:21: note: 19 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_recovery.cpp:191:21: note: 14 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_recovery.cpp:191:21: note: 3 branches (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_recovery.cpp:213:21: warning: function 'keep_driver_restart' has cognitive complexity of 3 (threshold 0) [readability-function-cognitive-complexity]
+  213 | void StreamSession::keep_driver_restart(StartAttempt& attempt, const SyncedProfile& synced)
+      |                     ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_recovery.cpp:213:21: warning: function 'keep_driver_restart' exceeds recommended size/complexity thresholds [readability-function-size]
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_recovery.cpp:213:21: note: 24 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_recovery.cpp:213:21: note: 19 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_recovery.cpp:213:21: note: 3 branches (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_recovery.cpp:240:21: warning: function 'run_reconnect_fallback' has cognitive complexity of 1 (threshold 0) [readability-function-cognitive-complexity]
+  240 | void StreamSession::run_reconnect_fallback()
+      |                     ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_recovery.cpp:240:21: warning: function 'run_reconnect_fallback' exceeds recommended size/complexity thresholds [readability-function-size]
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_recovery.cpp:240:21: note: 9 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_recovery.cpp:240:21: note: 7 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_recovery.cpp:240:21: note: 1 branches (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_recovery.cpp:252:21: warning: function 'finish_recovery_start' has cognitive complexity of 5 (threshold 0) [readability-function-cognitive-complexity]
+  252 | void StreamSession::finish_recovery_start(const StartResult& result, bool reconnect)
+      |                     ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_recovery.cpp:252:21: warning: function 'finish_recovery_start' exceeds recommended size/complexity thresholds [readability-function-size]
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_recovery.cpp:252:21: note: 22 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_recovery.cpp:252:21: note: 16 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_recovery.cpp:252:21: note: 3 branches (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_recovery.cpp:277:21: warning: function 'enter_poll_state' has cognitive complexity of 1 (threshold 0) [readability-function-cognitive-complexity]
+  277 | void StreamSession::enter_poll_state(const Error& error)
+      |                     ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_recovery.cpp:277:21: warning: function 'enter_poll_state' exceeds recommended size/complexity thresholds [readability-function-size]
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_recovery.cpp:277:21: note: 3 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_recovery.cpp:277:21: note: 2 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_recovery.cpp:283:21: warning: function 'schedule_poll' exceeds recommended size/complexity thresholds [readability-function-size]
+  283 | void StreamSession::schedule_poll()
+      |                     ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_recovery.cpp:283:21: note: 2 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_recovery.cpp:283:21: note: 1 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_recovery.cpp:288:37: warning: function 'run_reconciliation_stop' has cognitive complexity of 1 (threshold 0) [readability-function-cognitive-complexity]
+  288 | std::optional<Error> StreamSession::run_reconciliation_stop()
+      |                                     ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_recovery.cpp:288:37: warning: function 'run_reconciliation_stop' exceeds recommended size/complexity thresholds [readability-function-size]
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_recovery.cpp:288:37: note: 9 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_recovery.cpp:288:37: note: 8 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_recovery.cpp:288:37: note: 1 branches (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_recovery.cpp:301:22: warning: function 'recover_from_stream_failure' has cognitive complexity of 6 (threshold 0) [readability-function-cognitive-complexity]
+  301 | Error StreamSession::recover_from_stream_failure(Error first)
+      |                      ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_recovery.cpp:301:22: warning: function 'recover_from_stream_failure' exceeds recommended size/complexity thresholds [readability-function-size]
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_recovery.cpp:301:22: note: 21 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_recovery.cpp:301:22: note: 16 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_recovery.cpp:301:22: note: 3 branches (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:26:37: warning: function 'silence_threshold' has cognitive complexity of 1 (threshold 0) [readability-function-cognitive-complexity]
+   26 | [[nodiscard]] SteadyClock::duration silence_threshold(double frame_rate_hz)
+      |                                     ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:26:37: warning: function 'silence_threshold' exceeds recommended size/complexity thresholds [readability-function-size]
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:26:37: note: 9 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:26:37: note: 6 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:26:37: note: 1 branches (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:54:21: warning: function 'run' has cognitive complexity of 2 (threshold 0) [readability-function-cognitive-complexity]
+   54 | void StreamSession::run(const AcquisitionController::WorkerInit& init)
+      |                     ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:54:21: warning: function 'run' exceeds recommended size/complexity thresholds [readability-function-size]
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:54:21: note: 9 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:54:21: note: 7 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:54:21: note: 2 branches (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:66:21: warning: function 'serve' has cognitive complexity of 12 (threshold 0) [readability-function-cognitive-complexity]
+   66 | void StreamSession::serve()
+      |                     ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:66:21: warning: function 'serve' exceeds recommended size/complexity thresholds [readability-function-size]
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:66:21: note: 23 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:66:21: note: 20 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:66:21: note: 6 branches (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:92:21: warning: function 'next_wake' has cognitive complexity of 3 (threshold 0) [readability-function-cognitive-complexity]
+   92 | auto StreamSession::next_wake() const -> TimePoint
+      |                     ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:92:21: warning: function 'next_wake' exceeds recommended size/complexity thresholds [readability-function-size]
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:92:21: note: 8 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:92:21: note: 8 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:92:21: note: 2 branches (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:103:21: warning: function 'run_due_work' has cognitive complexity of 13 (threshold 0) [readability-function-cognitive-complexity]
+  103 | void StreamSession::run_due_work()
+      |                     ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:103:21: warning: function 'run_due_work' exceeds recommended size/complexity thresholds [readability-function-size]
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:103:21: note: 29 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:103:21: note: 27 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:103:21: note: 8 branches (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:135:21: warning: function 'run_tick' has cognitive complexity of 6 (threshold 0) [readability-function-cognitive-complexity]
+  135 | void StreamSession::run_tick(TimePoint now)
+      |                     ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:135:21: warning: function 'run_tick' exceeds recommended size/complexity thresholds [readability-function-size]
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:135:21: note: 26 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:135:21: note: 15 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:135:21: note: 3 branches (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:164:21: warning: function 'stop_stream_to_idle' has cognitive complexity of 3 (threshold 0) [readability-function-cognitive-complexity]
+  164 | void StreamSession::stop_stream_to_idle()
+      |                     ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:164:21: warning: function 'stop_stream_to_idle' exceeds recommended size/complexity thresholds [readability-function-size]
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:164:21: note: 10 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:164:21: note: 9 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:164:21: note: 2 branches (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:177:21: warning: function 'frame_since_open' exceeds recommended size/complexity thresholds [readability-function-size]
+  177 | bool StreamSession::frame_since_open() const
+      |                     ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:177:21: note: 2 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:177:21: note: 1 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:182:21: warning: function 'confirm_stop' has cognitive complexity of 1 (threshold 0) [readability-function-cognitive-complexity]
+  182 | void StreamSession::confirm_stop()
+      |                     ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:182:21: warning: function 'confirm_stop' exceeds recommended size/complexity thresholds [readability-function-size]
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:182:21: note: 6 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:182:21: note: 4 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:182:21: note: 1 branches (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:191:21: warning: function 'run_shutdown_steps' has cognitive complexity of 1 (threshold 0) [readability-function-cognitive-complexity]
+  191 | void StreamSession::run_shutdown_steps()
+      |                     ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:191:21: warning: function 'run_shutdown_steps' exceeds recommended size/complexity thresholds [readability-function-size]
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:191:21: note: 12 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:191:21: note: 10 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:191:21: note: 1 branches (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:206:21: warning: function 'stop_for_shutdown' has cognitive complexity of 4 (threshold 0) [readability-function-cognitive-complexity]
+  206 | void StreamSession::stop_for_shutdown()
+      |                     ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:206:21: warning: function 'stop_for_shutdown' exceeds recommended size/complexity thresholds [readability-function-size]
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:206:21: note: 18 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:206:21: note: 16 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:206:21: note: 4 branches (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:227:21: warning: function 'handle_request' has cognitive complexity of 6 (threshold 0) [readability-function-cognitive-complexity]
+  227 | void StreamSession::handle_request(RequestState& request)
+      |                     ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:227:21: warning: function 'handle_request' exceeds recommended size/complexity thresholds [readability-function-size]
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:227:21: note: 44 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:227:21: note: 35 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:227:21: note: 6 branches (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:275:21: warning: function 'answer' has cognitive complexity of 1 (threshold 0) [readability-function-cognitive-complexity]
+  275 | void StreamSession::answer(RequestState& request, Expected<Feed> value) const
+      |                     ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:275:21: warning: function 'answer' exceeds recommended size/complexity thresholds [readability-function-size]
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:275:21: note: 6 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:275:21: note: 5 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:275:21: note: 1 branches (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:284:37: warning: function 'refuse' has cognitive complexity of 2 (threshold 0) [readability-function-cognitive-complexity]
+  284 | std::optional<Error> StreamSession::refuse(const RequestState& request) const
+      |                                     ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:284:37: warning: function 'refuse' exceeds recommended size/complexity thresholds [readability-function-size]
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:284:37: note: 19 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:284:37: note: 9 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:284:37: note: 2 branches (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:306:21: warning: function 'prepare_stream' has cognitive complexity of 3 (threshold 0) [readability-function-cognitive-complexity]
+  306 | auto StreamSession::prepare_stream(RequestState* request) -> StartResult
+      |                     ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:306:21: warning: function 'prepare_stream' exceeds recommended size/complexity thresholds [readability-function-size]
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:306:21: note: 10 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:306:21: note: 8 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:306:21: note: 2 branches (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:319:27: warning: function 'check_point' exceeds recommended size/complexity thresholds [readability-function-size]
+  319 | CheckPoint StreamSession::check_point(RequestState* request) const
+      |                           ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:319:27: note: 2 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:319:27: note: 1 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:324:21: warning: function 'fail_request' has cognitive complexity of 2 (threshold 0) [readability-function-cognitive-complexity]
+  324 | void StreamSession::fail_request(RequestState& request, StartFailure failure)
+      |                     ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:324:21: warning: function 'fail_request' exceeds recommended size/complexity thresholds [readability-function-size]
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:324:21: note: 6 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:324:21: note: 6 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:324:21: note: 2 branches (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:333:21: warning: function 'process_releases' has cognitive complexity of 2 (threshold 0) [readability-function-cognitive-complexity]
+  333 | void StreamSession::process_releases()
+      |                     ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:333:21: warning: function 'process_releases' exceeds recommended size/complexity thresholds [readability-function-size]
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:333:21: note: 8 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:333:21: note: 8 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:333:21: note: 2 branches (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:344:21: warning: function 'run_last_release' has cognitive complexity of 3 (threshold 0) [readability-function-cognitive-complexity]
+  344 | void StreamSession::run_last_release()
+      |                     ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:344:21: warning: function 'run_last_release' exceeds recommended size/complexity thresholds [readability-function-size]
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:344:21: note: 26 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:344:21: note: 14 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:344:21: note: 2 branches (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:373:22: warning: function 'wedged_error' exceeds recommended size/complexity thresholds [readability-function-size]
+  373 | Error StreamSession::wedged_error() const
+      |                      ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:373:22: note: 3 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:373:22: note: 2 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:379:21: warning: function 'apply_state' has cognitive complexity of 3 (threshold 0) [readability-function-cognitive-complexity]
+  379 | void StreamSession::apply_state(StreamState next)
+      |                     ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:379:21: warning: function 'apply_state' exceeds recommended size/complexity thresholds [readability-function-size]
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:379:21: note: 42 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:379:21: note: 27 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:379:21: note: 2 branches (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:424:21: warning: function 'set_state' exceeds recommended size/complexity thresholds [readability-function-size]
+  424 | void StreamSession::set_state(StreamState next)
+      |                     ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:424:21: note: 3 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:424:21: note: 2 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:430:21: warning: function 'publish_leases' exceeds recommended size/complexity thresholds [readability-function-size]
+  430 | void StreamSession::publish_leases()
+      |                     ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:430:21: note: 2 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp:430:21: note: 1 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session_helpers.hpp:23:27: warning: function 'camera_not_found' has cognitive complexity of 1 (threshold 0) [readability-function-cognitive-complexity]
+   23 | [[nodiscard]] inline bool camera_not_found(const Error& error) noexcept
+      |                           ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session_helpers.hpp:23:27: warning: function 'camera_not_found' exceeds recommended size/complexity thresholds [readability-function-size]
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session_helpers.hpp:23:27: note: 2 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session_helpers.hpp:23:27: note: 1 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session_helpers.hpp:30:39: warning: function 'clamped_after' has cognitive complexity of 1 (threshold 0) [readability-function-cognitive-complexity]
+   30 | [[nodiscard]] SteadyClock::time_point clamped_after(SteadyClock::time_point from,
+      |                                       ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session_helpers.hpp:30:39: warning: function 'clamped_after' exceeds recommended size/complexity thresholds [readability-function-size]
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session_helpers.hpp:30:39: note: 4 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session_helpers.hpp:30:39: note: 3 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_start.cpp:32:21: warning: function 'not_matched_error' exceeds recommended size/complexity thresholds [readability-function-size]
+   32 | [[nodiscard]] Error not_matched_error()
+      |                     ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_start.cpp:32:21: note: 6 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_start.cpp:32:21: note: 1 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_start.cpp:41:27: warning: function 'write_note' has cognitive complexity of 1 (threshold 0) [readability-function-cognitive-complexity]
+   41 | [[nodiscard]] std::string write_note(const acquisition_support::WriteReport& writes)
+      |                           ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_start.cpp:41:27: warning: function 'write_note' exceeds recommended size/complexity thresholds [readability-function-size]
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_start.cpp:41:27: note: 7 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_start.cpp:41:27: note: 4 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_start.cpp:41:27: note: 1 branches (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_start.cpp:53:21: warning: function 'stopped' exceeds recommended size/complexity thresholds [readability-function-size]
+   53 | auto StreamSession::stopped(CheckPoint by) -> std::unexpected<StartFailure>
+      |                     ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_start.cpp:53:21: note: 2 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_start.cpp:53:21: note: 1 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_start.cpp:58:21: warning: function 'failed' exceeds recommended size/complexity thresholds [readability-function-size]
+   58 | auto StreamSession::failed(Error error, FailureStage stage) -> std::unexpected<StartFailure>
+      |                     ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_start.cpp:58:21: note: 2 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_start.cpp:58:21: note: 1 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_start.cpp:63:21: warning: function 'run_start_sequence' has cognitive complexity of 1 (threshold 0) [readability-function-cognitive-complexity]
+   63 | auto StreamSession::run_start_sequence(RequestState* request) -> StartResult
+      |                     ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_start.cpp:63:21: warning: function 'run_start_sequence' exceeds recommended size/complexity thresholds [readability-function-size]
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_start.cpp:63:21: note: 7 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_start.cpp:63:21: note: 6 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_start.cpp:63:21: note: 1 branches (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_start.cpp:73:21: warning: function 'read_synced' has cognitive complexity of 1 (threshold 0) [readability-function-cognitive-complexity]
+   73 | auto StreamSession::read_synced(StartAttempt& attempt) -> StartStep<SyncedProfile>
+      |                     ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_start.cpp:73:21: warning: function 'read_synced' exceeds recommended size/complexity thresholds [readability-function-size]
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_start.cpp:73:21: note: 10 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_start.cpp:73:21: note: 10 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_start.cpp:73:21: note: 1 branches (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_start.cpp:86:21: warning: function 'finish_start_sequence' has cognitive complexity of 5 (threshold 0) [readability-function-cognitive-complexity]
+   86 | auto StreamSession::finish_start_sequence(StartAttempt& attempt, SyncedProfile synced)
+      |                     ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_start.cpp:86:21: warning: function 'finish_start_sequence' exceeds recommended size/complexity thresholds [readability-function-size]
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_start.cpp:86:21: note: 16 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_start.cpp:86:21: note: 16 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_start.cpp:86:21: note: 4 branches (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_start.cpp:106:21: warning: function 'correct_profile' has cognitive complexity of 7 (threshold 0) [readability-function-cognitive-complexity]
+  106 | auto StreamSession::correct_profile(StartAttempt& attempt, const SyncedProfile& first)
+      |                     ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_start.cpp:106:21: warning: function 'correct_profile' exceeds recommended size/complexity thresholds [readability-function-size]
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_start.cpp:106:21: note: 23 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_start.cpp:106:21: note: 20 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_start.cpp:106:21: note: 5 branches (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_start.cpp:133:21: warning: function 'check_final_reading' has cognitive complexity of 3 (threshold 0) [readability-function-cognitive-complexity]
+  133 | auto StreamSession::check_final_reading(StartAttempt& attempt, const SyncedProfile& synced)
+      |                     ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_start.cpp:133:21: warning: function 'check_final_reading' exceeds recommended size/complexity thresholds [readability-function-size]
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_start.cpp:133:21: note: 24 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_start.cpp:133:21: note: 11 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_start.cpp:133:21: note: 2 branches (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_start.cpp:161:21: warning: function 'wait_for_match' has cognitive complexity of 8 (threshold 0) [readability-function-cognitive-complexity]
+  161 | auto StreamSession::wait_for_match(StartAttempt& attempt) -> StartResult
+      |                     ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_start.cpp:161:21: warning: function 'wait_for_match' exceeds recommended size/complexity thresholds [readability-function-size]
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_start.cpp:161:21: note: 15 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_start.cpp:161:21: note: 14 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_start.cpp:161:21: note: 4 branches (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_start.cpp:179:21: warning: function 'open_and_start' has cognitive complexity of 3 (threshold 0) [readability-function-cognitive-complexity]
+  179 | auto StreamSession::open_and_start(StartAttempt& attempt, std::uint8_t significant_bits)
+      |                     ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_start.cpp:179:21: warning: function 'open_and_start' exceeds recommended size/complexity thresholds [readability-function-size]
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_start.cpp:179:21: note: 24 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_start.cpp:179:21: note: 18 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_start.cpp:179:21: note: 3 branches (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_start.cpp:207:21: warning: function 'pass_check' exceeds recommended size/complexity thresholds [readability-function-size]
+  207 | bool StreamSession::pass_check(StartAttempt& attempt) const
+      |                     ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_start.cpp:207:21: note: 3 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_start.cpp:207:21: note: 2 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_start.cpp:213:21: warning: function 'fail_start' has cognitive complexity of 2 (threshold 0) [readability-function-cognitive-complexity]
+  213 | auto StreamSession::fail_start(StartAttempt& attempt, Error error, FailureStage stage)
+      |                     ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_start.cpp:213:21: warning: function 'fail_start' exceeds recommended size/complexity thresholds [readability-function-size]
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_start.cpp:213:21: note: 7 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_start.cpp:213:21: note: 4 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_start.cpp:213:21: note: 1 branches (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_start.cpp:224:21: warning: function 'readback_failure' has cognitive complexity of 1 (threshold 0) [readability-function-cognitive-complexity]
+  224 | auto StreamSession::readback_failure(StartAttempt& attempt, ReadbackStop stop)
+      |                     ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_start.cpp:224:21: warning: function 'readback_failure' exceeds recommended size/complexity thresholds [readability-function-size]
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_start.cpp:224:21: note: 5 lines including whitespace and comments (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_start.cpp:224:21: note: 4 statements (threshold 0)
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_start.cpp:224:21: note: 1 branches (threshold 0)
+[1/5] Processing file /home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_controller.cpp.
+8203 warnings generated.
+[2/5] Processing file /home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/lease_link.cpp.
+15659 warnings generated.
+[3/5] Processing file /home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_recovery.cpp.
+23145 warnings generated.
+[4/5] Processing file /home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp.
+30877 warnings generated.
+[5/5] Processing file /home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_start.cpp.
+38599 warnings generated.

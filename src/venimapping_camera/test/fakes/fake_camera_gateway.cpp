@@ -194,6 +194,12 @@ std::vector<std::string> FakeCameraGateway::calls() const
   return calls_;
 }
 
+std::vector<std::chrono::steady_clock::time_point> FakeCameraGateway::call_times() const
+{
+  const std::lock_guard lock{mutex_};
+  return call_times_;
+}
+
 std::vector<std::thread::id> FakeCameraGateway::call_threads() const
 {
   const std::lock_guard lock{mutex_};
@@ -210,6 +216,7 @@ void FakeCameraGateway::note(std::string entry)
 {
   {
     const std::lock_guard lock{mutex_};
+    call_times_.push_back(std::chrono::steady_clock::now());
     calls_.push_back(std::move(entry));
     call_threads_.push_back(std::this_thread::get_id());
   }
@@ -241,6 +248,7 @@ std::optional<ScriptedResult> FakeCameraGateway::begin_call(GatewayMethod method
   std::chrono::milliseconds pause{0};
   {
     const std::lock_guard lock{mutex_};
+    call_times_.push_back(std::chrono::steady_clock::now());
     calls_.push_back(std::move(entry));
     call_threads_.push_back(std::this_thread::get_id());
     if (bound_thread_ != std::thread::id{} && bound_thread_ != std::this_thread::get_id()) {

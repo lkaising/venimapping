@@ -1,0 +1,19 @@
+Dumping quality_value_kLifecycleRuns:
+VarDecl 0x7b365f6c94d8 <probe_3.cpp:3:1, col:47> col:16 quality_value_kLifecycleRuns 'const int' constexpr cinit
+|-value: Int 3
+`-ImplicitCastExpr 0x7b365f6c9640 <col:47> 'int' <LValueToRValue>
+  `-DeclRefExpr 0x7b365f6c9620 <col:47> 'const int' lvalue Var 0x7b365ff33db8 'kLifecycleRuns' 'const int' non_odr_use_constant
+
+Dumping quality_value_kDestroyRuns:
+VarDecl 0x7b365f6c96d8 <probe_3.cpp:4:1, col:45> col:16 quality_value_kDestroyRuns 'const int' constexpr cinit
+|-value: Int 1000
+`-ImplicitCastExpr 0x7b365f6c9840 <col:45> 'int' <LValueToRValue>
+  `-DeclRefExpr 0x7b365f6c9820 <col:45> 'const int' lvalue Var 0x7b365ff33f68 'kDestroyRuns' 'const int' non_odr_use_constant
+
+Dumping quality_value_kNoStopWindow:
+VarDecl 0x7b365f6c98d8 <probe_3.cpp:5:1, col:46> col:16 quality_value_kNoStopWindow 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>' constexpr cinit
+|-value: Struct
+| `-field: Int 300
+`-CXXConstructExpr 0x7b365f6cb500 <col:46> 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>' 'void (const duration<long, ratio<1, 1000>> &) noexcept'
+  `-DeclRefExpr 0x7b365f6c9940 <col:46> 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>' lvalue Var 0x7b365ff340b0 'kNoStopWindow' 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>'
+

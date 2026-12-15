@@ -1,0 +1,156 @@
+/usr/bin/clang-tidy-20 -header-filter=venimapping_camera -export-fixes /tmp/tmp1k13z8su/tmpkoo98h90.yaml -p=/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/build/venimapping_camera -quiet /home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/src/gtest_main.cc
+/usr/bin/clang-tidy-20 -header-filter=venimapping_camera -export-fixes /tmp/tmp1k13z8su/tmpmwvskni7.yaml -p=/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/build/venimapping_camera -quiet /home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/src/gtest-all.cc
+1 warning generated.
+/usr/bin/clang-tidy-20 -header-filter=venimapping_camera -export-fixes /tmp/tmp1k13z8su/tmpktsmk2yp.yaml -p=/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/build/venimapping_camera -quiet /home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/frame_support/frame_fanout.cpp
+46102 warnings generated.
+/usr/bin/clang-tidy-20 -header-filter=venimapping_camera -export-fixes /tmp/tmp1k13z8su/tmpjjuzpmjn.yaml -p=/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/build/venimapping_camera -quiet /home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/lease_link.cpp
+50432 warnings generated.
+/usr/bin/clang-tidy-20 -header-filter=venimapping_camera -export-fixes /tmp/tmp1k13z8su/tmpdof09o_u.yaml -p=/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/build/venimapping_camera -quiet /home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/image_frame.cpp
+35102 warnings generated.
+/usr/bin/clang-tidy-20 -header-filter=venimapping_camera -export-fixes /tmp/tmp1k13z8su/tmpklglozpr.yaml -p=/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/build/venimapping_camera -quiet /home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/test/frame_fanout_test.cpp
+55260 warnings generated.
+/usr/bin/clang-tidy-20 -header-filter=venimapping_camera -export-fixes /tmp/tmp1k13z8su/tmp2jl72il8.yaml -p=/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/build/venimapping_camera -quiet /home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/gateway_support/gateway_errors.cpp
+16111 warnings generated.
+/usr/bin/clang-tidy-20 -header-filter=venimapping_camera -export-fixes /tmp/tmp1k13z8su/tmp9ga0p3av.yaml -p=/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/build/venimapping_camera -quiet /home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/test/image_frame_test.cpp
+48740 warnings generated.
+/usr/bin/clang-tidy-20 -header-filter=venimapping_camera -export-fixes /tmp/tmp1k13z8su/tmpxqpp0ads.yaml -p=/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/build/venimapping_camera -quiet /home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/test/acquisition_error_test.cpp
+47636 warnings generated.
+/usr/bin/clang-tidy-20 -header-filter=venimapping_camera -export-fixes /tmp/tmp1k13z8su/tmpbue8shna.yaml -p=/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/build/venimapping_camera -quiet /home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/control_block.cpp
+50627 warnings generated.
+/usr/bin/clang-tidy-20 -header-filter=venimapping_camera -export-fixes /tmp/tmp1k13z8su/tmpz0awm_0d.yaml -p=/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/build/venimapping_camera -quiet /home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_start.cpp
+53825 warnings generated.
+/usr/bin/clang-tidy-20 -header-filter=venimapping_camera -export-fixes /tmp/tmp1k13z8su/tmp72d_tqzl.yaml -p=/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/build/venimapping_camera -quiet /home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/test/controller_leases_deadlines_test.cpp
+57979 warnings generated.
+/usr/bin/clang-tidy-20 -header-filter=venimapping_camera -export-fixes /tmp/tmp1k13z8su/tmp0s7i78af.yaml -p=/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/build/venimapping_camera -quiet /home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/gateway_support/vimbax_response_conversion.cpp
+39812 warnings generated.
+/usr/bin/clang-tidy-20 -header-filter=venimapping_camera -export-fixes /tmp/tmp1k13z8su/tmpidi7n6ly.yaml -p=/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/build/venimapping_camera -quiet /home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_recovery.cpp
+50608 warnings generated.
+/usr/bin/clang-tidy-20 -header-filter=venimapping_camera -export-fixes /tmp/tmp1k13z8su/tmpuck_rm1u.yaml -p=/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/build/venimapping_camera -quiet /home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_controller.cpp
+60373 warnings generated.
+/usr/bin/clang-tidy-20 -header-filter=venimapping_camera -export-fixes /tmp/tmp1k13z8su/tmpfosmengn.yaml -p=/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/build/venimapping_camera -quiet /home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/stream_session.cpp
+53751 warnings generated.
+/usr/bin/clang-tidy-20 -header-filter=venimapping_camera -export-fixes /tmp/tmp1k13z8su/tmpghnvirwo.yaml -p=/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/build/venimapping_camera -quiet /home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/test/controller_recovery_test.cpp
+58244 warnings generated.
+/usr/bin/clang-tidy-20 -header-filter=venimapping_camera -export-fixes /tmp/tmp1k13z8su/tmp1fekurt9.yaml -p=/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/build/venimapping_camera -quiet /home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/test/controller_start_sequence_test.cpp
+60895 warnings generated.
+/usr/bin/clang-tidy-20 -header-filter=venimapping_camera -export-fixes /tmp/tmp1k13z8su/tmppib8sh8z.yaml -p=/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/build/venimapping_camera -quiet /home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/acquisition_support/profile_readback.cpp
+47691 warnings generated.
+/usr/bin/clang-tidy-20 -header-filter=venimapping_camera -export-fixes /tmp/tmp1k13z8su/tmpb003u7n8.yaml -p=/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/build/venimapping_camera -quiet /home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/test/controller_test_support.cpp
+61082 warnings generated.
+122164 warnings generated.
+/usr/bin/clang-tidy-20 -header-filter=venimapping_camera -export-fixes /tmp/tmp1k13z8su/tmp4elixt3r.yaml -p=/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/build/venimapping_camera -quiet /home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/test/controller_lifecycle_test.cpp
+59125 warnings generated.
+/usr/bin/clang-tidy-20 -header-filter=venimapping_camera -export-fixes /tmp/tmp1k13z8su/tmperh6cn8j.yaml -p=/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/build/venimapping_camera -quiet /home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/test/fakes/test_clock.cpp
+45664 warnings generated.
+91328 warnings generated.
+136992 warnings generated.
+/usr/bin/clang-tidy-20 -header-filter=venimapping_camera -export-fixes /tmp/tmp1k13z8su/tmpqcfmx3x_.yaml -p=/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/build/venimapping_camera -quiet /home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/gateway_support/vimbax_service_calls.cpp
+71818 warnings generated.
+/usr/bin/clang-tidy-20 -header-filter=venimapping_camera -export-fixes /tmp/tmp1k13z8su/tmppyy0jgzm.yaml -p=/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/build/venimapping_camera -quiet /home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/test/fakes/fake_frame_source.cpp
+55921 warnings generated.
+111842 warnings generated.
+/usr/bin/clang-tidy-20 -header-filter=venimapping_camera -export-fixes /tmp/tmp1k13z8su/tmp4e1mtchs.yaml -p=/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/build/venimapping_camera -quiet /home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/vimbax_frame_source.cpp
+76317 warnings generated.
+/usr/bin/clang-tidy-20 -header-filter=venimapping_camera -export-fixes /tmp/tmp1k13z8su/tmpzeobm633.yaml -p=/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/build/venimapping_camera -quiet /home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/test/vimbax_frame_source_test.cpp
+80837 warnings generated.
+/usr/bin/clang-tidy-20 -header-filter=venimapping_camera -export-fixes /tmp/tmp1k13z8su/tmpjvqokqam.yaml -p=/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/build/venimapping_camera -quiet /home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/test/fakes/fake_camera_gateway.cpp
+57579 warnings generated.
+115158 warnings generated.
+/usr/bin/clang-tidy-20 -header-filter=venimapping_camera -export-fixes /tmp/tmp1k13z8su/tmp86hba8eg.yaml -p=/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/build/venimapping_camera -quiet /home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/probes/camera_gateway_probe.cpp
+82267 warnings generated.
+/usr/bin/clang-tidy-20 -header-filter=venimapping_camera -export-fixes /tmp/tmp1k13z8su/tmp919itqwg.yaml -p=/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/build/venimapping_camera -quiet /home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/test/acquisition_controller_stress_test.cpp
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/test/acquisition_controller_stress_test.cpp:953:7: warning: use designated initializer list to initialize 'ScriptedFault' [modernize-use-designated-initializers]
+  953 |       {GatewayMethod::kStreamStart, driver_fail(fakes::kVmbErrorInternalFault), {}},
+      |       ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+      |        .method=                     .result=                                    .feature=
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/test/acquisition_controller_stress_test.cpp:943:3: note: aggregate type is defined here
+  943 |   struct ScriptedFault {
+      |   ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/test/acquisition_controller_stress_test.cpp:954:7: warning: use designated initializer list to initialize 'ScriptedFault' [modernize-use-designated-initializers]
+  954 |       {GatewayMethod::kStreamStart, driver_fail(fakes::kVmbErrorNotFound), {}},
+      |       ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+      |        .method=                     .result=                               .feature=
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/test/acquisition_controller_stress_test.cpp:943:3: note: aggregate type is defined here
+  943 |   struct ScriptedFault {
+      |   ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/test/acquisition_controller_stress_test.cpp:955:7: warning: use designated initializer list to initialize 'ScriptedFault' [modernize-use-designated-initializers]
+  955 |       {GatewayMethod::kStreamStart, driver_fail(fakes::kVmbErrorInvalidCall), {}},
+      |       ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+      |        .method=                     .result=                                  .feature=
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/test/acquisition_controller_stress_test.cpp:943:3: note: aggregate type is defined here
+  943 |   struct ScriptedFault {
+      |   ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/test/acquisition_controller_stress_test.cpp:956:7: warning: use designated initializer list to initialize 'ScriptedFault' [modernize-use-designated-initializers]
+  956 |       {GatewayMethod::kStreamStart, ScriptedResult::fail_applied(fake_gateway_timeout()), {}},
+      |       ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+      |        .method=                     .result=                                              .feature=
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/test/acquisition_controller_stress_test.cpp:943:3: note: aggregate type is defined here
+  943 |   struct ScriptedFault {
+      |   ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/test/acquisition_controller_stress_test.cpp:957:7: warning: use designated initializer list to initialize 'ScriptedFault' [modernize-use-designated-initializers]
+  957 |       {GatewayMethod::kStreamStop, timeout_fail, {}},
+      |       ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+      |        .method=                    .result=      .feature=
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/test/acquisition_controller_stress_test.cpp:943:3: note: aggregate type is defined here
+  943 |   struct ScriptedFault {
+      |   ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/test/acquisition_controller_stress_test.cpp:958:7: warning: use designated initializer list to initialize 'ScriptedFault' [modernize-use-designated-initializers]
+  958 |       {GatewayMethod::kStreamStop, driver_fail(fakes::kVmbErrorNotFound), {}},
+      |       ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+      |        .method=                    .result=                               .feature=
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/test/acquisition_controller_stress_test.cpp:943:3: note: aggregate type is defined here
+  943 |   struct ScriptedFault {
+      |   ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/test/acquisition_controller_stress_test.cpp:959:7: warning: use designated initializer list to initialize 'ScriptedFault' [modernize-use-designated-initializers]
+  959 |       {GatewayMethod::kStreamStop, driver_fail(fakes::kVmbErrorInternalFault), {}},
+      |       ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+      |        .method=                    .result=                                    .feature=
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/test/acquisition_controller_stress_test.cpp:943:3: note: aggregate type is defined here
+  943 |   struct ScriptedFault {
+      |   ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/test/acquisition_controller_stress_test.cpp:960:7: warning: use designated initializer list to initialize 'ScriptedFault' [modernize-use-designated-initializers]
+  960 |       {GatewayMethod::kFeatureEnumGet, timeout_fail, "PixelFormat"},
+      |       ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+      |        .method=                        .result=      .feature=
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/test/acquisition_controller_stress_test.cpp:943:3: note: aggregate type is defined here
+  943 |   struct ScriptedFault {
+      |   ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/test/acquisition_controller_stress_test.cpp:961:7: warning: use designated initializer list to initialize 'ScriptedFault' [modernize-use-designated-initializers]
+  961 |       {GatewayMethod::kFeatureEnumGet, driver_fail(fakes::kVmbErrorNotFound), "PixelFormat"},
+      |       ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+      |        .method=                        .result=                               .feature=
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/test/acquisition_controller_stress_test.cpp:943:3: note: aggregate type is defined here
+  943 |   struct ScriptedFault {
+      |   ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/test/acquisition_controller_stress_test.cpp:962:7: warning: use designated initializer list to initialize 'ScriptedFault' [modernize-use-designated-initializers]
+  962 |       {GatewayMethod::kConnectionStatus, ScriptedResult::returns(false), {}},
+      |       ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+      |        .method=                          .result=                        .feature=
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/test/acquisition_controller_stress_test.cpp:943:3: note: aggregate type is defined here
+  943 |   struct ScriptedFault {
+      |   ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/test/acquisition_controller_stress_test.cpp:963:7: warning: use designated initializer list to initialize 'ScriptedFault' [modernize-use-designated-initializers]
+  963 |       {GatewayMethod::kConnectionStatus, driver_fail(fakes::kVmbErrorNotFound), {}},
+      |       ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+      |        .method=                          .result=                               .feature=
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/test/acquisition_controller_stress_test.cpp:943:3: note: aggregate type is defined here
+  943 |   struct ScriptedFault {
+      |   ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/test/acquisition_controller_stress_test.cpp:964:7: warning: use designated initializer list to initialize 'ScriptedFault' [modernize-use-designated-initializers]
+  964 |       {GatewayMethod::kConnectionStatus, timeout_fail, {}},
+      |       ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+      |        .method=                          .result=      .feature=
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/test/acquisition_controller_stress_test.cpp:943:3: note: aggregate type is defined here
+  943 |   struct ScriptedFault {
+      |   ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/test/acquisition_controller_stress_test.cpp:965:7: warning: use designated initializer list to initialize 'ScriptedFault' [modernize-use-designated-initializers]
+  965 |       {GatewayMethod::kConnectionStatus, ScriptedResult::returns(true), {}},
+      |       ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+      |        .method=                          .result=                       .feature=
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/test/acquisition_controller_stress_test.cpp:943:3: note: aggregate type is defined here
+  943 |   struct ScriptedFault {
+      |   ^
+73791 warnings generated.
+/usr/bin/clang-tidy-20 -header-filter=venimapping_camera -export-fixes /tmp/tmp1k13z8su/tmppptowz89.yaml -p=/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/build/venimapping_camera -quiet /home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/src/vimbax_camera_gateway.cpp
+94289 warnings generated.
+Writing fixes to /home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/build/venimapping_camera/tidy/fixes.yaml ...

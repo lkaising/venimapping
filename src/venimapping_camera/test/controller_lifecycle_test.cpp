@@ -17,12 +17,6 @@ using namespace std::chrono_literals;
 
 #if defined(__SANITIZE_THREAD__) || defined(__SANITIZE_ADDRESS__)
 constexpr bool kSanitizedBuild = true;
-#elif defined(__has_feature)
-#if __has_feature(thread_sanitizer) || __has_feature(address_sanitizer)
-constexpr bool kSanitizedBuild = true;
-#else
-constexpr bool kSanitizedBuild = false;
-#endif
 #else
 constexpr bool kSanitizedBuild = false;
 #endif
@@ -30,6 +24,7 @@ constexpr bool kSanitizedBuild = false;
 // Section 11 uses 20 sanitizer runs for rare join orders and three plain runs for speed.
 constexpr int kLifecycleRuns = kSanitizedBuild ? 20 : 3;
 constexpr int kDestroyRuns = 1000;
+constexpr std::chrono::milliseconds kNoStopWindow{300};
 
 [[nodiscard]] bool wait_for_queued_requests(const AcquisitionController& controller,
                                             std::size_t count)
@@ -47,7 +42,7 @@ constexpr int kDestroyRuns = 1000;
 
 TEST_F(Controller, QueuedBeforeStart)
 {
-  std::optional<Expected<Feed>> result;
+  PendingResult<Feed> result;
   std::atomic<bool> returned{false};
   LimitedThread caller{[&] {
     result.emplace(rig_.open());
@@ -69,7 +64,7 @@ TEST_F(Controller, QueuedBeforeStart)
 
 TEST_F(Controller, InitFailure)
 {
-  std::optional<Expected<Feed>> queued;
+  PendingResult<Feed> queued;
   LimitedThread caller{[&] { queued.emplace(rig_.open()); }};
   ASSERT_TRUE(wait_for_queued_requests(*rig_.controller, 1U));
 
@@ -90,7 +85,7 @@ TEST_F(Controller, InitFailure)
 TEST_F(Controller, ShutdownFromInit)
 {
   AcquisitionController& controller = *rig_.controller;
-  std::optional<Expected<void>> started;
+  PendingResult<void> started;
 
   const auto began = SteadyClock::now();
   LimitedThread caller{[&] {
@@ -111,19 +106,19 @@ TEST_F(Controller, ShutdownBeforeStart)
 {
   struct Waiter {
     std::atomic<bool> returned{false};
-    std::optional<Expected<Feed>> result;
+    PendingResult<Feed> result;
     SteadyClock::time_point returned_at;
   };
   Waiter first;
   Waiter second;
-  const auto wait_in = [this](Waiter& waiter) {
+  const auto open_before_start = [this](Waiter& waiter) {
     auto result = rig_.open(FeedOptions{.deadline = 2000ms});
     waiter.returned_at = SteadyClock::now();
     waiter.result.emplace(std::move(result));
     waiter.returned.store(true);
   };
-  LimitedThread first_caller{[&] { wait_in(first); }};
-  LimitedThread second_caller{[&] { wait_in(second); }};
+  LimitedThread first_caller{[&] { open_before_start(first); }};
+  LimitedThread second_caller{[&] { open_before_start(second); }};
   ASSERT_TRUE(wait_for_queued_requests(*rig_.controller, 2U));
   EXPECT_FALSE(first.returned.load()) << "the first caller returned before shutdown";
   EXPECT_FALSE(second.returned.load()) << "the second caller returned before shutdown";
@@ -141,13 +136,7 @@ TEST_F(Controller, ShutdownBeforeStart)
   EXPECT_TRUE(rig_.gateway.calls().empty());
   EXPECT_EQ(rig_.source.subscriptions_opened(), 0U);
 
-  std::atomic<bool> init_ran{false};
-  const auto started = rig_.controller->start([&init_ran] {
-    init_ran.store(true);
-    return Expected<void>{};
-  });
-  EXPECT_TRUE(is_code(started, AcquisitionCode::kFeedClosed)) << describe(started);
-  EXPECT_FALSE(init_ran.load());
+  expect_start_refused(*rig_.controller, AcquisitionCode::kFeedClosed);
 }
 
 void run_start_shutdown_overlap()
@@ -162,7 +151,7 @@ void run_start_shutdown_overlap()
   bool exited_at_c = false;
   Gate init_entered;
   Gate init_release;
-  std::optional<Expected<void>> started;
+  PendingResult<void> started;
 
   LimitedThread thread_a{[&] {
     started.emplace(controller.start([&] {
@@ -205,7 +194,6 @@ TEST_F(Controller, StartShutdownOverlap)
 
 void run_init_failure_with_shutdown()
 {
-  // Declared before the rig, so it outlives a worker that exits in the rig destructor.
   std::atomic<bool> exited{false};
   Rig rig;
   ASSERT_NE(rig.controller, nullptr);
@@ -214,8 +202,8 @@ void run_init_failure_with_shutdown()
   bool exited_at_b = false;
   bool exited_at_c = false;
   Gate init_entered;
-  Gate gate;
-  std::optional<Expected<void>> started;
+  Gate init_release;
+  PendingResult<void> started;
   const Error init_error = fake_gateway_timeout();
 
   const auto began = SteadyClock::now();
@@ -223,7 +211,7 @@ void run_init_failure_with_shutdown()
     started.emplace(controller.start([&]() -> Expected<void> {
       WorkerExitMark::arm(&exited, 100ms);
       init_entered.open();
-      gate.pass(1000ms, "the init gate did not open");
+      init_release.pass(1000ms, "the init gate did not open");
       return std::unexpected(init_error);
     }));
     exited_at_a = exited.load();
@@ -235,7 +223,7 @@ void run_init_failure_with_shutdown()
   }};
   // Observing kShutDown here means B owns the join.
   EXPECT_TRUE(wait_for_shut_down(controller, 1000ms));
-  gate.open();
+  init_release.open();
 
   thread_a.join_within(kWaitLimit, "start");
   ASSERT_TRUE(started.has_value());
@@ -266,14 +254,13 @@ TEST_F(Controller, InitFailureWithShutdown)
 
 void run_shutdown_from_init_with_waiter()
 {
-  // Declared before the rig, so it outlives a worker that exits in the rig destructor.
   std::atomic<bool> exited{false};
   Rig rig;
   ASSERT_NE(rig.controller, nullptr);
   AcquisitionController& controller = *rig.controller;
   bool exited_at_a = false;
   bool exited_at_b = false;
-  std::optional<Expected<void>> started;
+  PendingResult<void> started;
   rig.gateway.delay(GatewayMethod::kStreamStop, 100ms);
 
   LimitedThread thread_a{[&] {
@@ -312,7 +299,6 @@ TEST_F(Controller, ShutdownFromInitWithWaiter)
 
 void run_shutdown_joined_before_start_reads()
 {
-  // Declared before the rig, so it outlives a worker that exits in the rig destructor.
   std::atomic<bool> exited{false};
   Rig rig;
   ASSERT_NE(rig.controller, nullptr);
@@ -320,7 +306,7 @@ void run_shutdown_joined_before_start_reads()
   std::atomic<bool> hook_ran{false};
   std::atomic<bool> start_returned{false};
   Gate gate;
-  std::optional<Expected<void>> started;
+  PendingResult<void> started;
   SteadyClock::time_point start_returned_at;
 
   ControllerTestAccess::set_before_init_wait(controller, [&] {
@@ -354,15 +340,9 @@ void run_shutdown_joined_before_start_reads()
   EXPECT_LT(start_returned_at - gate_opened_at, kStartAfterGate);
   EXPECT_TRUE(is_code(started, AcquisitionCode::kFeedClosed));
 
-  EXPECT_EQ(rig.gateway_calls(), std::vector<std::string>{"stream_stop"});
-  EXPECT_TRUE(is_code(controller.feed_open(FeedOptions{}), AcquisitionCode::kFeedClosed));
-  std::atomic<bool> second_init_ran{false};
-  const auto second = controller.start([&second_init_ran] {
-    second_init_ran.store(true);
-    return Expected<void>{};
-  });
-  EXPECT_TRUE(is_code(second, AcquisitionCode::kFeedClosed)) << describe(second);
-  EXPECT_FALSE(second_init_ran.load());
+  EXPECT_EQ(rig.gateway_calls(), CallLog{"stream_stop"});
+  EXPECT_TRUE(is_code(rig.open(), AcquisitionCode::kFeedClosed));
+  expect_start_refused(controller, AcquisitionCode::kFeedClosed);
 }
 
 TEST_F(Controller, ShutdownJoinedBeforeStartReads)
@@ -376,7 +356,7 @@ TEST_F(Controller, ShutdownJoinedBeforeStartReads)
 TEST_F(Controller, Shutdown)
 {
   std::thread::id worker_thread;
-  const auto started = start_recording_thread(*rig_.controller, worker_thread);
+  const auto started = start_recording_thread(rig_, worker_thread);
   ASSERT_TRUE(started.has_value()) << describe(started);
   auto feed = rig_.open();
   ASSERT_TRUE(feed.has_value()) << describe(feed);
@@ -436,11 +416,10 @@ TEST_F(Controller, DestroyWithPendingRequest)
   ASSERT_TRUE(rig_.start());
   AcquisitionController* const controller = rig_.controller.get();
 
-  std::optional<Expected<Feed>> result;
+  PendingResult<Feed> result;
   LimitedThread caller{[&] { result.emplace(controller->feed_open(FeedOptions{})); }};
-  // The stream_start entry places this caller inside feed_open.
+  // Before reset, prove entry to feed_open or join the raw-pointer caller.
   if (!rig_.gateway.wait_for_call("stream_start", kWaitLimit)) {
-    // The caller holds a raw pointer, so the controller must outlive it.
     start_gate->open();
     caller.join_within(FeedOptions{}.deadline + kWaitLimit, "feed_open");
     FAIL() << "the request did not reach stream_start";
@@ -522,18 +501,14 @@ TEST_F(Controller, FeedMoveAssignIntoLive)
       << "the move assignment did not release the live lease";
   EXPECT_EQ(rig_.status().leases, 0U);
   EXPECT_EQ(count_entry(rig_.gateway_calls(), "stream_stop"), 2U);
-  LimitedThread stopper{[this] { rig_.controller->shutdown(); }};
-  stopper.join_within(kWaitLimit, "shutdown");
+  shutdown_within_limit(*rig_.controller);
   EXPECT_TRUE(is_code(feed_b->try_take(), AcquisitionCode::kFeedClosed));
   EXPECT_TRUE(is_code(feed_a->try_take(), AcquisitionCode::kFeedClosed));
 }
 
 TEST_F(Controller, FeedCloseThenDestroy)
 {
-  constexpr std::chrono::milliseconds kNoStopWindow{300};
-  // At 5 Hz the 1000 ms silence threshold outlasts the 300 ms window, so no stall cycle stops.
-  Rig rig{options_at_rate(kSlowRateHz)};
-  rig.gateway.set_float("AcquisitionFrameRate", kSlowRateHz);
+  Rig rig{kSlowRateHz};
   ASSERT_TRUE(rig.start());
   auto opened = rig.open();
   ASSERT_TRUE(opened.has_value()) << describe(opened);
@@ -542,9 +517,8 @@ TEST_F(Controller, FeedCloseThenDestroy)
   ASSERT_TRUE(rig.source.wait_for_take_calls(1, 1, 1000ms)) << "the get_image did not take";
 
   feed->close();
-  // The worker clears the pending release before the destructor runs, so a second
-  // release from the destructor cannot merge into the first wake.
-  ASSERT_TRUE(wait_for([&rig] { return rig.status().leases == 1U; }));
+  // Wait for the first release so a destructor release needs a separate wake.
+  ASSERT_TRUE(wait_for_leases(rig, 1U));
   feed.reset();
   std::this_thread::sleep_for(kNoStopWindow);
   EXPECT_EQ(rig.status().leases, 1U) << "the destructor released the get_image lease";
@@ -555,10 +529,10 @@ TEST_F(Controller, FeedCloseThenDestroy)
   image.join_within(kWaitLimit, "the get_image");
   ASSERT_TRUE(image.result().has_value());
   ASSERT_TRUE(image.result()->has_value()) << describe(*image.result());
-  EXPECT_EQ(image_seq(image.result()), injected);
+  EXPECT_EQ((*image.result())->receive_seq(), injected);
 
   ASSERT_TRUE(rig.gateway.wait_for_call("stream_stop", kWaitLimit));
-  EXPECT_TRUE(wait_for([&rig] { return rig.status().leases == 0U; }));
+  EXPECT_TRUE(wait_for_leases(rig, 0U));
 }
 
 }  // namespace

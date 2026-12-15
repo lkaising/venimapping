@@ -365,3 +365,365 @@ def test_audit_environment_leaves_out_the_worktree(tmp_path):
     clean, dropped = statics.audit_environment(env, work)
     assert dropped == ["CMAKE_PREFIX_PATH", "PWD"]
     assert clean == {"PATH": "/usr/bin", "HOME": "/home/u"}
+
+
+# --- Bounded output-check retries ---------------------------------------------
+
+
+def make_agent_runner(
+    tmp_path: Path,
+    *,
+    output_retries: int | None = None,
+    writes: list[str] | None = None,
+    check_outputs=None,
+    repo_head: str = "head-1",
+    changed_in_git: str = "",
+):
+    """Builds a minimal Runner able to execute an agent stage with fake invoke."""
+    worktree = tmp_path / "wt"
+    (worktree / "prompts").mkdir(parents=True)
+    (worktree / "prompts" / "common.md").write_text("Common role.\n")
+    (worktree / "prompts" / "task.md").write_text("Do the task.\n")
+    for rel in writes or []:
+        path = worktree / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(f"original {rel}\n")
+
+    kinds = {
+        "a": {
+            "tool": "claude",
+            "account": "work",
+            "prompt": "task.md",
+            "writes": list(writes or []),
+            "outputs": ["out/record.json", "out/notes.md"],
+            "commit": "docs(test): record stage",
+            **({"check_outputs": check_outputs} if check_outputs else {}),
+        }
+    }
+    extra_settings = (
+        {"output_retries": output_retries} if output_retries is not None else {}
+    )
+    run = make_runner(
+        kinds,
+        settings={
+            "driver_source": str(tmp_path / "driver"),
+            "read_roots": [],
+            **extra_settings,
+        },
+    )
+    run.worktree = worktree
+    run.run_dir = tmp_path / "run"
+    run.run_dir.mkdir(parents=True)
+    run.step.home = worktree
+    run.step.references = []
+    run.repo = SimpleNamespace(
+        head=lambda: repo_head,
+        git=lambda *args: changed_in_git,
+    )
+    guard = {
+        "worktree_head": repo_head,
+        "worktree_status": "",
+        "driver_head": "d",
+        "driver_status": "",
+    }
+    run.guard_snapshot = lambda: dict(guard)
+    run.imported: list[dict] = []
+
+    def fake_import(stage):
+        stage["status"] = "done"
+        run.imported.append(stage["attempts"][-1])
+
+    run.import_stage = fake_import
+    return run
+
+
+def test_output_retries_defaults_to_zero_and_stops_on_first_failure(tmp_path):
+    def check(run, stage, attempt, out_dir):
+        data = json.loads((out_dir / "out/record.json").read_text())
+        return ["r1-1: change is shorter than 30 characters"] if data["bad"] else []
+
+    run = make_agent_runner(tmp_path, check_outputs=check)
+    seen_prompts: list[str] = []
+
+    def fake_invoke(stage, attempt, prompt, attempt_dir, out_dir):
+        seen_prompts.append(prompt)
+        assert not (out_dir / "out/record.json").exists()
+        (out_dir / "out").mkdir(parents=True, exist_ok=True)
+        (out_dir / "out/record.json").write_text(json.dumps({"bad": True}))
+        (out_dir / "out/notes.md").write_text("notes\n")
+        return "ok", ""
+
+    run.invoke = fake_invoke
+    stage = run.state["stages"]["a"]
+    with pytest.raises(Stop, match="r1-1: change is shorter than 30 characters"):
+        run.execute(stage)
+    assert stage["status"] == "failed"
+    assert len(stage["attempts"]) == 1
+    assert run.output_retries() == 0
+
+    # With output_retries=0, resuming does not seed prior files or add retry text.
+    run.recover()
+    with pytest.raises(Stop):
+        run.execute(stage)
+    assert "## Output check retry" not in seen_prompts[-1]
+
+
+def test_output_retry_seeds_prior_files_and_passes_feedback_on_second_attempt(tmp_path):
+    def check(run, stage, attempt, out_dir):
+        data = json.loads((out_dir / "out/record.json").read_text())
+        if len(data["change"]) < 30:
+            return ["r1-11: change is missing or shorter than 30 characters"]
+        return []
+
+    run = make_agent_runner(
+        tmp_path, output_retries=1, writes=["src/a.cpp"], check_outputs=check
+    )
+    prompts: list[str] = []
+
+    def fake_invoke(stage, attempt, prompt, attempt_dir, out_dir):
+        prompts.append(prompt)
+        (out_dir / "out").mkdir(parents=True, exist_ok=True)
+        if attempt["n"] == 1:
+            assert "## Output check retry" not in prompt
+            (out_dir / "src/a.cpp").write_text("edited by attempt 1\n")
+            (out_dir / "out/record.json").write_text(
+                json.dumps({"change": "Delete lines 51 and 52.", "keep": 37})
+            )
+            (out_dir / "out/notes.md").write_text("all 37 findings\n")
+        else:
+            assert "## Output check retry (read this first)" in prompt
+            assert "r1-11: change is missing or shorter than 30 characters" in prompt
+            assert (out_dir / "src/a.cpp").read_text() == "edited by attempt 1\n"
+            assert (out_dir / "out/notes.md").read_text() == "all 37 findings\n"
+            data = json.loads((out_dir / "out/record.json").read_text())
+            assert data["keep"] == 37
+            data["change"] = "Delete the two-line comment above record_cutoff."
+            (out_dir / "out/record.json").write_text(json.dumps(data))
+        return "ok", ""
+
+    run.invoke = fake_invoke
+    stage = run.state["stages"]["a"]
+
+    run.execute(stage)
+    assert stage["status"] == "pending"
+    assert stage["output_failures"] == 1
+    assert stage["attempts"][0]["outcome"] == "error"
+    assert stage["attempts"][0]["output_problems"] == [
+        "r1-11: change is missing or shorter than 30 characters"
+    ]
+    assert any("retrying with feedback" in e for e in run.events)
+
+    run.execute(stage)
+    assert stage["status"] == "done"
+    assert stage["output_failures"] == 0
+    assert [a["outcome"] for a in stage["attempts"]] == ["error", "ok"]
+    assert len(run.imported) == 1
+    assert run.imported[0]["changed"] == ["src/a.cpp"]
+
+
+def test_output_retry_stops_when_budget_exhausted_and_resumes_from_last_attempt(
+    tmp_path,
+):
+    def check(run, stage, attempt, out_dir):
+        data = json.loads((out_dir / "out/record.json").read_text())
+        return [data["err"]] if data.get("err") else []
+
+    run = make_agent_runner(tmp_path, output_retries=1, check_outputs=check)
+    seen_prompts: list[str] = []
+
+    def fake_invoke(stage, attempt, prompt, attempt_dir, out_dir):
+        seen_prompts.append(prompt)
+        (out_dir / "out").mkdir(parents=True, exist_ok=True)
+        if attempt["n"] == 1:
+            (out_dir / "out/notes.md").write_text("attempt 1\n")
+            (out_dir / "out/record.json").write_text(json.dumps({"err": "first err"}))
+        elif attempt["n"] == 2:
+            assert "first err" in prompt
+            assert (out_dir / "out/notes.md").read_text() == "attempt 1\n"
+            (out_dir / "out/notes.md").write_text("attempt 2\n")
+            (out_dir / "out/record.json").write_text(json.dumps({"err": "second err"}))
+        else:
+            assert "second err" in prompt
+            assert (out_dir / "out/notes.md").read_text() == "attempt 2\n"
+            (out_dir / "out/notes.md").write_text("attempt 3\n")
+            (out_dir / "out/record.json").write_text(json.dumps({"err": ""}))
+        return "ok", ""
+
+    run.invoke = fake_invoke
+    stage = run.state["stages"]["a"]
+    run.execute(stage)
+    assert stage["status"] == "pending" and stage["output_failures"] == 1
+    with pytest.raises(Stop, match="second err"):
+        run.execute(stage)
+    assert stage["status"] == "failed"
+
+    run.recover()
+    assert stage["status"] == "pending" and stage["output_failures"] == 0
+    run.execute(stage)
+    assert stage["status"] == "done"
+    assert [a["outcome"] for a in stage["attempts"]] == ["error", "error", "ok"]
+
+
+def test_output_retry_survives_intervening_quota_pause(tmp_path):
+    def check(run, stage, attempt, out_dir):
+        data = json.loads((out_dir / "out/record.json").read_text())
+        return ["short change"] if data.get("short") else []
+
+    run = make_agent_runner(tmp_path, output_retries=1, check_outputs=check)
+
+    def fake_invoke(stage, attempt, prompt, attempt_dir, out_dir):
+        (out_dir / "out").mkdir(parents=True, exist_ok=True)
+        if attempt["n"] == 1:
+            (out_dir / "out/record.json").write_text(json.dumps({"short": True}))
+            (out_dir / "out/notes.md").write_text("from attempt 1\n")
+            return "ok", ""
+        if attempt["n"] == 2:
+            assert (out_dir / "out/notes.md").read_text() == "from attempt 1\n"
+            return "quota", "rate limit exceeded"
+        assert "## Output check retry (read this first)" in prompt
+        assert "short change" in prompt
+        assert (out_dir / "out/notes.md").read_text() == "from attempt 1\n"
+        (out_dir / "out/record.json").write_text(json.dumps({"short": False}))
+        return "ok", ""
+
+    run.invoke = fake_invoke
+    stage = run.state["stages"]["a"]
+    run.execute(stage)
+    assert stage["output_failures"] == 1
+    run.execute(stage)
+    assert stage["attempts"][-1]["outcome"] == "quota"
+    assert stage["output_failures"] == 1
+    run.execute(stage)
+    assert stage["status"] == "done"
+    assert [a["outcome"] for a in stage["attempts"]] == ["error", "quota", "ok"]
+
+
+def test_output_retry_resumes_legacy_stopped_attempt_without_output_problems_key(
+    tmp_path,
+):
+    def check(run, stage, attempt, out_dir):
+        data = json.loads((out_dir / "out/record.json").read_text())
+        return [] if len(data["change"]) >= 30 else ["too short"]
+
+    run = make_agent_runner(tmp_path, output_retries=1, check_outputs=check)
+    stage = run.state["stages"]["a"]
+    prior_dir = run.run_dir / "attempts" / "a" / "1"
+    (prior_dir / "out" / "out").mkdir(parents=True)
+    (prior_dir / "out" / "out" / "record.json").write_text(
+        json.dumps({"change": "Delete lines 51 and 52."})
+    )
+    (prior_dir / "out" / "out" / "notes.md").write_text("saved audit\n")
+    stage["status"] = "failed"
+    stage["attempts"].append(
+        {
+            "n": 1,
+            "dir": str(prior_dir),
+            "outcome": "error",
+            "detail": "output check failed: r1-11: change is missing or shorter than 30 characters",
+            "start_commit": "older-commit",
+        }
+    )
+
+    def fake_invoke(stage, attempt, prompt, attempt_dir, out_dir):
+        assert attempt["n"] == 2
+        assert "## Output check retry (read this first)" in prompt
+        assert "r1-11: change is missing or shorter than 30 characters" in prompt
+        assert (out_dir / "out/notes.md").read_text() == "saved audit\n"
+        data = json.loads((out_dir / "out/record.json").read_text())
+        data["change"] = "Delete the two-line comment above record_cutoff."
+        (out_dir / "out/record.json").write_text(json.dumps(data))
+        return "ok", ""
+
+    run.invoke = fake_invoke
+    run.recover()
+    run.execute(stage)
+    assert stage["status"] == "done"
+    assert [a["outcome"] for a in stage["attempts"]] == ["error", "ok"]
+
+
+@pytest.mark.parametrize("violation", ["unexpected", "symlink", "worktree"])
+def test_output_retry_never_retries_boundary_or_guard_violations(tmp_path, violation):
+    run = make_agent_runner(tmp_path, output_retries=1)
+    if violation == "worktree":
+        snapshots = iter(
+            [
+                {
+                    "worktree_head": "head-1",
+                    "worktree_status": "",
+                    "driver_head": "d",
+                    "driver_status": "",
+                },
+                {
+                    "worktree_head": "head-1",
+                    "worktree_status": " M src/bad.cpp",
+                    "driver_head": "d",
+                    "driver_status": "",
+                },
+            ]
+        )
+        run.guard_snapshot = lambda: next(snapshots)
+
+    def fake_invoke(stage, attempt, prompt, attempt_dir, out_dir):
+        (out_dir / "out").mkdir(parents=True, exist_ok=True)
+        (out_dir / "out/record.json").write_text("{}")
+        (out_dir / "out/notes.md").write_text("ok\n")
+        if violation == "unexpected":
+            (out_dir / "src/forbidden.cpp").parent.mkdir(parents=True, exist_ok=True)
+            (out_dir / "src/forbidden.cpp").write_text("// nope\n")
+        elif violation == "symlink":
+            (out_dir / "out/link.md").symlink_to(out_dir / "out/notes.md")
+        return "ok", ""
+
+    run.invoke = fake_invoke
+    stage = run.state["stages"]["a"]
+    with pytest.raises(Stop):
+        run.execute(stage)
+    assert stage["status"] == "failed"
+    assert stage.get("output_failures", 0) == 0
+    assert "output_problems" not in stage["attempts"][0]
+    # Even on manual resume, a guard-failed attempt is never used as a seed.
+    stage["attempts"].append({"n": 2})
+    assert run.previous_output_failure(stage) is None
+
+
+def test_output_retry_skips_seeding_when_writable_source_changed_in_git(tmp_path):
+    run = make_agent_runner(
+        tmp_path,
+        output_retries=1,
+        writes=["src/a.cpp"],
+        repo_head="head-2",
+        changed_in_git="src/a.cpp\n",
+    )
+    stage = run.state["stages"]["a"]
+    prior_dir = run.run_dir / "attempts" / "a" / "1"
+    (prior_dir / "out" / "src").mkdir(parents=True)
+    (prior_dir / "out" / "src" / "a.cpp").write_text("stale\n")
+    stage["attempts"].append(
+        {
+            "n": 1,
+            "dir": str(prior_dir),
+            "outcome": "error",
+            "output_problems": ["short reason"],
+            "start_commit": "head-1",
+        }
+    )
+    stage["attempts"].append({"n": 2})
+    assert run.previous_output_failure(stage) is None
+
+
+def test_seed_agent_out_dir_ignores_symlinks_in_prior_attempt(tmp_path):
+    run = make_agent_runner(tmp_path, output_retries=1, writes=["src/a.cpp"])
+    stage = run.state["stages"]["a"]
+    prior_dir = run.run_dir / "attempts" / "a" / "1"
+    (prior_dir / "out" / "out").mkdir(parents=True)
+    secret = tmp_path / "outside.txt"
+    secret.write_text("secret\n")
+    (prior_dir / "out" / "out" / "notes.md").symlink_to(secret)
+    (prior_dir / "out" / "out" / "record.json").write_text('{"ok": true}\n')
+    out_dir = run.run_dir / "attempts" / "a" / "2" / "out"
+    out_dir.mkdir(parents=True)
+
+    run.seed_agent_out_dir(stage, out_dir, {"dir": str(prior_dir)})
+    assert not (out_dir / "out/notes.md").exists()
+    assert (out_dir / "out/record.json").read_text() == '{"ok": true}\n'
+    assert (out_dir / "src/a.cpp").read_text() == "original src/a.cpp\n"

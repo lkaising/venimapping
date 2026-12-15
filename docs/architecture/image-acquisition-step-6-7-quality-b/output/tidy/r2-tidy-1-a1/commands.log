@@ -1,0 +1,27 @@
+$ scripts/tidy.sh check
+[venimapping] running clang-tidy...
+
+[venimapping] findings:
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/test/acquisition_controller_stress_test.cpp:953:7: warning: use designated initializer list to initialize 'ScriptedFault' [modernize-use-designated-initializers]
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/test/acquisition_controller_stress_test.cpp:954:7: warning: use designated initializer list to initialize 'ScriptedFault' [modernize-use-designated-initializers]
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/test/acquisition_controller_stress_test.cpp:955:7: warning: use designated initializer list to initialize 'ScriptedFault' [modernize-use-designated-initializers]
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/test/acquisition_controller_stress_test.cpp:956:7: warning: use designated initializer list to initialize 'ScriptedFault' [modernize-use-designated-initializers]
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/test/acquisition_controller_stress_test.cpp:957:7: warning: use designated initializer list to initialize 'ScriptedFault' [modernize-use-designated-initializers]
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/test/acquisition_controller_stress_test.cpp:958:7: warning: use designated initializer list to initialize 'ScriptedFault' [modernize-use-designated-initializers]
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/test/acquisition_controller_stress_test.cpp:959:7: warning: use designated initializer list to initialize 'ScriptedFault' [modernize-use-designated-initializers]
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/test/acquisition_controller_stress_test.cpp:960:7: warning: use designated initializer list to initialize 'ScriptedFault' [modernize-use-designated-initializers]
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/test/acquisition_controller_stress_test.cpp:961:7: warning: use designated initializer list to initialize 'ScriptedFault' [modernize-use-designated-initializers]
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/test/acquisition_controller_stress_test.cpp:962:7: warning: use designated initializer list to initialize 'ScriptedFault' [modernize-use-designated-initializers]
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/test/acquisition_controller_stress_test.cpp:963:7: warning: use designated initializer list to initialize 'ScriptedFault' [modernize-use-designated-initializers]
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/test/acquisition_controller_stress_test.cpp:964:7: warning: use designated initializer list to initialize 'ScriptedFault' [modernize-use-designated-initializers]
+/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/test/acquisition_controller_stress_test.cpp:965:7: warning: use designated initializer list to initialize 'ScriptedFault' [modernize-use-designated-initializers]
+
+[venimapping] findings by check:
+     13 [modernize-use-designated-initializers]
+[venimapping] total findings: 13
+
+[venimapping] report: build/venimapping_camera/tidy/report.txt
+[venimapping] fixes: build/venimapping_camera/tidy/fixes.yaml
+[venimapping] ERROR: clang-tidy check failed (findings: 13)
+[exit 1, 66.95 s]
+

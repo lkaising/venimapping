@@ -1,0 +1,28 @@
+Dumping quality_value_kFrameAfterDeadlineInject:
+VarDecl 0x7ac3a04203a0 <probe_1.cpp:3:1, col:58> col:16 quality_value_kFrameAfterDeadlineInject 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>' constexpr cinit
+|-value: Struct
+| `-field: Int 350
+`-CXXConstructExpr 0x7ac3a0320fc0 <col:58> 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>' 'void (const duration<long, ratio<1, 1000>> &) noexcept'
+  `-DeclRefExpr 0x7ac3a0420408 <col:58> 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>' lvalue Var 0x7ac3a078ccb8 'kFrameAfterDeadlineInject' 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>'
+
+Dumping quality_value_kExpiredMatchLastPoll:
+VarDecl 0x7ac3a0321070 <probe_1.cpp:4:1, col:54> col:16 quality_value_kExpiredMatchLastPoll 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>' constexpr cinit
+|-value: Struct
+| `-field: Int 350
+`-CXXConstructExpr 0x7ac3a0322c28 <col:54> 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>' 'void (const duration<long, ratio<1, 1000>> &) noexcept'
+  `-DeclRefExpr 0x7ac3a03210d8 <col:54> 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>' lvalue Var 0x7ac3a078da60 'kExpiredMatchLastPoll' 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>'
+
+Dumping quality_value_kExpiredMatchQuietTime:
+VarDecl 0x7ac3a0322cd8 <probe_1.cpp:5:1, col:55> col:16 quality_value_kExpiredMatchQuietTime 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>' constexpr cinit
+|-value: Struct
+| `-field: Int 200
+`-CXXConstructExpr 0x7ac3a0324898 <col:55> 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>' 'void (const duration<long, ratio<1, 1000>> &) noexcept'
+  `-DeclRefExpr 0x7ac3a0322d40 <col:55> 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>' lvalue Var 0x7ac3a078e800 'kExpiredMatchQuietTime' 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>'
+
+Dumping quality_value_kStopOutsideBlock:
+VarDecl 0x7ac3a0324948 <probe_1.cpp:6:1, col:50> col:16 quality_value_kStopOutsideBlock 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>' constexpr cinit
+|-value: Struct
+| `-field: Int 500
+`-CXXConstructExpr 0x7ac3a0326508 <col:50> 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>' 'void (const duration<long, ratio<1, 1000>> &) noexcept'
+  `-DeclRefExpr 0x7ac3a03249b0 <col:50> 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>' lvalue Var 0x7ac3a078f5a0 'kStopOutsideBlock' 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>'
+

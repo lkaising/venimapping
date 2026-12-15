@@ -1,0 +1,23 @@
+#include "/home/labuser/workspace/projects/venimapping-image-acq-step-6-7-quality/src/venimapping_camera/test/acquisition_controller_stress_test.cpp"
+using namespace venimapping::camera::test_support;
+constexpr auto quality_value_kBlockedCall = kBlockedCall;
+constexpr auto quality_value_kTakeCloseRuns = kTakeCloseRuns;
+constexpr auto quality_value_kCreatedShutdownRuns = kCreatedShutdownRuns;
+constexpr auto quality_value_kDestroyDuringPostRuns = kDestroyDuringPostRuns;
+constexpr auto quality_value_kCloseOpenRuns = kCloseOpenRuns;
+constexpr auto quality_value_kSlowRead = kSlowRead;
+constexpr auto quality_value_kChaosSeed = kChaosSeed;
+constexpr auto quality_value_kChaosRounds = kChaosRounds;
+constexpr auto quality_value_kChaosChurn = kChaosChurn;
+constexpr auto quality_value_kChaosRoundLimit = kChaosRoundLimit;
+constexpr auto quality_value_kQuietOpenAttempts = kQuietOpenAttempts;
+constexpr auto quality_value_kQuietCallLimit = kQuietCallLimit;
+constexpr auto quality_value_kChaosLinger = kChaosLinger;
+constexpr auto quality_value_kImageRaceRuns = kImageRaceRuns;
+constexpr auto quality_value_kImageRaceDeadline = kImageRaceDeadline;
+constexpr auto quality_value_kSilenceLateMargin = kSilenceLateMargin;
+constexpr auto quality_value_kClampedQuietTime = kClampedQuietTime;
+constexpr auto quality_value_kRaceLinger = kRaceLinger;
+constexpr auto quality_value_kLingerRaceRuns = kLingerRaceRuns;
+constexpr auto quality_value_kRaceFramePeriod = kRaceFramePeriod;
+constexpr auto quality_value_kRaceStep = kRaceStep;

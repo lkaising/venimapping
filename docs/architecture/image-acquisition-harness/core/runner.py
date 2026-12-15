@@ -55,6 +55,19 @@ EXIT_COMPLETE = 0
 EXIT_STOPPED = 2
 EXIT_COMPLETE_LOCAL = 3
 
+# Validation problems that indicate a boundary or safety violation and must
+# stop the run immediately instead of triggering an output-check retry.
+NON_RETRYABLE_OUTPUT_MARKERS = (
+    "symlink output ",
+    "unexpected output ",
+    " changed during the stage",
+    "a camera driver is running after the agent task",
+)
+
+
+def is_guard_problem(problem: str) -> bool:
+    return any(marker in problem for marker in NON_RETRYABLE_OUTPUT_MARKERS)
+
 
 def fill(pattern: str, values: dict[str, str]) -> str:
     return re.sub(r"\{(\w+)\}", lambda m: values.get(m.group(1), m.group(0)), pattern)
@@ -380,6 +393,8 @@ class Runner:
             elif stage["status"] == "failed":
                 stage["status"] = "pending"
                 stage["transient_failures"] = 0
+                if "output_failures" in stage:
+                    stage["output_failures"] = 0
         if self.state["camera"] is not None:
             self.event("verifying the camera cleanup left by an earlier attempt")
             self.camera.teardown()
@@ -473,10 +488,16 @@ class Runner:
 
         attempt["ended"] = now()
         attempt["pid"] = None
+        output_problems: list[str] = []
         if outcome == "ok":
             problems = self.validate(stage, attempt, out_dir, before)
             if problems:
                 outcome, detail = "error", "output check failed: " + "; ".join(problems)
+                if stage["tool"] != "harness" and not any(
+                    is_guard_problem(p) for p in problems
+                ):
+                    output_problems = list(problems)
+                    attempt["output_problems"] = output_problems
         attempt["outcome"] = outcome
         attempt["detail"] = excerpt(detail)
 
@@ -486,6 +507,8 @@ class Runner:
             self.retry_transient(stage, attempt, detail)
         elif outcome == "quota":
             self.pause_on_quota(stage, attempt, detail)
+        elif output_problems and self.can_retry_output(stage):
+            self.retry_output(stage, attempt, detail)
         else:
             stage["status"] = "failed"
             self.record_error("stage", stage["id"], number, detail)
@@ -520,15 +543,81 @@ class Runner:
             for p in self.step.kinds[stage["kind"]].get("outputs", [])
         ]
 
-    def run_agent(
-        self, stage: dict, attempt: dict, attempt_dir: Path, out_dir: Path
-    ) -> tuple[str, str]:
-        for rel in self.step.kinds[stage["kind"]]["writes"]:
+    def output_retries(self) -> int:
+        return max(0, int(self.settings.get("output_retries", 0)))
+
+    def can_retry_output(self, stage: dict) -> bool:
+        return stage.get("output_failures", 0) < self.output_retries()
+
+    def attempt_output_problems(self, attempt: dict) -> list[str]:
+        stored = attempt.get("output_problems")
+        if isinstance(stored, list) and stored:
+            problems = [str(p) for p in stored if str(p).strip()]
+            if problems and not any(is_guard_problem(p) for p in problems):
+                return problems
+            return []
+        detail = str(attempt.get("detail") or "")
+        prefix = "output check failed: "
+        if attempt.get("outcome") == "error" and detail.startswith(prefix):
+            body = detail.removeprefix(prefix).strip()
+            if body and not is_guard_problem(body):
+                return [part.strip() for part in body.split("; ") if part.strip()]
+        return []
+
+    def previous_output_failure(
+        self, stage: dict
+    ) -> tuple[dict, list[str]] | None:
+        if self.output_retries() <= 0:
+            return None
+        writes = self.step.kinds[stage["kind"]]["writes"]
+        for prior in reversed(stage["attempts"][:-1]):
+            if prior.get("outcome") in ("transient", "quota", "interrupted"):
+                continue
+            problems = self.attempt_output_problems(prior)
+            if not problems:
+                return None
+            prior_out = Path(prior["dir"]) / "out"
+            if not prior_out.is_dir():
+                return None
+            start_commit = prior.get("start_commit")
+            if writes and start_commit and hasattr(self, "repo"):
+                if start_commit != self.repo.head():
+                    diff = self.repo.git(
+                        "diff", "--name-only", start_commit, "HEAD", "--", *writes
+                    ).strip()
+                    if diff:
+                        return None
+            return prior, problems
+        return None
+
+    def seed_agent_out_dir(
+        self, stage: dict, out_dir: Path, prior: dict | None
+    ) -> None:
+        writes = self.step.kinds[stage["kind"]]["writes"]
+        for rel in writes:
             source = self.worktree / rel
             if source.is_file():
                 (out_dir / rel).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(source, out_dir / rel)
-        prompt = self.render_prompt(stage, out_dir)
+        if prior is None:
+            return
+        prior_out = Path(prior["dir"]) / "out"
+        prior_root = prior_out.resolve()
+        for rel in [*writes, *self.outputs(stage)]:
+            src = prior_out / rel
+            if src.is_file() and not src.is_symlink():
+                if not src.resolve().is_relative_to(prior_root):
+                    continue
+                dst = out_dir / rel
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(src, dst)
+
+    def run_agent(
+        self, stage: dict, attempt: dict, attempt_dir: Path, out_dir: Path
+    ) -> tuple[str, str]:
+        retry = self.previous_output_failure(stage)
+        self.seed_agent_out_dir(stage, out_dir, retry[0] if retry else None)
+        prompt = self.render_prompt(stage, out_dir, retry=retry)
         atomic_write(attempt_dir / "prompt.md", prompt)
         result = self.invoke(stage, attempt, prompt, attempt_dir, out_dir)
         attempt["agent_pids_left"] = group_pids(attempt["pid"])
@@ -702,7 +791,24 @@ class Runner:
             record.update(quota_hits=0, paused_until=0, reason="")
             agents.sync_claude_pause(self.state, self.accounts())
         stage["transient_failures"] = 0
+        if "output_failures" in stage:
+            stage["output_failures"] = 0
         self.import_stage(stage)
+
+    def retry_output(self, stage: dict, attempt: dict, detail: str) -> None:
+        if stage["tool"] != "harness":
+            record = self.pause_record(stage, attempt)
+            record.update(quota_hits=0, paused_until=0, reason="")
+            agents.sync_claude_pause(self.state, self.accounts())
+        stage["transient_failures"] = 0
+        stage["output_failures"] = stage.get("output_failures", 0) + 1
+        stage["status"] = "pending"
+        self.event(
+            f"{stage['id']} output check failed "
+            f"({stage['output_failures']}/{self.output_retries()}); "
+            f"retrying with feedback: {excerpt(detail, 240)}"
+        )
+        self.save()
 
     def retry_transient(self, stage: dict, attempt: dict, detail: str) -> None:
         shutil.rmtree(Path(attempt["dir"]) / "out", ignore_errors=True)
@@ -927,7 +1033,12 @@ class Runner:
 
     # --- Prompts and RUN.md ---------------------------------------------------
 
-    def render_prompt(self, stage: dict, out_dir: Path) -> str:
+    def render_prompt(
+        self,
+        stage: dict,
+        out_dir: Path,
+        retry: tuple[dict, list[str]] | None = None,
+    ) -> str:
         kind = self.step.kinds[stage["kind"]]
         lines = [
             f"# Task {stage['id']}",
@@ -959,6 +1070,31 @@ class Runner:
             *([f"- {k}: {v}" for k, v in stage["params"].items()] or ["- none"]),
             "",
         ]
+        if retry is not None:
+            prior, problems = retry
+            lines += [
+                "## Output check retry (read this first)",
+                "",
+                (
+                    f"Attempt {prior['n']} finished this task, but the output "
+                    f"check rejected its files. The runner copied the allowed "
+                    f"files from attempt {prior['n']} into the output root "
+                    f"({out_dir})."
+                ),
+                "",
+                "Output check problems to fix:",
+                "",
+                *[f"- {p}" for p in problems],
+                "",
+                (
+                    "Do not redo the whole task from scratch. Open the existing "
+                    "files in the output root. Fix only the listed problems and "
+                    "keep companion markdown and JSON files consistent. Check "
+                    "that every field meets the rules below, and keep all other "
+                    "completed work intact."
+                ),
+                "",
+            ]
         values = self.stage_values(stage)
         # A step prompt places each shared fragment with a {shared_<name>}
         # placeholder, so the step keeps the order of its own sections.

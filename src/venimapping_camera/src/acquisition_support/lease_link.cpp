@@ -16,11 +16,11 @@ namespace venimapping::camera::detail {
 
 Error busy_error(LeaseKind kind)
 {
-  const char* const text =
+  return acquisition_error(
+      AcquisitionCode::kRequestBusy,
       kind == LeaseKind::kGetImage
           ? "a get image is already outstanding; phase 1 allows one get image"
-          : "a feed is already open; phase 1 allows one feed";
-  return acquisition_error(AcquisitionCode::kRequestBusy, text);
+          : "a feed is already open; phase 1 allows one feed");
 }
 
 Error feed_closed_error()
@@ -43,7 +43,7 @@ Expected<Feed> RequestState::wait()
           lock, deadline, [this] { return outcome != RequestOutcome::kPending; })) {
     outcome = RequestOutcome::kAbandoned;
   }
-  if (outcome == RequestOutcome::kAbandoned || !result.has_value()) {
+  if (!result) {
     return std::unexpected(acquisition_error(
         AcquisitionCode::kDeadlinePassed,
         "the request deadline passed before the request had its result"));
@@ -97,7 +97,7 @@ void RequestState::record_cutoff(std::uint64_t frames_received)
   receive_cutoff = frames_received;
 }
 
-std::uint64_t RequestState::cutoff()
+std::uint64_t RequestState::cutoff() const
 {
   const std::lock_guard lock{mutex};
   return receive_cutoff;
@@ -108,10 +108,7 @@ CheckPoint check_point(RequestState* request, bool stop_requested)
   if (stop_requested) {
     return CheckPoint::kShutdown;
   }
-  if (request == nullptr) {
-    return CheckPoint::kContinue;
-  }
-  return request->check_deadline();
+  return request == nullptr ? CheckPoint::kContinue : request->check_deadline();
 }
 
 LeaseLink::LeaseLink(LeaseKind kind,
@@ -134,16 +131,6 @@ void LeaseLink::close_subscription() noexcept
   if (const auto subscription = subscription_.lock()) {
     subscription->close();
   }
-}
-
-bool LeaseLink::released() const noexcept
-{
-  return released_.load(std::memory_order_acquire);
-}
-
-LeaseKind LeaseLink::kind() const noexcept
-{
-  return kind_;
 }
 
 }  // namespace venimapping::camera::detail

@@ -1,0 +1,55 @@
+Dumping quality_value_kHeldResults:
+VarDecl 0x73e08a4f17e0 <probe_2.cpp:3:1, col:45> col:16 quality_value_kHeldResults 'const std::size_t':'const unsigned long' constexpr cinit
+|-value: Int 8
+`-ImplicitCastExpr 0x73e08a4f1970 <col:45> 'std::size_t':'unsigned long' <LValueToRValue>
+  `-DeclRefExpr 0x73e08a4f1950 <col:45> 'const std::size_t':'const unsigned long' lvalue Var 0x73e08a728b00 'kHeldResults' 'const std::size_t':'const unsigned long' non_odr_use_constant
+
+Dumping quality_value_kOutageReport:
+VarDecl 0x73e08a4f1a08 <probe_2.cpp:4:1, col:46> col:16 quality_value_kOutageReport 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>' constexpr cinit
+|-value: Struct
+| `-field: Int 400
+`-CXXConstructExpr 0x73e08a4f3630 <col:46> 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>' 'void (const duration<long, ratio<1, 1000>> &) noexcept'
+  `-DeclRefExpr 0x73e08a4f1a70 <col:46> 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>' lvalue Var 0x73e08a728c60 'kOutageReport' 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>'
+
+Dumping quality_value_kWedgeNextPoll:
+VarDecl 0x73e08a4f36e0 <probe_2.cpp:5:1, col:47> col:16 quality_value_kWedgeNextPoll 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>' constexpr cinit
+|-value: Struct
+| `-field: Int 300
+`-CXXConstructExpr 0x73e08a4f5298 <col:47> 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>' 'void (const duration<long, ratio<1, 1000>> &) noexcept'
+  `-DeclRefExpr 0x73e08a4f3748 <col:47> 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>' lvalue Var 0x73e08ad2a178 'kWedgeNextPoll' 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>'
+
+Dumping quality_value_kTwoPollPeriods:
+VarDecl 0x73e08a4f5348 <probe_2.cpp:6:1, col:48> col:16 quality_value_kTwoPollPeriods 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>' constexpr cinit
+|-value: Struct
+| `-field: Int 500
+`-CXXConstructExpr 0x73e08a4f6f08 <col:48> 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>' 'void (const duration<long, ratio<1, 1000>> &) noexcept'
+  `-DeclRefExpr 0x73e08a4f53b0 <col:48> 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>' lvalue Var 0x73e08ad2af20 'kTwoPollPeriods' 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>'
+
+Dumping quality_value_kLiveWedgeTime:
+VarDecl 0x73e08a4f6fb8 <probe_2.cpp:7:1, col:47> col:16 quality_value_kLiveWedgeTime 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>' constexpr cinit
+|-value: Struct
+| `-field: Int 1000
+`-CXXConstructExpr 0x73e08a4f8b78 <col:47> 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>' 'void (const duration<long, ratio<1, 1000>> &) noexcept'
+  `-DeclRefExpr 0x73e08a4f7020 <col:47> 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>' lvalue Var 0x73e08ad2bcc0 'kLiveWedgeTime' 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>'
+
+Dumping quality_value_kStallQuietTime:
+VarDecl 0x73e08a4f8c28 <probe_2.cpp:8:1, col:48> col:16 quality_value_kStallQuietTime 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>' constexpr cinit
+|-value: Struct
+| `-field: Int 1000
+`-CXXConstructExpr 0x73e08a4fa7e8 <col:48> 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>' 'void (const duration<long, ratio<1, 1000>> &) noexcept'
+  `-DeclRefExpr 0x73e08a4f8c90 <col:48> 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>' lvalue Var 0x73e08ad2ca60 'kStallQuietTime' 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>'
+
+Dumping quality_value_kLingerDuration:
+VarDecl 0x73e08a4fa898 <probe_2.cpp:9:1, col:48> col:16 quality_value_kLingerDuration 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>' constexpr cinit
+|-value: Struct
+| `-field: Int 500
+`-CXXConstructExpr 0x73e08a4fc458 <col:48> 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>' 'void (const duration<long, ratio<1, 1000>> &) noexcept'
+  `-DeclRefExpr 0x73e08a4fa900 <col:48> 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>' lvalue Var 0x73e08ad2d800 'kLingerDuration' 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>'
+
+Dumping quality_value_kLingerImageDelay:
+VarDecl 0x73e08a4fc508 <probe_2.cpp:10:1, col:50> col:16 quality_value_kLingerImageDelay 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>' constexpr cinit
+|-value: Struct
+| `-field: Int 100
+`-CXXConstructExpr 0x73e08a4fe0c8 <col:50> 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>' 'void (const duration<long, ratio<1, 1000>> &) noexcept'
+  `-DeclRefExpr 0x73e08a4fc570 <col:50> 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>' lvalue Var 0x73e08ad2e5a0 'kLingerImageDelay' 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>'
+

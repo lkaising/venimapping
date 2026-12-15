@@ -1,0 +1,138 @@
+Dumping quality_value_kBlockedCall:
+VarDecl 0x7412e4087ec8 <probe_4.cpp:3:1, col:45> col:16 quality_value_kBlockedCall 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>' constexpr cinit
+|-value: Struct
+| `-field: Int 200
+`-CXXConstructExpr 0x7412e4089af0 <col:45> 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>' 'void (const duration<long, ratio<1, 1000>> &) noexcept'
+  `-DeclRefExpr 0x7412e4087f30 <col:45> 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>' lvalue Var 0x7412e5ad22e8 'kBlockedCall' 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>'
+
+Dumping quality_value_kTakeCloseRuns:
+VarDecl 0x7412e4089ba0 <probe_4.cpp:4:1, col:47> col:16 quality_value_kTakeCloseRuns 'const int' constexpr cinit
+|-value: Int 200
+`-ImplicitCastExpr 0x7412e4089d00 <col:47> 'int' <LValueToRValue>
+  `-DeclRefExpr 0x7412e4089ce0 <col:47> 'const int' lvalue Var 0x7412e5ada9a8 'kTakeCloseRuns' 'const int' non_odr_use_constant
+
+Dumping quality_value_kCreatedShutdownRuns:
+VarDecl 0x7412e4089d98 <probe_4.cpp:5:1, col:53> col:16 quality_value_kCreatedShutdownRuns 'const int' constexpr cinit
+|-value: Int 5000
+`-ImplicitCastExpr 0x7412e4089f00 <col:53> 'int' <LValueToRValue>
+  `-DeclRefExpr 0x7412e4089ee0 <col:53> 'const int' lvalue Var 0x7412e5350bc0 'kCreatedShutdownRuns' 'const int' non_odr_use_constant
+
+Dumping quality_value_kDestroyDuringPostRuns:
+VarDecl 0x7412e4089f98 <probe_4.cpp:6:1, col:55> col:16 quality_value_kDestroyDuringPostRuns 'const int' constexpr cinit
+|-value: Int 10000
+`-ImplicitCastExpr 0x7412e408a100 <col:55> 'int' <LValueToRValue>
+  `-DeclRefExpr 0x7412e408a0e0 <col:55> 'const int' lvalue Var 0x7412e53587d0 'kDestroyDuringPostRuns' 'const int' non_odr_use_constant
+
+Dumping quality_value_kCloseOpenRuns:
+VarDecl 0x7412e408a198 <probe_4.cpp:7:1, col:47> col:16 quality_value_kCloseOpenRuns 'const int' constexpr cinit
+|-value: Int 4000
+`-ImplicitCastExpr 0x7412e408a300 <col:47> 'int' <LValueToRValue>
+  `-DeclRefExpr 0x7412e408a2e0 <col:47> 'const int' lvalue Var 0x7412e5362748 'kCloseOpenRuns' 'const int' non_odr_use_constant
+
+Dumping quality_value_kSlowRead:
+VarDecl 0x7412e408a398 <probe_4.cpp:8:1, col:42> col:16 quality_value_kSlowRead 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>' constexpr cinit
+|-value: Struct
+| `-field: Int 20
+`-CXXConstructExpr 0x7412e408bf58 <col:42> 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>' 'void (const duration<long, ratio<1, 1000>> &) noexcept'
+  `-DeclRefExpr 0x7412e408a400 <col:42> 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>' lvalue Var 0x7412e4e29e90 'kSlowRead' 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>'
+
+Dumping quality_value_kChaosSeed:
+VarDecl 0x7412e408c008 <probe_4.cpp:9:1, col:43> col:16 quality_value_kChaosSeed 'const std::uint32_t':'const unsigned int' constexpr cinit
+|-value: Int 20261207
+`-ImplicitCastExpr 0x7412e408c1a0 <col:43> 'std::uint32_t':'unsigned int' <LValueToRValue>
+  `-DeclRefExpr 0x7412e408c180 <col:43> 'const std::uint32_t':'const unsigned int' lvalue Var 0x7412e4cb4f10 'kChaosSeed' 'const std::uint32_t':'const unsigned int' non_odr_use_constant
+
+Dumping quality_value_kChaosRounds:
+VarDecl 0x7412e408c238 <probe_4.cpp:10:1, col:45> col:16 quality_value_kChaosRounds 'const int' constexpr cinit
+|-value: Int 8
+`-ImplicitCastExpr 0x7412e408c3a0 <col:45> 'int' <LValueToRValue>
+  `-DeclRefExpr 0x7412e408c380 <col:45> 'const int' lvalue Var 0x7412e4cb5030 'kChaosRounds' 'const int' non_odr_use_constant
+
+Dumping quality_value_kChaosChurn:
+VarDecl 0x7412e408c438 <probe_4.cpp:11:1, col:44> col:16 quality_value_kChaosChurn 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>' constexpr cinit
+|-value: Struct
+| `-field: Int 150
+`-CXXConstructExpr 0x7412e408dff8 <col:44> 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>' 'void (const duration<long, ratio<1, 1000>> &) noexcept'
+  `-DeclRefExpr 0x7412e408c4a0 <col:44> 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>' lvalue Var 0x7412e4cb5178 'kChaosChurn' 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>'
+
+Dumping quality_value_kChaosRoundLimit:
+VarDecl 0x7412e408e0a8 <probe_4.cpp:12:1, col:49> col:16 quality_value_kChaosRoundLimit 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>' constexpr cinit
+|-value: Struct
+| `-field: Int 20000
+`-CXXConstructExpr 0x7412e408fc68 <col:49> 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>' 'void (const duration<long, ratio<1, 1000>> &) noexcept'
+  `-DeclRefExpr 0x7412e408e110 <col:49> 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>' lvalue Var 0x7412e4cb5f20 'kChaosRoundLimit' 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>'
+
+Dumping quality_value_kQuietOpenAttempts:
+VarDecl 0x7412e408fd18 <probe_4.cpp:13:1, col:51> col:16 quality_value_kQuietOpenAttempts 'const int' constexpr cinit
+|-value: Int 40
+`-ImplicitCastExpr 0x7412e408fe80 <col:51> 'int' <LValueToRValue>
+  `-DeclRefExpr 0x7412e408fe60 <col:51> 'const int' lvalue Var 0x7412e4cb6c80 'kQuietOpenAttempts' 'const int' non_odr_use_constant
+
+Dumping quality_value_kQuietCallLimit:
+VarDecl 0x7412e408ff18 <probe_4.cpp:14:1, col:48> col:16 quality_value_kQuietCallLimit 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>' constexpr cinit
+|-value: Struct
+| `-field: Int 3000
+`-CXXConstructExpr 0x7412e4091ad8 <col:48> 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>' 'void (const duration<long, ratio<1, 1000>> &) noexcept'
+  `-DeclRefExpr 0x7412e408ff80 <col:48> 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>' lvalue Var 0x7412e4cb6dc8 'kQuietCallLimit' 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>'
+
+Dumping quality_value_kChaosLinger:
+VarDecl 0x7412e4091b88 <probe_4.cpp:15:1, col:45> col:16 quality_value_kChaosLinger 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>' constexpr cinit
+|-value: Struct
+| `-field: Int 30
+`-CXXConstructExpr 0x7412e4093748 <col:45> 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>' 'void (const duration<long, ratio<1, 1000>> &) noexcept'
+  `-DeclRefExpr 0x7412e4091bf0 <col:45> 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>' lvalue Var 0x7412e4cb7b70 'kChaosLinger' 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>'
+
+Dumping quality_value_kImageRaceRuns:
+VarDecl 0x7412e40937f8 <probe_4.cpp:16:1, col:47> col:16 quality_value_kImageRaceRuns 'const int' constexpr cinit
+|-value: Int 120
+`-ImplicitCastExpr 0x7412e4093960 <col:47> 'int' <LValueToRValue>
+  `-DeclRefExpr 0x7412e4093940 <col:47> 'const int' lvalue Var 0x7412e471b9a8 'kImageRaceRuns' 'const int' non_odr_use_constant
+
+Dumping quality_value_kImageRaceDeadline:
+VarDecl 0x7412e40939f8 <probe_4.cpp:17:1, col:51> col:16 quality_value_kImageRaceDeadline 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>' constexpr cinit
+|-value: Struct
+| `-field: Int 5000
+`-CXXConstructExpr 0x7412e40955b8 <col:51> 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>' 'void (const duration<long, ratio<1, 1000>> &) noexcept'
+  `-DeclRefExpr 0x7412e4093a60 <col:51> 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>' lvalue Var 0x7412e471baf0 'kImageRaceDeadline' 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>'
+
+Dumping quality_value_kSilenceLateMargin:
+VarDecl 0x7412e4095668 <probe_4.cpp:18:1, col:51> col:16 quality_value_kSilenceLateMargin 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>' constexpr cinit
+|-value: Struct
+| `-field: Int 250
+`-CXXConstructExpr 0x7412e4097228 <col:51> 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>' 'void (const duration<long, ratio<1, 1000>> &) noexcept'
+  `-DeclRefExpr 0x7412e40956d0 <col:51> 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>' lvalue Var 0x7412e45d4400 'kSilenceLateMargin' 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>'
+
+Dumping quality_value_kClampedQuietTime:
+VarDecl 0x7412e40972d8 <probe_4.cpp:19:1, col:50> col:16 quality_value_kClampedQuietTime 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>' constexpr cinit
+|-value: Struct
+| `-field: Int 400
+`-CXXConstructExpr 0x7412e4098e98 <col:50> 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>' 'void (const duration<long, ratio<1, 1000>> &) noexcept'
+  `-DeclRefExpr 0x7412e4097340 <col:50> 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>' lvalue Var 0x7412e44d41b0 'kClampedQuietTime' 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>'
+
+Dumping quality_value_kRaceLinger:
+VarDecl 0x7412e4098f48 <probe_4.cpp:20:1, col:44> col:16 quality_value_kRaceLinger 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>' constexpr cinit
+|-value: Struct
+| `-field: Int 20
+`-CXXConstructExpr 0x7412e409ab08 <col:44> 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>' 'void (const duration<long, ratio<1, 1000>> &) noexcept'
+  `-DeclRefExpr 0x7412e4098fb0 <col:44> 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>' lvalue Var 0x7412e42a7788 'kRaceLinger' 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>'
+
+Dumping quality_value_kLingerRaceRuns:
+VarDecl 0x7412e409abb8 <probe_4.cpp:21:1, col:48> col:16 quality_value_kLingerRaceRuns 'const int' constexpr cinit
+|-value: Int 12
+`-ImplicitCastExpr 0x7412e409ad20 <col:48> 'int' <LValueToRValue>
+  `-DeclRefExpr 0x7412e409ad00 <col:48> 'const int' lvalue Var 0x7412e42a84f0 'kLingerRaceRuns' 'const int' non_odr_use_constant
+
+Dumping quality_value_kRaceFramePeriod:
+VarDecl 0x7412e409adb8 <probe_4.cpp:22:1, col:49> col:16 quality_value_kRaceFramePeriod 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>' constexpr cinit
+|-value: Struct
+| `-field: Int 2
+`-CXXConstructExpr 0x7412e409c978 <col:49> 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>' 'void (const duration<long, ratio<1, 1000>> &) noexcept'
+  `-DeclRefExpr 0x7412e409ae20 <col:49> 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>' lvalue Var 0x7412e42a8638 'kRaceFramePeriod' 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>'
+
+Dumping quality_value_kRaceStep:
+VarDecl 0x7412e409ca28 <probe_4.cpp:23:1, col:42> col:16 quality_value_kRaceStep 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>' constexpr cinit
+|-value: Struct
+| `-field: Int 3
+`-CXXConstructExpr 0x7412e409e5e8 <col:42> 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>' 'void (const duration<long, ratio<1, 1000>> &) noexcept'
+  `-DeclRefExpr 0x7412e409ca90 <col:42> 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>' lvalue Var 0x7412e42a93e0 'kRaceStep' 'const std::chrono::milliseconds':'const std::chrono::duration<long, std::ratio<1, 1000>>'
+

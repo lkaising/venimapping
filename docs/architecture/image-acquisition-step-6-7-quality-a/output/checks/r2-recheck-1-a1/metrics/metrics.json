@@ -1,0 +1,961 @@
+{
+  "size": {
+    "files": {
+      "src/venimapping_camera/include/venimapping_camera/acquisition_controller.hpp": {
+        "lines": 147,
+        "code_lines": 92,
+        "comment_lines": 16,
+        "comment_words": 195,
+        "code_tokens": 575
+      },
+      "src/venimapping_camera/src/acquisition_controller.cpp": {
+        "lines": 276,
+        "code_lines": 226,
+        "comment_lines": 5,
+        "comment_words": 58,
+        "code_tokens": 1527
+      },
+      "src/venimapping_camera/src/acquisition_support/lease_link.cpp": {
+        "lines": 136,
+        "code_lines": 110,
+        "comment_lines": 1,
+        "comment_words": 10,
+        "code_tokens": 577
+      },
+      "src/venimapping_camera/src/acquisition_support/lease_link.hpp": {
+        "lines": 88,
+        "code_lines": 57,
+        "comment_lines": 3,
+        "comment_words": 24,
+        "code_tokens": 366
+      },
+      "src/venimapping_camera/src/acquisition_support/stream_recovery.cpp": {
+        "lines": 251,
+        "code_lines": 215,
+        "comment_lines": 5,
+        "comment_words": 58,
+        "code_tokens": 1187
+      },
+      "src/venimapping_camera/src/acquisition_support/stream_session.cpp": {
+        "lines": 384,
+        "code_lines": 327,
+        "comment_lines": 13,
+        "comment_words": 178,
+        "code_tokens": 1886
+      },
+      "src/venimapping_camera/src/acquisition_support/stream_session.hpp": {
+        "lines": 141,
+        "code_lines": 111,
+        "comment_lines": 2,
+        "comment_words": 23,
+        "code_tokens": 839
+      },
+      "src/venimapping_camera/src/acquisition_support/stream_session_helpers.hpp": {
+        "lines": 51,
+        "code_lines": 29,
+        "comment_lines": 3,
+        "comment_words": 26,
+        "code_tokens": 212
+      },
+      "src/venimapping_camera/src/acquisition_support/stream_start.cpp": {
+        "lines": 226,
+        "code_lines": 186,
+        "comment_lines": 7,
+        "comment_words": 81,
+        "code_tokens": 1308
+      }
+    },
+    "groups": {
+      "production": {
+        "lines": 1700,
+        "code_lines": 1353,
+        "comment_lines": 55,
+        "comment_words": 653,
+        "code_tokens": 8477
+      }
+    }
+  },
+  "complexity": {
+    "functions": [
+      {
+        "file": "src/venimapping_camera/src/acquisition_controller.cpp",
+        "line": 31,
+        "col": 39,
+        "name": "deadline_after",
+        "complexity": 2,
+        "lines": 8,
+        "statements": 7,
+        "branches": 1
+      },
+      {
+        "file": "src/venimapping_camera/src/acquisition_controller.cpp",
+        "line": 42,
+        "col": 21,
+        "name": "invalid_option",
+        "complexity": 0,
+        "lines": 2,
+        "statements": 1,
+        "branches": 0
+      },
+      {
+        "file": "src/venimapping_camera/src/acquisition_controller.cpp",
+        "line": 47,
+        "col": 20,
+        "name": "is_positive_finite",
+        "complexity": 1,
+        "lines": 2,
+        "statements": 1,
+        "branches": 0
+      },
+      {
+        "file": "src/venimapping_camera/src/acquisition_controller.cpp",
+        "line": 52,
+        "col": 36,
+        "name": "validate",
+        "complexity": 11,
+        "lines": 37,
+        "statements": 29,
+        "branches": 9
+      },
+      {
+        "file": "src/venimapping_camera/src/acquisition_controller.cpp",
+        "line": 93,
+        "col": 36,
+        "name": "take_fresh",
+        "complexity": 9,
+        "lines": 21,
+        "statements": 19,
+        "branches": 5
+      },
+      {
+        "file": "src/venimapping_camera/src/acquisition_controller.cpp",
+        "line": 129,
+        "col": 32,
+        "name": "post_and_wait",
+        "complexity": 1,
+        "lines": 5,
+        "statements": 4,
+        "branches": 1
+      },
+      {
+        "file": "src/venimapping_camera/src/acquisition_controller.cpp",
+        "line": 141,
+        "col": 73,
+        "name": "create",
+        "complexity": 1,
+        "lines": 6,
+        "statements": 6,
+        "branches": 1
+      },
+      {
+        "file": "src/venimapping_camera/src/acquisition_controller.cpp",
+        "line": 158,
+        "col": 24,
+        "name": "~AcquisitionController",
+        "complexity": 0,
+        "lines": 4,
+        "statements": 2,
+        "branches": 0
+      },
+      {
+        "file": "src/venimapping_camera/src/acquisition_controller.cpp",
+        "line": 165,
+        "col": 39,
+        "name": "start",
+        "complexity": 2,
+        "lines": 11,
+        "statements": 9,
+        "branches": 2
+      },
+      {
+        "file": "src/venimapping_camera/src/acquisition_controller.cpp",
+        "line": 179,
+        "col": 29,
+        "name": "shutdown",
+        "complexity": 0,
+        "lines": 4,
+        "statements": 2,
+        "branches": 0
+      },
+      {
+        "file": "src/venimapping_camera/src/acquisition_controller.cpp",
+        "line": 186,
+        "col": 39,
+        "name": "feed_open",
+        "complexity": 0,
+        "lines": 3,
+        "statements": 1,
+        "branches": 0
+      },
+      {
+        "file": "src/venimapping_camera/src/acquisition_controller.cpp",
+        "line": 192,
+        "col": 45,
+        "name": "get_image",
+        "complexity": 0,
+        "lines": 6,
+        "statements": 4,
+        "branches": 0
+      },
+      {
+        "file": "src/venimapping_camera/src/acquisition_controller.cpp",
+        "line": 201,
+        "col": 41,
+        "name": "status",
+        "complexity": 0,
+        "lines": 2,
+        "statements": 1,
+        "branches": 0
+      },
+      {
+        "file": "src/venimapping_camera/src/acquisition_controller.cpp",
+        "line": 214,
+        "col": 13,
+        "name": "operator=",
+        "complexity": 1,
+        "lines": 9,
+        "statements": 8,
+        "branches": 1
+      },
+      {
+        "file": "src/venimapping_camera/src/acquisition_controller.cpp",
+        "line": 226,
+        "col": 7,
+        "name": "~Feed",
+        "complexity": 0,
+        "lines": 2,
+        "statements": 1,
+        "branches": 0
+      },
+      {
+        "file": "src/venimapping_camera/src/acquisition_controller.cpp",
+        "line": 231,
+        "col": 43,
+        "name": "take",
+        "complexity": 1,
+        "lines": 6,
+        "statements": 4,
+        "branches": 1
+      },
+      {
+        "file": "src/venimapping_camera/src/acquisition_controller.cpp",
+        "line": 240,
+        "col": 43,
+        "name": "try_take",
+        "complexity": 1,
+        "lines": 6,
+        "statements": 4,
+        "branches": 1
+      },
+      {
+        "file": "src/venimapping_camera/src/acquisition_controller.cpp",
+        "line": 249,
+        "col": 12,
+        "name": "close",
+        "complexity": 1,
+        "lines": 4,
+        "statements": 3,
+        "branches": 1
+      },
+      {
+        "file": "src/venimapping_camera/src/acquisition_controller.cpp",
+        "line": 256,
+        "col": 30,
+        "name": "stats",
+        "complexity": 1,
+        "lines": 2,
+        "statements": 1,
+        "branches": 0
+      },
+      {
+        "file": "src/venimapping_camera/src/acquisition_controller.cpp",
+        "line": 263,
+        "col": 28,
+        "name": "set_before_init_wait",
+        "complexity": 0,
+        "lines": 2,
+        "statements": 1,
+        "branches": 0
+      },
+      {
+        "file": "src/venimapping_camera/src/acquisition_controller.cpp",
+        "line": 269,
+        "col": 35,
+        "name": "queued_requests",
+        "complexity": 0,
+        "lines": 2,
+        "statements": 1,
+        "branches": 0
+      },
+      {
+        "file": "src/venimapping_camera/src/acquisition_support/lease_link.cpp",
+        "line": 17,
+        "col": 7,
+        "name": "busy_error",
+        "complexity": 1,
+        "lines": 6,
+        "statements": 1,
+        "branches": 0
+      },
+      {
+        "file": "src/venimapping_camera/src/acquisition_support/lease_link.cpp",
+        "line": 26,
+        "col": 7,
+        "name": "feed_closed_error",
+        "complexity": 0,
+        "lines": 3,
+        "statements": 1,
+        "branches": 0
+      },
+      {
+        "file": "src/venimapping_camera/src/acquisition_support/lease_link.cpp",
+        "line": 39,
+        "col": 30,
+        "name": "wait",
+        "complexity": 2,
+        "lines": 12,
+        "statements": 9,
+        "branches": 2
+      },
+      {
+        "file": "src/venimapping_camera/src/acquisition_support/lease_link.cpp",
+        "line": 54,
+        "col": 20,
+        "name": "complete",
+        "complexity": 0,
+        "lines": 2,
+        "statements": 1,
+        "branches": 0
+      },
+      {
+        "file": "src/venimapping_camera/src/acquisition_support/lease_link.cpp",
+        "line": 59,
+        "col": 20,
+        "name": "deliver",
+        "complexity": 3,
+        "lines": 15,
+        "statements": 10,
+        "branches": 2
+      },
+      {
+        "file": "src/venimapping_camera/src/acquisition_support/lease_link.cpp",
+        "line": 77,
+        "col": 26,
+        "name": "check_deadline",
+        "complexity": 3,
+        "lines": 14,
+        "statements": 13,
+        "branches": 3
+      },
+      {
+        "file": "src/venimapping_camera/src/acquisition_support/lease_link.cpp",
+        "line": 94,
+        "col": 20,
+        "name": "record_cutoff",
+        "complexity": 0,
+        "lines": 3,
+        "statements": 2,
+        "branches": 0
+      },
+      {
+        "file": "src/venimapping_camera/src/acquisition_support/lease_link.cpp",
+        "line": 100,
+        "col": 29,
+        "name": "cutoff",
+        "complexity": 0,
+        "lines": 3,
+        "statements": 2,
+        "branches": 0
+      },
+      {
+        "file": "src/venimapping_camera/src/acquisition_support/lease_link.cpp",
+        "line": 106,
+        "col": 12,
+        "name": "check_point",
+        "complexity": 2,
+        "lines": 5,
+        "statements": 4,
+        "branches": 1
+      },
+      {
+        "file": "src/venimapping_camera/src/acquisition_support/lease_link.cpp",
+        "line": 121,
+        "col": 17,
+        "name": "release",
+        "complexity": 1,
+        "lines": 5,
+        "statements": 4,
+        "branches": 1
+      },
+      {
+        "file": "src/venimapping_camera/src/acquisition_support/lease_link.cpp",
+        "line": 129,
+        "col": 17,
+        "name": "close_subscription",
+        "complexity": 1,
+        "lines": 4,
+        "statements": 4,
+        "branches": 1
+      },
+      {
+        "file": "src/venimapping_camera/src/acquisition_support/lease_link.hpp",
+        "line": 78,
+        "col": 22,
+        "name": "released",
+        "complexity": 0,
+        "lines": 0,
+        "statements": 1,
+        "branches": 0
+      },
+      {
+        "file": "src/venimapping_camera/src/acquisition_support/lease_link.hpp",
+        "line": 79,
+        "col": 27,
+        "name": "kind",
+        "complexity": 0,
+        "lines": 0,
+        "statements": 1,
+        "branches": 0
+      },
+      {
+        "file": "src/venimapping_camera/src/acquisition_support/stream_recovery.cpp",
+        "line": 21,
+        "col": 27,
+        "name": "disconnected_state",
+        "complexity": 2,
+        "lines": 3,
+        "statements": 2,
+        "branches": 0
+      },
+      {
+        "file": "src/venimapping_camera/src/acquisition_support/stream_recovery.cpp",
+        "line": 29,
+        "col": 21,
+        "name": "stop_and_confirm",
+        "complexity": 1,
+        "lines": 8,
+        "statements": 7,
+        "branches": 1
+      },
+      {
+        "file": "src/venimapping_camera/src/acquisition_support/stream_recovery.cpp",
+        "line": 40,
+        "col": 21,
+        "name": "check_no_user",
+        "complexity": 2,
+        "lines": 9,
+        "statements": 8,
+        "branches": 2
+      },
+      {
+        "file": "src/venimapping_camera/src/acquisition_support/stream_recovery.cpp",
+        "line": 52,
+        "col": 21,
+        "name": "check_silence",
+        "complexity": 4,
+        "lines": 21,
+        "statements": 20,
+        "branches": 4
+      },
+      {
+        "file": "src/venimapping_camera/src/acquisition_support/stream_recovery.cpp",
+        "line": 76,
+        "col": 21,
+        "name": "stop_silent_linger",
+        "complexity": 3,
+        "lines": 13,
+        "statements": 12,
+        "branches": 3
+      },
+      {
+        "file": "src/venimapping_camera/src/acquisition_support/stream_recovery.cpp",
+        "line": 92,
+        "col": 21,
+        "name": "run_stall_cycle",
+        "complexity": 4,
+        "lines": 12,
+        "statements": 11,
+        "branches": 3
+      },
+      {
+        "file": "src/venimapping_camera/src/acquisition_support/stream_recovery.cpp",
+        "line": 107,
+        "col": 21,
+        "name": "run_poll",
+        "complexity": 6,
+        "lines": 16,
+        "statements": 15,
+        "branches": 4
+      },
+      {
+        "file": "src/venimapping_camera/src/acquisition_support/stream_recovery.cpp",
+        "line": 126,
+        "col": 21,
+        "name": "poll_wedge",
+        "complexity": 5,
+        "lines": 22,
+        "statements": 19,
+        "branches": 5
+      },
+      {
+        "file": "src/venimapping_camera/src/acquisition_support/stream_recovery.cpp",
+        "line": 151,
+        "col": 21,
+        "name": "run_reconnect",
+        "complexity": 2,
+        "lines": 12,
+        "statements": 11,
+        "branches": 2
+      },
+      {
+        "file": "src/venimapping_camera/src/acquisition_support/stream_recovery.cpp",
+        "line": 166,
+        "col": 21,
+        "name": "keep_driver_restart",
+        "complexity": 3,
+        "lines": 11,
+        "statements": 10,
+        "branches": 2
+      },
+      {
+        "file": "src/venimapping_camera/src/acquisition_support/stream_recovery.cpp",
+        "line": 180,
+        "col": 21,
+        "name": "run_reconnect_fallback",
+        "complexity": 1,
+        "lines": 9,
+        "statements": 7,
+        "branches": 1
+      },
+      {
+        "file": "src/venimapping_camera/src/acquisition_support/stream_recovery.cpp",
+        "line": 192,
+        "col": 21,
+        "name": "finish_recovery_start",
+        "complexity": 8,
+        "lines": 21,
+        "statements": 15,
+        "branches": 3
+      },
+      {
+        "file": "src/venimapping_camera/src/acquisition_support/stream_recovery.cpp",
+        "line": 216,
+        "col": 37,
+        "name": "run_reconciliation_stop",
+        "complexity": 1,
+        "lines": 9,
+        "statements": 8,
+        "branches": 1
+      },
+      {
+        "file": "src/venimapping_camera/src/acquisition_support/stream_recovery.cpp",
+        "line": 229,
+        "col": 22,
+        "name": "recover_from_stream_failure",
+        "complexity": 6,
+        "lines": 19,
+        "statements": 16,
+        "branches": 3
+      },
+      {
+        "file": "src/venimapping_camera/src/acquisition_support/stream_session.cpp",
+        "line": 26,
+        "col": 37,
+        "name": "silence_threshold",
+        "complexity": 1,
+        "lines": 9,
+        "statements": 6,
+        "branches": 1
+      },
+      {
+        "file": "src/venimapping_camera/src/acquisition_support/stream_session.cpp",
+        "line": 38,
+        "col": 20,
+        "name": "is_due",
+        "complexity": 1,
+        "lines": 2,
+        "statements": 1,
+        "branches": 0
+      },
+      {
+        "file": "src/venimapping_camera/src/acquisition_support/stream_session.cpp",
+        "line": 59,
+        "col": 21,
+        "name": "run",
+        "complexity": 2,
+        "lines": 9,
+        "statements": 7,
+        "branches": 2
+      },
+      {
+        "file": "src/venimapping_camera/src/acquisition_support/stream_session.cpp",
+        "line": 71,
+        "col": 21,
+        "name": "serve",
+        "complexity": 12,
+        "lines": 22,
+        "statements": 20,
+        "branches": 6
+      },
+      {
+        "file": "src/venimapping_camera/src/acquisition_support/stream_session.cpp",
+        "line": 96,
+        "col": 21,
+        "name": "next_wake",
+        "complexity": 0,
+        "lines": 5,
+        "statements": 1,
+        "branches": 0
+      },
+      {
+        "file": "src/venimapping_camera/src/acquisition_support/stream_session.cpp",
+        "line": 104,
+        "col": 21,
+        "name": "run_due_work",
+        "complexity": 7,
+        "lines": 26,
+        "statements": 25,
+        "branches": 7
+      },
+      {
+        "file": "src/venimapping_camera/src/acquisition_support/stream_session.cpp",
+        "line": 133,
+        "col": 21,
+        "name": "run_tick",
+        "complexity": 5,
+        "lines": 24,
+        "statements": 15,
+        "branches": 3
+      },
+      {
+        "file": "src/venimapping_camera/src/acquisition_support/stream_session.cpp",
+        "line": 160,
+        "col": 21,
+        "name": "stop_stream_to_idle",
+        "complexity": 2,
+        "lines": 5,
+        "statements": 4,
+        "branches": 1
+      },
+      {
+        "file": "src/venimapping_camera/src/acquisition_support/stream_session.cpp",
+        "line": 168,
+        "col": 21,
+        "name": "frame_since_open",
+        "complexity": 0,
+        "lines": 2,
+        "statements": 1,
+        "branches": 0
+      },
+      {
+        "file": "src/venimapping_camera/src/acquisition_support/stream_session.cpp",
+        "line": 173,
+        "col": 21,
+        "name": "confirm_stop",
+        "complexity": 1,
+        "lines": 6,
+        "statements": 4,
+        "branches": 1
+      },
+      {
+        "file": "src/venimapping_camera/src/acquisition_support/stream_session.cpp",
+        "line": 182,
+        "col": 21,
+        "name": "run_shutdown_steps",
+        "complexity": 1,
+        "lines": 12,
+        "statements": 10,
+        "branches": 1
+      },
+      {
+        "file": "src/venimapping_camera/src/acquisition_support/stream_session.cpp",
+        "line": 197,
+        "col": 21,
+        "name": "stop_for_shutdown",
+        "complexity": 4,
+        "lines": 17,
+        "statements": 16,
+        "branches": 4
+      },
+      {
+        "file": "src/venimapping_camera/src/acquisition_support/stream_session.cpp",
+        "line": 217,
+        "col": 21,
+        "name": "handle_request",
+        "complexity": 6,
+        "lines": 41,
+        "statements": 35,
+        "branches": 6
+      },
+      {
+        "file": "src/venimapping_camera/src/acquisition_support/stream_session.cpp",
+        "line": 262,
+        "col": 21,
+        "name": "answer",
+        "complexity": 1,
+        "lines": 6,
+        "statements": 5,
+        "branches": 1
+      },
+      {
+        "file": "src/venimapping_camera/src/acquisition_support/stream_session.cpp",
+        "line": 271,
+        "col": 37,
+        "name": "refuse",
+        "complexity": 2,
+        "lines": 10,
+        "statements": 8,
+        "branches": 2
+      },
+      {
+        "file": "src/venimapping_camera/src/acquisition_support/stream_session.cpp",
+        "line": 284,
+        "col": 21,
+        "name": "prepare_stream",
+        "complexity": 2,
+        "lines": 7,
+        "statements": 5,
+        "branches": 1
+      },
+      {
+        "file": "src/venimapping_camera/src/acquisition_support/stream_session.cpp",
+        "line": 294,
+        "col": 21,
+        "name": "fail_request",
+        "complexity": 2,
+        "lines": 6,
+        "statements": 6,
+        "branches": 2
+      },
+      {
+        "file": "src/venimapping_camera/src/acquisition_support/stream_session.cpp",
+        "line": 303,
+        "col": 21,
+        "name": "process_releases",
+        "complexity": 2,
+        "lines": 8,
+        "statements": 8,
+        "branches": 2
+      },
+      {
+        "file": "src/venimapping_camera/src/acquisition_support/stream_session.cpp",
+        "line": 314,
+        "col": 21,
+        "name": "run_last_release",
+        "complexity": 3,
+        "lines": 25,
+        "statements": 14,
+        "branches": 2
+      },
+      {
+        "file": "src/venimapping_camera/src/acquisition_support/stream_session.cpp",
+        "line": 342,
+        "col": 21,
+        "name": "apply_state",
+        "complexity": 3,
+        "lines": 28,
+        "statements": 17,
+        "branches": 2
+      },
+      {
+        "file": "src/venimapping_camera/src/acquisition_support/stream_session.cpp",
+        "line": 373,
+        "col": 21,
+        "name": "set_state",
+        "complexity": 0,
+        "lines": 3,
+        "statements": 2,
+        "branches": 0
+      },
+      {
+        "file": "src/venimapping_camera/src/acquisition_support/stream_session.cpp",
+        "line": 379,
+        "col": 21,
+        "name": "publish_leases",
+        "complexity": 0,
+        "lines": 2,
+        "statements": 1,
+        "branches": 0
+      },
+      {
+        "file": "src/venimapping_camera/src/acquisition_support/stream_session_helpers.hpp",
+        "line": 23,
+        "col": 27,
+        "name": "camera_not_found",
+        "complexity": 1,
+        "lines": 2,
+        "statements": 1,
+        "branches": 0
+      },
+      {
+        "file": "src/venimapping_camera/src/acquisition_support/stream_session_helpers.hpp",
+        "line": 30,
+        "col": 39,
+        "name": "clamped_after",
+        "complexity": 1,
+        "lines": 3,
+        "statements": 2,
+        "branches": 0
+      },
+      {
+        "file": "src/venimapping_camera/src/acquisition_support/stream_session_helpers.hpp",
+        "line": 40,
+        "col": 46,
+        "name": "next_grid_point",
+        "complexity": 1,
+        "lines": 5,
+        "statements": 4,
+        "branches": 1
+      },
+      {
+        "file": "src/venimapping_camera/src/acquisition_support/stream_start.cpp",
+        "line": 28,
+        "col": 21,
+        "name": "not_matched_error",
+        "complexity": 0,
+        "lines": 6,
+        "statements": 1,
+        "branches": 0
+      },
+      {
+        "file": "src/venimapping_camera/src/acquisition_support/stream_start.cpp",
+        "line": 37,
+        "col": 27,
+        "name": "write_note",
+        "complexity": 1,
+        "lines": 7,
+        "statements": 4,
+        "branches": 1
+      },
+      {
+        "file": "src/venimapping_camera/src/acquisition_support/stream_start.cpp",
+        "line": 49,
+        "col": 21,
+        "name": "stopped",
+        "complexity": 0,
+        "lines": 2,
+        "statements": 1,
+        "branches": 0
+      },
+      {
+        "file": "src/venimapping_camera/src/acquisition_support/stream_start.cpp",
+        "line": 54,
+        "col": 21,
+        "name": "failed",
+        "complexity": 0,
+        "lines": 2,
+        "statements": 1,
+        "branches": 0
+      },
+      {
+        "file": "src/venimapping_camera/src/acquisition_support/stream_start.cpp",
+        "line": 60,
+        "col": 21,
+        "name": "run_start_sequence",
+        "complexity": 0,
+        "lines": 4,
+        "statements": 3,
+        "branches": 0
+      },
+      {
+        "file": "src/venimapping_camera/src/acquisition_support/stream_start.cpp",
+        "line": 67,
+        "col": 21,
+        "name": "read_synced",
+        "complexity": 2,
+        "lines": 12,
+        "statements": 11,
+        "branches": 2
+      },
+      {
+        "file": "src/venimapping_camera/src/acquisition_support/stream_start.cpp",
+        "line": 82,
+        "col": 21,
+        "name": "finish_start_sequence",
+        "complexity": 5,
+        "lines": 16,
+        "statements": 16,
+        "branches": 4
+      },
+      {
+        "file": "src/venimapping_camera/src/acquisition_support/stream_start.cpp",
+        "line": 102,
+        "col": 21,
+        "name": "correct_profile",
+        "complexity": 7,
+        "lines": 22,
+        "statements": 19,
+        "branches": 5
+      },
+      {
+        "file": "src/venimapping_camera/src/acquisition_support/stream_start.cpp",
+        "line": 129,
+        "col": 21,
+        "name": "check_final_reading",
+        "complexity": 3,
+        "lines": 24,
+        "statements": 11,
+        "branches": 2
+      },
+      {
+        "file": "src/venimapping_camera/src/acquisition_support/stream_start.cpp",
+        "line": 157,
+        "col": 21,
+        "name": "wait_for_match",
+        "complexity": 8,
+        "lines": 15,
+        "statements": 14,
+        "branches": 4
+      },
+      {
+        "file": "src/venimapping_camera/src/acquisition_support/stream_start.cpp",
+        "line": 175,
+        "col": 21,
+        "name": "open_admission",
+        "complexity": 1,
+        "lines": 10,
+        "statements": 8,
+        "branches": 1
+      },
+      {
+        "file": "src/venimapping_camera/src/acquisition_support/stream_start.cpp",
+        "line": 188,
+        "col": 21,
+        "name": "open_and_start",
+        "complexity": 3,
+        "lines": 18,
+        "statements": 13,
+        "branches": 3
+      },
+      {
+        "file": "src/venimapping_camera/src/acquisition_support/stream_start.cpp",
+        "line": 210,
+        "col": 21,
+        "name": "pass_check",
+        "complexity": 0,
+        "lines": 3,
+        "statements": 2,
+        "branches": 0
+      },
+      {
+        "file": "src/venimapping_camera/src/acquisition_support/stream_start.cpp",
+        "line": 216,
+        "col": 21,
+        "name": "fail_start",
+        "complexity": 2,
+        "lines": 6,
+        "statements": 4,
+        "branches": 1
+      }
+    ],
+    "groups": {
+      "production": {
+        "complexity": 185,
+        "functions": 87,
+        "function_lines": 833
+      }
+    },
+    "error": ""
+  },
+  "error": ""
+}
