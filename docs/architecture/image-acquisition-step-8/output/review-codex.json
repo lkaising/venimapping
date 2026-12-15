@@ -1,0 +1,84 @@
+{
+  "findings": [
+    {
+      "id": "x1",
+      "severity": "major",
+      "file": "src/venimapping_camera/probes/camera_feed_probe.cpp",
+      "line": 731,
+      "summary": "Startup frames inflate the feed and load rates",
+      "detail": "Design section 4 records frames before the stream_start reply. In frame_fanout.cpp, push_frame increments frames_delivered on every push, including pushes during feed_open. Line 731 starts the timer after feed_open, but line 658 divides all pushes by that shorter interval. With 869 pushes in 30 seconds and three earlier pushes, 28.97 Hz becomes 29.07 Hz. The same bias affects both load phases. Sample source and subscription counters at the start and end of the same timed interval. Use their differences for the rate and loss checks. Report startup counters separately."
+    },
+    {
+      "id": "x2",
+      "severity": "major",
+      "file": "src/venimapping_camera/probes/camera_feed_probe.cpp",
+      "line": 601,
+      "summary": "Bring-up can accept a later frame as the first raw image",
+      "detail": "Design section 10 requires the first raw image for steps 7 and 8. FrameFanout assigns each image a sequence before it checks the stamp and layout. If it rejects sequence 1 for a bad stamp, sequence 2 can pass line 619. The four-slot queue can also evict the first frame before feed_open returns. Lines 603 and 604 time the consumer after the reply, so the receipt time includes queue delay. Record the first raw image metadata and both receipt clocks at callback entry. Fail if a discard or eviction prevents verification of that image."
+    },
+    {
+      "id": "x3",
+      "severity": "major",
+      "file": "src/venimapping_camera/probes/camera_feed_probe.cpp",
+      "line": 563,
+      "summary": "Bring-up reports zero corrective writes without observing controller writes",
+      "detail": "The probe sets corrective_writes to zero before its own readback. The controller repeats readback during feed_open. If a value changes between reads, StreamSession::correct_profile can write it and verify the correction. The probe then passes Part B with a false zero. The Step 8 plan requires zero corrective writes. Guard the controller gateway in bring-up mode. Allow the FrameStart selector write. Count each attempted corrective write. Fail before the gateway sends it."
+    },
+    {
+      "id": "x4",
+      "severity": "major",
+      "file": "src/venimapping_camera/probes/camera_feed_probe.cpp",
+      "line": 861,
+      "summary": "The RTT check can pass without image callbacks during the timed calls",
+      "detail": "Line 861 runs all 50 calls together. Line 862 waits out the rest of the 1.5-second window. A 150 ms image gap can cover all calls without reaching the 250 ms silence threshold. Then 94 frames in the remaining 1.35 seconds give 62.67 Hz across the window. Line 870 accepts this result. Step 9a can therefore use a median that omits image processing load. Space the 50 calls across the active window. Check frame progress across the calls. Verify that the stream stays in one epoch. Keep pacing waits outside each call timer."
+    },
+    {
+      "id": "x5",
+      "severity": "major",
+      "file": "src/venimapping_camera/probes/camera_feed_probe.cpp",
+      "line": 1238,
+      "summary": "A failed executor can leave the wedge check running indefinitely",
+      "detail": "The spin thread saves its exception and sets finished. After startup, the main thread reads the exception only when the operation returns. If spin fails in kWedged, the worker cannot receive connection_status replies. The loop at line 913 keeps retrying feed_open. No retry can clear the wedge without executor replies. The probe cannot reach shutdown or report the executor error on its own. Expose executor completion to the mode loops and waits. On unexpected completion, leave the loop through the cleanup path. Report the spin exception after the join."
+    },
+    {
+      "id": "x6",
+      "severity": "major",
+      "file": "src/venimapping_camera/probes/camera_feed_probe.cpp",
+      "line": 1440,
+      "summary": "The 120-second unplug check rejects correct recovery",
+      "detail": "Section 11 specifies a 10-second unplug during a 120-second feed. Even immediate recovery gives about 3300 frames at 30 Hz. Line 671 rejects the resulting 27.5 Hz. Reconnect can also cause admission discards. Lines 706 through 719 only print outage timing and epoch changes. The verdict ignores the 400 ms limit and the return of epoch 2 on the same feed. Select a separate verdict for the operator unplug check. Verify the outage delay, the open feed and epoch 2 after reconnect. Keep the ordinary feed limits for continuous runs."
+    },
+    {
+      "id": "x7",
+      "severity": "major",
+      "file": "src/venimapping_camera/probes/camera_feed_probe.cpp",
+      "line": 917,
+      "summary": "Wedge retries hide a failed first open after recovery",
+      "detail": "Section 11 requires the next feed_open to succeed after the confirmation stop clears kWedged. The loop retries every error. For example, the first open can return kProfileMismatch after recovery. A later successful open and 10 seconds of frames then pass the check. Persistent errors also keep the loop running. Retry only while the original wedge persists. Fail on a new start error or a new failed epoch. Bound the wait for operator recovery."
+    },
+    {
+      "id": "x8",
+      "severity": "major",
+      "file": "src/venimapping_camera/probes/camera_feed_probe.cpp",
+      "line": 1058,
+      "summary": "An unrelated driver log can pass the 30 Hz stamp check",
+      "detail": "Any timestamp in the file sets timestamped. A previous run can therefore supply a valid log with no lines in either current interval. Lines 1118 through 1121 compare source timestamps with local receipt times only. With regular device stamps, line 1162 can pass condition 1 without driver evidence for this run. Section 11 requires comparable log times. Check each run against the driver timestamps for Stream started and Stream stopped. If the log lacks coverage or uses another clock, report an inconclusive result."
+    },
+    {
+      "id": "x9",
+      "severity": "minor",
+      "file": "src/venimapping_camera/probes/camera_feed_probe.cpp",
+      "line": 727,
+      "summary": "The reported start match wait measures a separate poll",
+      "detail": "The probe fills in_start_match_wait_ms before it calls feed_open. StreamSession::wait_for_match runs later, after profile readback and any corrections. A publisher can disappear during readback. The probe then reports near zero even if the worker waits hundreds of milliseconds. Lines 590, 745 and 897 use the same separate poll. Section 11 distinguishes this wait from initial discovery. Time the worker calls to matched_publishers through a forwarding FrameSource in the probe. Keep the initial five-second discovery measurement separate."
+    },
+    {
+      "id": "x10",
+      "severity": "minor",
+      "file": "src/venimapping_camera/probes/camera_feed_probe.cpp",
+      "line": 667,
+      "summary": "The recovery callback maximum can come from the high-rate phase",
+      "detail": "Both load controllers use the same source. FrameFanout only raises callback_ns_max. If the first phase peaks at 200 microseconds and recovery peaks at 30, the recovery report still shows 200. Its mean covers only recovery. The Step 8 plan calls for separate counter windows. Label the raw source maximum as cumulative. If the maximum does not increase, mark the recovery peak as unknown."
+    }
+  ]
+}
