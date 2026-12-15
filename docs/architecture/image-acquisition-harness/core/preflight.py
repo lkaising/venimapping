@@ -30,7 +30,7 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from camera import rig
+from camera import rig, vmbc_readonly
 
 from core import stepconfig
 from core.agents import classify, codex_model, gemini_command, gemini_settings
@@ -331,12 +331,52 @@ class Preflight:
 
     def camera_item(self, scratch: Path) -> None:
         settings = self.settings["camera"]
+        foreign = pids_named(driver_process(self.settings))
+        if foreign:
+            self.item(
+                False,
+                "camera answers (read only)",
+                f"foreign camera driver started before probe: {foreign}",
+            )
+            return
         shell = Shell(self.env, scratch, scratch / "camera.log")
+        pre_probe = vmbc_readonly.probe(settings, self.env)
+        pre_features = (pre_probe.get("features") or {}) if (pre_probe and pre_probe.get("ok")) else None
+        orig_selector: dict[str, str | None] = {
+            "value": pre_features.get("TriggerSelector") if pre_features else None
+        }
+        record: dict = {
+            "vmbc_pre": pre_probe,
+            "original_selector": orig_selector["value"],
+        }
+        # Persist the original selector durably BEFORE launching any driver.
+        (scratch / "preflight-camera.json").write_text(json.dumps(record, indent=2))
+        if pre_probe is not None and not pre_probe.get("ok"):
+            self.item(
+                False,
+                "camera answers (read only)",
+                f"pre-driver VmbC check failed: {pre_probe.get('error')}; "
+                f"log {scratch / 'preflight-camera.json'}",
+            )
+            return
+
+        def refuse_write() -> None:
+            raise rig.CameraError("preflight writes nothing")
+
+        def guard_selector_restore(value: str) -> None:
+            expected = orig_selector["value"]
+            if expected is None or value != expected:
+                raise rig.CameraError(
+                    f"preflight only allows restoring TriggerSelector to "
+                    f"{expected!r}, refused {value!r}"
+                )
+
         cli = rig.Cli(
             shell,
             settings["namespace"],
             settings["service_timeout_s"],
-            lambda: (_ for _ in ()).throw(rig.CameraError("preflight writes nothing")),
+            refuse_write,
+            on_selector_restore=guard_selector_restore,
         )
         params = scratch / "bare-params.yaml"
         rig.write_bare_params(params, settings)
@@ -345,29 +385,105 @@ class Preflight:
         )
         detail = ""
         ok = False
+        driver_ready = False
+        identity_ok = False
+        was_streaming = False
         try:
             driver.launch("driver_preflight", bare=True)
             if driver.init_wait("driver_preflight") != 0:
                 raise rig.CameraError(
                     f"no init line within {settings['init_wait_s']} s"
                 )
+            driver_ready = True
             seconds = driver.init_waits["driver_preflight"]["seconds"]
+            if orig_selector["value"] is None:
+                orig_selector["value"] = cli.get("TriggerSelector")
+                record["original_selector"] = orig_selector["value"]
+                (scratch / "preflight-camera.json").write_text(
+                    json.dumps(record, indent=2)
+                )
+            info = cli.status()
+            record["status"] = info
+            rig.check_identity(info, settings)
+            identity_ok = True
+            was_streaming = bool(info["streaming"])
             exposure = cli.get("ExposureTime")
-            streaming = cli.streaming()
-            ok = not streaming
+            record["exposure_time"] = exposure
+            ok = not was_streaming
             detail = (
                 f"init after {seconds} s, ExposureTime {exposure}, "
-                f"streaming {streaming}"
+                f"streaming {was_streaming}, "
+                f"TriggerSelector {orig_selector['value']}"
             )
         except rig.CameraError as error:
             detail = str(error)
         finally:
+            # Restrict selector restoration strictly to the confirmed camera.
+            if driver_ready and identity_ok and not was_streaming and orig_selector["value"] is not None:
+                try:
+                    restored = cli.restore_selector(orig_selector["value"])
+                    record["selector_after_restore"] = restored
+                except rig.CameraError as error:
+                    detail += f"; selector restore failed: {error}"
+                    ok = False
             try:
                 driver.stop_all()
             except rig.CameraError as error:
                 detail += f"; {error}"
                 ok = False
         left = pids_named(driver_process(self.settings))
+        if pre_probe is not None and not left:
+            post_probe = vmbc_readonly.probe(settings, self.env)
+            record["vmbc_post"] = post_probe
+            if post_probe is None or not post_probe.get("ok"):
+                err = post_probe.get("error") if post_probe else "probe skipped"
+                detail += f"; post-preflight VmbC check failed: {err}"
+                ok = False
+            else:
+                diffs = vmbc_readonly.compare_features(
+                    pre_features or {}, post_probe.get("features") or {}
+                )
+                # If init timed out or streaming prevented in-driver restore and
+                # ONLY TriggerSelector drifted on the VmbC-verified camera,
+                # recover TriggerSelector via bare driver (with identity check).
+                if (
+                    len(diffs) == 1
+                    and diffs[0]["name"] == "TriggerSelector"
+                    and orig_selector["value"] is not None
+                    and not was_streaming
+                ):
+                    rec_driver = rig.Driver(
+                        shell, settings, params, lambda pgid: None, lambda pgid: None
+                    )
+                    try:
+                        rec_driver.launch("driver_preflight_recover", bare=True)
+                        if rec_driver.init_wait("driver_preflight_recover") == 0:
+                            rinfo = cli.status()
+                            rig.check_identity(rinfo, settings)
+                            if not rinfo["streaming"]:
+                                record["selector_recovered"] = cli.restore_selector(
+                                    orig_selector["value"]
+                                )
+                    except rig.CameraError as rec_err:
+                        detail += f"; selector recovery failed: {rec_err}"
+                    finally:
+                        try:
+                            rec_driver.stop_all()
+                        except rig.CameraError as rec_err:
+                            detail += f"; {rec_err}"
+                    left = pids_named(driver_process(self.settings))
+                    if not left:
+                        post_probe = vmbc_readonly.probe(settings, self.env)
+                        record["vmbc_post"] = post_probe
+                        if post_probe and post_probe.get("ok"):
+                            diffs = vmbc_readonly.compare_features(
+                                pre_features or {}, post_probe.get("features") or {}
+                            )
+                record["vmbc_diffs"] = diffs
+                if diffs:
+                    detail += f"; post-preflight camera features changed: {diffs}"
+                    ok = False
+        (scratch / "preflight-camera.json").write_text(json.dumps(record, indent=2))
         self.item(
             ok and not left,
             "camera answers (read only)",

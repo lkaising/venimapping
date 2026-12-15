@@ -59,10 +59,19 @@ UNDEFINED_RE = re.compile(r".*undefined (?:reference|symbol).*")
 class Shell:
     """Runs commands in the ROS environment and writes a transcript."""
 
-    def __init__(self, env: dict[str, str], cwd: Path, transcript: Path) -> None:
+    def __init__(
+        self,
+        env: dict[str, str],
+        cwd: Path,
+        transcript: Path,
+        on_spawn: Callable[[int], None] | None = None,
+        on_exit: Callable[[int], None] | None = None,
+    ) -> None:
         self.env = env
         self.cwd = cwd
         self.transcript = transcript
+        self.on_spawn = on_spawn
+        self.on_exit = on_exit
         cwd.mkdir(parents=True, exist_ok=True)
 
     def note(self, text: str) -> None:
@@ -76,14 +85,27 @@ class Shell:
             argv, cwd=cwd or self.cwd, env=self.env, stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
             start_new_session=True)
+        if self.on_spawn is not None:
+            self.on_spawn(process.pid)
         try:
-            output, _ = process.communicate(timeout=timeout)
-            code = process.returncode
-        except subprocess.TimeoutExpired:
-            kill_group(process.pid, 2)
-            output, _ = process.communicate()
-            output += "\n[the runner killed the command at its time limit]"
-            code = 124
+            try:
+                output, _ = process.communicate(timeout=timeout)
+                code = process.returncode
+            except subprocess.TimeoutExpired:
+                kill_group(process.pid, 2)
+                output, _ = process.communicate()
+                output += "\n[the runner killed the command at its time limit]"
+                code = 124
+            except BaseException:
+                kill_group(process.pid, 2)
+                try:
+                    process.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    pass
+                raise
+        finally:
+            if self.on_exit is not None:
+                self.on_exit(process.pid)
         elapsed = time.monotonic() - start
         self.note(f"$ {shlex.join(argv)}\n{output.rstrip()}\n"
                   f"[exit {code}, {elapsed:.2f} s]")

@@ -309,7 +309,9 @@ def codex_model(config: dict) -> list[str]:
     return argv
 
 
-def gemini_settings(out_dir: Path, read_only: list[str]) -> str:
+def gemini_settings(
+    out_dir: Path, read_only: list[str], extra_deny: list[str] | None = None
+) -> str:
     """Returns the session settings that confine a Gemini task, as JSON.
 
     They replace the personal settings of the CLI for this run only.
@@ -337,6 +339,7 @@ def gemini_settings(out_dir: Path, read_only: list[str]) -> str:
             "allow": [f"write_file({out_dir})", "read_file(*)"],
             "deny": [*[f"write_file({root})" for root in read_only],
                      *[f"read_file({path})" for path in hidden],
+                     *(extra_deny or []),
                      "read_url(*)", "execute_url(*)", "mcp(*)"],
         },
     })
@@ -354,10 +357,12 @@ def gemini_command(config: dict, settings: str) -> list[str]:
 
 
 def command(tool: str, config: dict, out_dir: Path, attempt_dir: Path,
-            tools: list[str], read_only: list[str] | None = None) -> list[str]:
+            tools: list[str], read_only: list[str] | None = None,
+            extra_deny: list[str] | None = None) -> list[str]:
     if tool == "gemini":
         return gemini_command(config,
-                              gemini_settings(out_dir, read_only or []))
+                              gemini_settings(out_dir, read_only or [],
+                                              extra_deny))
     if tool == "claude":
         argv = [*config["command"], "-p", "--output-format", "json",
                 "--permission-mode", "acceptEdits",

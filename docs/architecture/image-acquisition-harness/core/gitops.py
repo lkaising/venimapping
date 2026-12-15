@@ -14,6 +14,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -90,3 +91,63 @@ class Repo:
         listing = self.git("ls-remote", self.remote,
                            f"refs/heads/{self.branch}", check=False)
         return listing.split("\t")[0].strip()
+
+    def remote_head_checked(self) -> tuple[bool, str]:
+        """Returns (reachable_ok, 40-char sha or error text)."""
+        env = dict(os.environ, GIT_TERMINAL_PROMPT="0")
+        env.setdefault("GIT_SSH_COMMAND", "ssh -o BatchMode=yes")
+        res = subprocess.run(
+            ["git", "ls-remote", self.remote, f"refs/heads/{self.branch}"],
+            cwd=self.worktree,
+            env=env,
+            capture_output=True,
+            text=True,
+            stdin=subprocess.DEVNULL,
+            timeout=60,
+            check=False,
+        )
+        if res.returncode != 0:
+            return False, (res.stderr or res.stdout).strip()
+        return True, res.stdout.split("\t")[0].strip()
+
+    def commit_exists(self, rev: str) -> bool:
+        return subprocess.run(
+            ["git", "cat-file", "-e", f"{rev}^{{commit}}"],
+            cwd=self.worktree, capture_output=True).returncode == 0
+
+    def is_ancestor(self, ancestor: str, descendant: str = "HEAD") -> bool:
+        return subprocess.run(
+            ["git", "merge-base", "--is-ancestor", ancestor, descendant],
+            cwd=self.worktree, capture_output=True).returncode == 0
+
+    def export_snapshot(self, commit: str, dest: Path,
+                        base_commit: str | None = None) -> Path:
+        """Creates an isolated read-only checkout of commit at dest.
+
+        The snapshot repository holds only history up to commit so later
+        review or fix commits in the worktree are absent from both the tree
+        and git history.
+        """
+        if dest.exists():
+            shutil.rmtree(dest)
+        dest.mkdir(parents=True)
+        git(dest, "init", "--quiet")
+        depth_args: list[str] = []
+        if base_commit and self.commit_exists(base_commit) and \
+                self.is_ancestor(base_commit, commit):
+            count_text = self.git("rev-list", "--count",
+                                  f"{base_commit}..{commit}").strip()
+            if count_text.isdigit():
+                depth_args = [f"--depth={int(count_text) + 5}"]
+        git(dest, "fetch", "--quiet", "--no-tags", *depth_args,
+            "--upload-pack=git -c uploadpack.allowAnySHA1InWant=true upload-pack",
+            self.worktree.resolve().as_uri(), commit)
+        git(dest, "checkout", "--quiet", "FETCH_HEAD")
+        # Remove fetch metadata and reflogs so the isolated snapshot repo holds
+        # zero reference to the real worktree path.
+        for meta in ("FETCH_HEAD", "ORIG_HEAD"):
+            (dest / ".git" / meta).unlink(missing_ok=True)
+        shutil.rmtree(dest / ".git" / "logs", ignore_errors=True)
+        if git(dest, "rev-parse", "HEAD").strip() != commit:
+            raise Stop(f"snapshot checkout at {dest} does not match {commit}")
+        return dest

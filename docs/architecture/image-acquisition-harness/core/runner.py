@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import datetime
 import fcntl
+import hashlib
 import json
 import re
 import shutil
@@ -62,7 +63,12 @@ NON_RETRYABLE_OUTPUT_MARKERS = (
     "unexpected output ",
     " changed during the stage",
     "a camera driver is running after the agent task",
+    "scope violation",
+    "forbidden edit",
+    "unresolved material defect",
 )
+
+HEX40_RE = re.compile(r"^[0-9a-f]{40}$")
 
 
 def is_guard_problem(problem: str) -> bool:
@@ -110,6 +116,7 @@ class Runner:
         self.run_dir.mkdir(parents=True, exist_ok=True)
         self.state_path = self.run_dir / "state.json"
         self.env_cache: dict[str, str] | None = None
+        self._skip_stop_checkpoint = False
         self.camera = Camera(self)
         # The lock stays open for the life of the runner, so no context manager.
         self.lock = open(self.run_dir / "runner.lock", "w")  # noqa: SIM115
@@ -131,6 +138,7 @@ class Runner:
             )
         run_state.add_accounts(state, self.accounts())
         run_state.add_tools(state, self.step.kinds)
+        state.setdefault("worktree", str(self.worktree))
         return state
 
     def accounts(self) -> list[dict]:
@@ -153,6 +161,35 @@ class Runner:
         push = self.state["push"]
         if not push["pending"]:
             return
+        local = self.repo.head()
+        remote = self.repo.remote_head()
+        if HEX40_RE.match(remote):
+            if remote == local:
+                if push["failures"]:
+                    self.event(f"push reconciled at {local[:10]}")
+                else:
+                    self.event(
+                        f"reconciled pending push: remote already at {local[:10]}"
+                    )
+                push.update(pending=False, failures=0, last_error="")
+                self.save()
+                return
+            if hasattr(self.repo, "commit_exists") and not (
+                self.repo.commit_exists(remote)
+                and self.repo.is_ancestor(remote, local)
+            ):
+                push["failures"] += 1
+                push["last_error"] = (
+                    f"remote {self.settings['remote']}/{self.settings['branch']} "
+                    f"diverged at {remote[:10]} (local HEAD {local[:10]})"
+                )
+                self.record_error("push", None, None, push["last_error"])
+                self.save()
+                raise Stop(
+                    push["last_error"],
+                    "Inspect local and remote commits. Never force push. "
+                    "Resolve the divergence before resuming.",
+                )
         output = self.repo.push()
         local = self.repo.head()
         if self.repo.remote_head() == local:
@@ -179,6 +216,7 @@ class Runner:
         if self.repo.staged_unchanged(run_md):
             return
         self.repo.commit([run_md], subject, {"Event": event})
+        self.state["last_commit"] = self.repo.head()
         self.state["push"]["pending"] = True
         self.save()
         self.push()
@@ -368,13 +406,17 @@ class Runner:
         self.state["stop_action"] = action
         self.event(f"stopped: {excerpt(reason, 300)}")
         self.save()
-        try:
-            self.checkpoint_run_md(self.subject("record the run stop"))
-        except Stop as again:
+        if self._skip_stop_checkpoint:
             self.write_run_md()
-            print(
-                f"[runner] could not commit the stop record: {again}", file=sys.stderr
-            )
+        else:
+            try:
+                self.checkpoint_run_md(self.subject("record the run stop"))
+            except Stop as again:
+                self.write_run_md()
+                print(
+                    f"[runner] could not commit the stop record: {again}",
+                    file=sys.stderr,
+                )
         atomic_write(
             self.run_dir / "final-status.txt",
             f"The run stopped: {reason}\n\n{action}\n",
@@ -383,7 +425,95 @@ class Runner:
 
     # --- Recovery -------------------------------------------------------------
 
+    def _reject_resume(self, reason: str, action: str) -> None:
+        self._skip_stop_checkpoint = True
+        raise Stop(reason, action)
+
+    def verify_local_resume_state(self) -> None:
+        """Verifies local git history and worktree cleanliness before resuming."""
+        if not hasattr(self, "repo") or not hasattr(self.repo, "commit_exists"):
+            return
+        head = self.repo.head()
+        base = self.state.get("base_commit") or ""
+        if not base or not self.repo.commit_exists(base) or not self.repo.is_ancestor(
+            base, head
+        ):
+            self._reject_resume(
+                f"state base_commit {base[:11] or 'missing'} is not an ancestor "
+                f"of HEAD {head[:11]}",
+                "Check git history and state.json. Never move a running base commit.",
+            )
+        last = self.state.get("last_checkpoint")
+        if last and last.get("commit"):
+            cp = last["commit"]
+            if not self.repo.commit_exists(cp) or not self.repo.is_ancestor(cp, head):
+                self._reject_resume(
+                    f"state last_checkpoint {last.get('stage')} ({cp[:11]}) is "
+                    f"not an ancestor of HEAD {head[:11]}",
+                    "Check git history and state.json before resuming.",
+                )
+        importing_stages = [s for s in self.stages() if s["status"] == "importing"]
+        if not importing_stages:
+            dirty = self.repo.git("status", "--porcelain=v1", "-uall").strip()
+            if dirty:
+                self._reject_resume(
+                    f"worktree has uncommitted changes before resume: {excerpt(dirty, 200)}",
+                    "Clean or commit intended changes before resuming.",
+                )
+        # On crash/interruption resume (status != 'stopped'), HEAD must match
+        # the expected checkpoint/base or a recognized interrupted importing commit.
+        if self.state.get("status") not in ("stopped", "new"):
+            expected = (last.get("commit") if last else None) or base
+            allowed_heads = {expected}
+            if self.state.get("last_commit"):
+                allowed_heads.add(self.state["last_commit"])
+            for st in importing_stages:
+                if st.get("attempts"):
+                    found = self.repo.find_commit(st["id"], st["attempts"][-1]["n"])
+                    if found:
+                        allowed_heads.add(found)
+            if self.state.get("final_commit"):
+                allowed_heads.add(self.state["final_commit"])
+            if head not in allowed_heads:
+                self._reject_resume(
+                    f"unexpected HEAD {head[:11]} on crash resume (expected "
+                    f"{expected[:11]})",
+                    "Inspect git history and state.json before resuming.",
+                )
+
+    def verify_remote_resume_state(self) -> None:
+        """Verifies remote reachability and ancestry on resume (after camera cleanup)."""
+        if not hasattr(self, "repo") or not hasattr(self.repo, "commit_exists"):
+            return
+        head = self.repo.head()
+        if hasattr(self.repo, "remote_head_checked"):
+            ok, remote = self.repo.remote_head_checked()
+            if not ok:
+                self._reject_resume(
+                    f"remote {self.settings['remote']}/{self.settings['branch']} "
+                    f"could not be queried on resume: {excerpt(remote, 200)}",
+                    "Restore remote connectivity before resuming.",
+                )
+        else:
+            remote = self.repo.remote_head()
+        if HEX40_RE.match(remote) and not (
+            self.repo.commit_exists(remote) and self.repo.is_ancestor(remote, head)
+        ):
+            self._reject_resume(
+                f"remote {self.settings['remote']}/{self.settings['branch']} "
+                f"diverged at {remote[:11]} from local HEAD {head[:11]}",
+                "Inspect local and remote commits. Never force push or silently "
+                "rewrite state.",
+            )
+
+    def verify_resume_state(self) -> None:
+        """Checks local git history and remote ancestry on resume."""
+        self.verify_local_resume_state()
+        self.verify_remote_resume_state()
+
     def recover(self) -> None:
+        # 1. Always stop interrupted processes and complete pending camera
+        #    cleanup FIRST before any git or network check can reject resume.
         if self.state["status"] == "stopped":
             self.event("restarting after a stop")
         self.state.pop("stop_action", None)
@@ -399,9 +529,22 @@ class Runner:
             self.event("verifying the camera cleanup left by an earlier attempt")
             self.camera.teardown()
         self.save()
+        # 2. Verify local git history and remote ancestry before advancing.
+        self.verify_local_resume_state()
+        self.verify_remote_resume_state()
         for stage in self.stages():
             if stage["status"] == "importing":
                 self.recover_importing(stage)
+            elif stage["status"] == "post_import":
+                self.event(
+                    f"{stage['id']} was interrupted after commit; replaying "
+                    f"post-import push and continuation"
+                )
+                self.push()
+                self.continue_after(stage)
+                if stage["status"] == "post_import":
+                    stage["status"] = "done"
+                    self.save()
 
     def recover_running(self, stage: dict) -> None:
         attempt = stage["attempts"][-1]
@@ -431,6 +574,24 @@ class Runner:
             f"{stage['id']} import was cut short; restoring its paths "
             f"and importing again"
         )
+        manifest = attempt.get("import_manifest")
+        if isinstance(manifest, dict):
+            out_dir = Path(attempt["dir"]) / "out"
+            for rel, expected_sha in manifest.items():
+                src = out_dir / rel
+                if not src.is_file() or src.is_symlink():
+                    raise Stop(
+                        f"{stage['id']} import recovery failed: staged file "
+                        f"{rel} is missing or a symlink",
+                        f"Inspect {attempt['dir']} before resuming.",
+                    )
+                actual_sha = hashlib.sha256(src.read_bytes()).hexdigest()
+                if actual_sha != expected_sha:
+                    raise Stop(
+                        f"{stage['id']} import recovery failed: staged file "
+                        f"{rel} checksum changed since validation",
+                        f"Inspect {attempt['dir']} before resuming.",
+                    )
         for rel in attempt["imported"]:
             if self.repo.tracked(rel):
                 self.repo.git("checkout", "HEAD", "--", rel)
@@ -440,7 +601,59 @@ class Runner:
 
     # --- Stage execution ------------------------------------------------------
 
+    def check_retry_ceilings(self, stage: dict, detail: str = "") -> None:
+        """Stops if optional finite retry ceilings are reached across resumes."""
+        attempts = stage.get("attempts") or []
+        counts = {
+            "quota": sum(1 for a in attempts if a.get("outcome") == "quota"),
+            "transient": sum(1 for a in attempts if a.get("outcome") == "transient"),
+            "interrupted": sum(
+                1 for a in attempts if a.get("outcome") == "interrupted"
+            ),
+            "total": len(attempts),
+            "total_quota": sum(
+                1
+                for s in self.state["stages"].values()
+                for a in (s.get("attempts") or [])
+                if a.get("outcome") == "quota"
+            ),
+        }
+        rules = (
+            ("max_quota_retries_per_stage", "quota", "quota-exhausted",
+             "quota retries on stage"),
+            ("max_total_quota_hits", "total_quota", "quota-exhausted",
+             "run-wide quota retries"),
+            ("max_transient_retries_per_stage", "transient", "transient-exhausted",
+             "transient retries across resumes on stage"),
+            ("max_interrupted_attempts_per_stage", "interrupted",
+             "interrupted-exhausted", "interrupted attempts on stage"),
+            ("max_stage_attempts", "total", "attempts-exhausted",
+             "total attempts on stage"),
+        )
+        for key, metric, err_kind, label in rules:
+            limit = self.settings.get(key)
+            if limit is None:
+                continue
+            limit_val = int(limit)
+            if counts[metric] >= limit_val:
+                stage["status"] = "failed"
+                reason = (
+                    f"{stage['id']} reached the finite ceiling for {label} "
+                    f"({counts[metric]}/{limit_val})"
+                    + (f": {excerpt(detail, 300)}" if detail else "")
+                )
+                self.record_error(
+                    err_kind, stage["id"], attempts[-1]["n"] if attempts else None, reason
+                )
+                self.save()
+                raise Stop(
+                    reason,
+                    f"Inspect {self.run_dir / 'attempts' / stage['id']} and "
+                    f"state.json. Resolve the underlying issue before resuming.",
+                )
+
     def execute(self, stage: dict) -> None:
+        self.check_retry_ceilings(stage)
         number = len(stage["attempts"]) + 1
         attempt_dir = self.run_dir / "attempts" / stage["id"] / str(number)
         out_dir = attempt_dir / "out"
@@ -489,6 +702,17 @@ class Runner:
         attempt["ended"] = now()
         attempt["pid"] = None
         output_problems: list[str] = []
+        # Always check worktree, driver repo, and camera driver guards even when
+        # an agent ended with transient or quota outcome.
+        if outcome != "ok" and stage["tool"] != "harness":
+            guard_problems = self.check_guards(before)
+            if guard_problems:
+                outcome = "error"
+                detail = (
+                    "guard check failed after non-ok attempt: "
+                    + "; ".join(guard_problems)
+                    + (f" ({excerpt(detail, 200)})" if detail else "")
+                )
         if outcome == "ok":
             problems = self.validate(stage, attempt, out_dir, before)
             if problems:
@@ -521,6 +745,25 @@ class Runner:
 
     def guard_snapshot(self) -> dict:
         return self.repo.guard_snapshot(Path(self.settings["driver_source"]))
+
+    def check_guards(self, before: dict) -> list[str]:
+        problems = []
+        after = self.guard_snapshot()
+        for key, label in (
+            ("worktree_head", "worktree HEAD"),
+            ("worktree_status", "worktree files"),
+            ("driver_head", "driver HEAD"),
+            ("driver_status", "driver files"),
+        ):
+            if before[key] != after[key]:
+                problems.append(f"{label} changed during the stage")
+        drivers = pids_named(driver_process(self.settings))
+        if drivers:
+            problems.append(
+                f"a camera driver is running after the agent "
+                f"task, and the runner left it alone: {drivers}"
+            )
+        return problems
 
     # --- Agent stages ---------------------------------------------------------
 
@@ -612,21 +855,90 @@ class Runner:
                 dst.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(src, dst)
 
+    def blind_snapshot_commit(self, stage: dict) -> str:
+        """Returns the frozen product snapshot commit shared by blind reviews."""
+        snap = self.state.get("review_snapshot")
+        if snap:
+            return snap
+        snap = self.repo.head()
+        self.state["review_snapshot"] = snap
+        self.event(f"froze blind review product snapshot at {snap[:10]}")
+        self.save()
+        return snap
+
+    def blind_extra_deny(self, stage: dict, attempt_dir: Path) -> list[str]:
+        """Builds Gemini read_file deny rules excluding worktree and other attempts."""
+        deny = [f"read_file({self.worktree})"]
+        for name in ("state.json", "events.log", "final-status.txt"):
+            deny.append(f"read_file({self.run_dir / name})")
+        attempts_root = self.run_dir / "attempts"
+        if attempts_root.is_dir():
+            for child in sorted(attempts_root.iterdir()):
+                if child.name != stage["id"]:
+                    deny.append(f"read_file({child})")
+                else:
+                    for prior in sorted(child.iterdir()):
+                        if prior.resolve() != attempt_dir.resolve():
+                            deny.append(f"read_file({prior})")
+        return deny
+
     def run_agent(
         self, stage: dict, attempt: dict, attempt_dir: Path, out_dir: Path
     ) -> tuple[str, str]:
         retry = self.previous_output_failure(stage)
         self.seed_agent_out_dir(stage, out_dir, retry[0] if retry else None)
-        prompt = self.render_prompt(stage, out_dir, retry=retry)
-        atomic_write(attempt_dir / "prompt.md", prompt)
-        result = self.invoke(stage, attempt, prompt, attempt_dir, out_dir)
-        attempt["agent_pids_left"] = group_pids(attempt["pid"])
-        if attempt["agent_pids_left"]:
-            kill_group(attempt["pid"], 5)
-        return result
+        kind = self.step.kinds[stage["kind"]]
+        worktree_view: Path | None = None
+        snapshot_commit: str | None = None
+        extra_deny: list[str] | None = None
+        try:
+            if kind.get("blind_review"):
+                snapshot_commit = self.blind_snapshot_commit(stage)
+                attempt["snapshot_commit"] = snapshot_commit
+                worktree_view = self.repo.export_snapshot(
+                    snapshot_commit,
+                    attempt_dir / "review-repo",
+                    self.state.get("base_commit"),
+                )
+                extra_deny = self.blind_extra_deny(stage, attempt_dir)
+                self.save()
+            prompt = self.render_prompt(
+                stage,
+                out_dir,
+                retry=retry,
+                worktree_view=worktree_view,
+                snapshot_commit=snapshot_commit,
+            )
+            atomic_write(attempt_dir / "prompt.md", prompt)
+            if worktree_view is not None or extra_deny is not None:
+                result = self.invoke(
+                    stage,
+                    attempt,
+                    prompt,
+                    attempt_dir,
+                    out_dir,
+                    worktree_view=worktree_view,
+                    extra_deny=extra_deny,
+                )
+            else:
+                result = self.invoke(stage, attempt, prompt, attempt_dir, out_dir)
+            attempt["agent_pids_left"] = group_pids(attempt["pid"])
+            if attempt["agent_pids_left"]:
+                kill_group(attempt["pid"], 5)
+            return result
+        finally:
+            if worktree_view is not None:
+                shutil.rmtree(worktree_view, ignore_errors=True)
 
     def invoke(
-        self, stage: dict, attempt: dict, prompt: str, attempt_dir: Path, out_dir: Path
+        self,
+        stage: dict,
+        attempt: dict,
+        prompt: str,
+        attempt_dir: Path,
+        out_dir: Path,
+        worktree_view: Path | None = None,
+        extra_deny: list[str] | None = None,
     ) -> tuple[str, str]:
         tool = stage["tool"]
         config = self.settings[tool]
@@ -640,18 +952,23 @@ class Runner:
                 a for a in self.accounts() if a["name"] == attempt["account"]
             )
         env = agents.environment(self.step.stage_env, stage["id"], account)
+        visible_root = worktree_view or self.worktree
         tools = agents.claude_tools(
             out_dir,
-            self.worktree,
+            visible_root,
             self.settings["read_roots"],
             self.settings["driver_source"],
         )
         read_only = [
-            str(self.worktree),
+            str(visible_root),
             self.settings["driver_source"],
             *self.settings["read_roots"],
         ]
-        argv = agents.command(tool, config, out_dir, attempt_dir, tools, read_only)
+        if worktree_view is not None:
+            read_only.append(str(self.worktree))
+        argv = agents.command(
+            tool, config, out_dir, attempt_dir, tools, read_only, extra_deny
+        )
         return agents.invoke(
             tool, config, argv, env, prompt, attempt, attempt_dir, out_dir, self.save
         )
@@ -749,10 +1066,16 @@ class Runner:
             problems += review.check_review(
                 out_dir / self.review_file(stage), attempt, kind.get("id_prefix")
             )
-        if stage["kind"] == "fix" and not problems:
-            problems += review.check_fixes(
-                out_dir / f"{out}/fixes.md", self.state, self.step.kinds
+        fix_group = kind.get("fix_for_group")
+        if (stage["kind"] == "fix" or fix_group is not None) and not problems:
+            fix_file = fill(
+                kind.get("fix_file", f"{out}/fixes.md"), self.stage_values(stage)
             )
+            problems += review.check_fixes(
+                out_dir / fix_file, self.state, self.step.kinds, group=fix_group
+            )
+        if kind.get("check_scope"):
+            problems += kind["check_scope"](self, stage, attempt, out_dir)
         if kind.get("check_outputs") and not problems:
             problems += kind["check_outputs"](self, stage, attempt, out_dir)
         return problems
@@ -812,6 +1135,7 @@ class Runner:
 
     def retry_transient(self, stage: dict, attempt: dict, detail: str) -> None:
         shutil.rmtree(Path(attempt["dir"]) / "out", ignore_errors=True)
+        self.check_retry_ceilings(stage, detail)
         stage["transient_failures"] += 1
         backoff = self.settings["transient_backoff_s"]
         if stage["transient_failures"] > len(backoff):
@@ -835,6 +1159,7 @@ class Runner:
 
     def pause_on_quota(self, stage: dict, attempt: dict, detail: str) -> None:
         shutil.rmtree(Path(attempt["dir"]) / "out", ignore_errors=True)
+        self.check_retry_ceilings(stage, detail)
         tool = stage["tool"]
         record = self.pause_record(stage, attempt)
         record["quota_hits"] += 1
@@ -873,16 +1198,24 @@ class Runner:
     def import_stage(self, stage: dict) -> None:
         attempt = stage["attempts"][-1]
         out_dir = Path(attempt["dir"]) / "out"
-        files = sorted(
-            str(p.relative_to(out_dir)) for p in out_dir.rglob("*") if p.is_file()
-        )
-        if stage["tool"] != "harness":
-            writes = set(self.step.kinds[stage["kind"]]["writes"])
-            files = [
-                rel
+        manifest = attempt.get("import_manifest")
+        if isinstance(manifest, dict):
+            files = sorted(manifest.keys())
+        else:
+            files = sorted(
+                str(p.relative_to(out_dir)) for p in out_dir.rglob("*") if p.is_file()
+            )
+            if stage["tool"] != "harness":
+                writes = set(self.step.kinds[stage["kind"]]["writes"])
+                files = [
+                    rel
+                    for rel in files
+                    if rel not in writes or rel in attempt.get("changed", [])
+                ]
+            attempt["import_manifest"] = {
+                rel: hashlib.sha256((out_dir / rel).read_bytes()).hexdigest()
                 for rel in files
-                if rel not in writes or rel in attempt.get("changed", [])
-            ]
+            }
         run_md = f"{self.step.out}/RUN.md"
         imported = files + [run_md]
         attempt["imported"] = imported
@@ -921,15 +1254,19 @@ class Runner:
 
     def finish_import(self, stage: dict, commit: str) -> None:
         attempt = stage["attempts"][-1]
-        stage["status"] = "done"
+        stage["status"] = "post_import"
         stage["commit"] = commit
         stage["result"] = attempt.get("result")
         self.state["last_checkpoint"] = {"stage": stage["id"], "commit": commit}
+        self.state["last_commit"] = commit
         self.state["push"]["pending"] = True
         self.event(f"checkpoint {commit[:10]} for {stage['id']}")
         self.save()
         self.push()
         self.continue_after(stage)
+        if stage["status"] == "post_import":
+            stage["status"] = "done"
+            self.save()
 
     def continue_after(self, stage: dict) -> None:
         """Adds repair stages after a failed check, or stops the run."""
@@ -941,6 +1278,13 @@ class Runner:
         logs = f"{self.step.out}/{folder}/{stage['id']}-a{attempt['n']}"
         failed = stage["tool"] == "harness" and not result.get("passed")
         if failed and kind in self.step.repairs:
+            # Make post-import replay idempotent: skip re-inserting if already added.
+            already_added = any(
+                self.is_repair(s["kind"]) and (s.get("params") or {}).get("failed") == stage["id"]
+                for s in self.state["stages"].values()
+            )
+            if already_added:
+                return
             config = self.step.kinds[kind]
             limit = self.settings[config.get("repair_limit", f"max_{kind}_repairs")]
             counter = config.get("repair_counter", kind)
@@ -963,15 +1307,40 @@ class Runner:
                 "failed": stage["id"],
                 "logs": logs,
                 "detail": excerpt(result.get("detail", ""), 500),
+                "repair_counter": counter,
+                "repair_limit_key": config.get("repair_limit", f"max_{kind}_repairs"),
             }
+            last_repair_tool = ""
+            last_repair_id = ""
             for offset, new_kind in enumerate(self.step.repairs[kind]):
+                new_cfg = self.step.kinds[new_kind]
+                if self.is_repair(new_kind):
+                    stage_params = dict(params)
+                elif new_cfg.get("gets_repair_context"):
+                    stage_params = {
+                        "failed": stage["id"],
+                        "repair_id": last_repair_id,
+                        "repair_tool": last_repair_tool,
+                        "repair_counter": counter,
+                        "repair_limit_key": params["repair_limit_key"],
+                        "repair_kind": self.step.repairs[kind][0],
+                    }
+                else:
+                    stage_params = {}
                 added = run_state.add_stage(
                     self.state,
                     self.step.kinds,
                     new_kind,
-                    params if self.is_repair(new_kind) else {},
+                    stage_params,
                     position + offset,
                 )
+                if self.is_repair(new_kind):
+                    last_repair_id = added
+                    last_repair_tool = self.state["stages"][added]["tool"]
+                elif new_cfg.get("tool_selector"):
+                    self.state["stages"][added]["tool"] = new_cfg["tool_selector"](
+                        self, stage_params, last_repair_tool
+                    )
                 self.event(f"{stage['id']} failed; added {added}")
             self.save()
         elif failed:
@@ -981,21 +1350,29 @@ class Runner:
                 f"{stage['id']} failed: {excerpt(result.get('detail', ''), 500)}",
                 self.failure_action(result, logs),
             )
-        elif (
-            self.is_review(kind)
-            and self.last_review(stage)
-            and not review.findings(self.state, self.step.kinds)
-        ):
-            fix = self.state["stages"]["fix"]
-            if fix["status"] == "pending":
-                fix["status"] = "skipped"
-                reviews = [s for s in self.stages() if self.is_review(s["kind"])]
-                if len(reviews) == 1:
-                    self.event("the review has no findings; skipping fix")
-                else:
-                    self.event("no review has a finding; skipping fix")
-                self.save()
+        elif self.is_review(kind) and self.last_review(stage):
+            group = review.review_group(kind, self.step.kinds)
+            fix_id = self.step.kinds[kind].get("fix_stage", "fix")
+            if fix_id and not review.findings(
+                self.state, self.step.kinds, group=group
+            ):
+                fix = self.state["stages"].get(fix_id)
+                if fix and fix["status"] == "pending":
+                    fix["status"] = "skipped"
+                    reviews = [
+                        s
+                        for s in self.stages()
+                        if self.is_review(s["kind"])
+                        and review.review_group(s["kind"], self.step.kinds) == group
+                    ]
+                    if len(reviews) == 1:
+                        self.event(f"the review has no findings; skipping {fix_id}")
+                    else:
+                        self.event(f"no review has a finding; skipping {fix_id}")
+                    self.save()
         elif self.is_repair(kind) and not attempt.get("changed"):
+            stage["status"] = "done"
+            self.save()
             notes = fill(self.step.kinds[kind]["outputs"][0], self.stage_values(stage))
             raise Stop(
                 f"{stage['id']} changed no file for the failed "
@@ -1003,16 +1380,22 @@ class Runner:
                 f"Read {notes}. Fix the cause, then run the resume "
                 f"command. The checks run again.",
             )
+        after = self.step.kinds[kind].get("after_done")
+        if after and not failed:
+            after(self, stage)
 
     def is_review(self, kind: str) -> bool:
         return review.is_review(kind, self.step.kinds)
 
     def last_review(self, stage: dict) -> bool:
-        """Tells if no review stage after this one is still to run."""
+        """Tells if no review stage in the same group after this one is still to run."""
+        group = review.review_group(stage["kind"], self.step.kinds)
         order = self.state["order"]
         later = order[order.index(stage["id"]) + 1 :]
         return not any(
             self.is_review(self.state["stages"][i]["kind"])
+            and review.review_group(self.state["stages"][i]["kind"], self.step.kinds)
+            == group
             and self.state["stages"][i]["status"] not in ("done", "skipped")
             for i in later
         )
@@ -1038,19 +1421,28 @@ class Runner:
         stage: dict,
         out_dir: Path,
         retry: tuple[dict, list[str]] | None = None,
+        worktree_view: Path | None = None,
+        snapshot_commit: str | None = None,
     ) -> str:
         kind = self.step.kinds[stage["kind"]]
+        visible_root = worktree_view or self.worktree
+        checkpoint = snapshot_commit or self.repo.head()
         lines = [
             f"# Task {stage['id']}",
             "",
             f"- Tool: {stage['tool']}",
             f"- Kind: {stage['kind']}",
             f"- Date: {datetime.date.today().isoformat()}",
-            f"- Worktree (read only): {self.worktree}",
-            f"- Worktree checkpoint: {self.repo.head()}",
+            f"- Worktree (read only): {visible_root}",
+            f"- Worktree checkpoint: {checkpoint}",
             f"- Run base commit: {self.state['base_commit']}",
+            *(
+                [f"- Product snapshot commit: {snapshot_commit}"]
+                if snapshot_commit
+                else []
+            ),
             *[
-                f"- {label}: {self.worktree / rel}"
+                f"- {label}: {visible_root / rel}"
                 for label, rel in self.step.references
             ],
             f"- Driver source (read only): {self.settings['driver_source']}",
@@ -1096,6 +1488,9 @@ class Runner:
                 "",
             ]
         values = self.stage_values(stage)
+        values["worktree"] = str(visible_root)
+        if snapshot_commit:
+            values["snapshot_commit"] = snapshot_commit
         # A step prompt places each shared fragment with a {shared_<name>}
         # placeholder, so the step keeps the order of its own sections.
         values.update(

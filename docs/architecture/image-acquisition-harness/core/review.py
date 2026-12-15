@@ -60,10 +60,18 @@ def check_review(path: Path, attempt: dict, prefix: str | None = None) -> list[s
     return problems
 
 
-def findings(state: dict, kinds: dict | None = None) -> list[dict]:
+def review_group(kind: str, kinds: dict | None) -> str | None:
+    """Returns the review group of a review kind, or None when ungrouped."""
+    return ((kinds or {}).get(kind) or {}).get("review_group")
+
+
+def findings(
+    state: dict, kinds: dict | None = None, group: str | None = None
+) -> list[dict]:
     """Returns the findings of each done review stage, in stage order.
 
-    Without kinds, only the stage named review counts, as before.
+    Without kinds, only the stage named review counts, as before. With group,
+    only review stages in that review_group count.
     """
     if kinds is None:
         review = state["stages"].get("review") or {}
@@ -71,12 +79,17 @@ def findings(state: dict, kinds: dict | None = None) -> list[dict]:
     found = []
     for stage_id in state["order"]:
         stage = state["stages"][stage_id]
-        if is_review(stage["kind"], kinds):
-            found += ((stage.get("result") or {}).get("findings")) or []
+        if not is_review(stage["kind"], kinds):
+            continue
+        if group is not None and review_group(stage["kind"], kinds) != group:
+            continue
+        found += ((stage.get("result") or {}).get("findings")) or []
     return found
 
 
-def check_fixes(path: Path, state: dict, kinds: dict | None = None) -> list[str]:
+def check_fixes(
+    path: Path, state: dict, kinds: dict | None = None, group: str | None = None
+) -> list[str]:
     """Needs an entry in fixes.md for each finding.
 
     Without kinds, the id may stand anywhere, as before. With kinds, the
@@ -84,7 +97,7 @@ def check_fixes(path: Path, state: dict, kinds: dict | None = None) -> list[str]
     a line of its own entry, after list, heading, or table marks.
     """
     text = path.read_text()
-    ids = [f["id"] for f in findings(state, kinds)]
+    ids = [f["id"] for f in findings(state, kinds, group=group)]
     if kinds is None:
         return [f"fixes.md has no entry for {i}" for i in ids
                 if not re.search(rf"\b{re.escape(i)}\b", text)]

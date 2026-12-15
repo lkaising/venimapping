@@ -130,12 +130,13 @@ def load_xml(path: Path, features: dict) -> None:
     for group in root.iter("SelectorGroup"):
         for element in group.iter("Feature"):
             if element.get("Name") == "TriggerMode":
-                features[f"TriggerMode@{group.get('Value')}"] = (
-                    element.text or "")
+                raw = (element.text or "").strip() or (element.get("Value") or "").strip()
+                features[f"TriggerMode@{group.get('Value')}"] = raw
     for element in root.iter("Feature"):
-        name, text = element.get("Name"), element.text or ""
+        name = element.get("Name")
+        text = (element.text or "").strip() or (element.get("Value") or "").strip()
         if name == "TriggerMode":
             continue
         if name in features:
-            kind = type(DEFAULTS[name])
-            features[name] = (text == "true") if kind is bool else kind(text)
+            kind = type(DEFAULTS.get(name, features[name]))
+            features[name] = (text.lower() in ("true", "1")) if kind is bool else kind(text)
