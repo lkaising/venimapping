@@ -1,0 +1,31 @@
+$ bash -c 'source "$1" && shift && exec "$@"' _ /home/labuser/workspace/projects/venimapping-image-acq-step-8/install/setup.bash cmake -S /home/labuser/workspace/projects/venimapping-image-acq-step-8/src/venimapping_camera/test/installed_consumer -B /home/labuser/workspace/projects/venimapping-image-acq-step-8-run/consumer-check/build
+-- The CXX compiler identification is GNU 13.3.0
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Check for working CXX compiler: /usr/bin/c++ - skipped
+-- Detecting CXX compile features
+-- Detecting CXX compile features - done
+-- Found venimapping_camera: 0.1.0 (/home/labuser/workspace/projects/venimapping-image-acq-step-8/install/venimapping_camera/share/venimapping_camera/cmake)
+-- Found Python3: /usr/bin/python3 (found version "3.12.3") found components: Interpreter 
+-- Found rosidl_generator_c: 4.6.9 (/home/labuser/workspace/upstream/ros2-jazzy/install/rosidl_generator_c/share/rosidl_generator_c/cmake)
+-- Found rosidl_generator_cpp: 4.6.9 (/home/labuser/workspace/upstream/ros2-jazzy/install/rosidl_generator_cpp/share/rosidl_generator_cpp/cmake)
+-- Using all available rosidl_typesupport_c: rosidl_typesupport_introspection_c;rosidl_typesupport_fastrtps_c
+-- Using all available rosidl_typesupport_cpp: rosidl_typesupport_introspection_cpp;rosidl_typesupport_fastrtps_cpp
+-- Found rmw_implementation_cmake: 7.3.3 (/home/labuser/workspace/upstream/ros2-jazzy/install/rmw_implementation_cmake/share/rmw_implementation_cmake/cmake)
+-- Found rmw_cyclonedds_cpp: 2.2.3 (/home/labuser/workspace/upstream/ros2-jazzy/install/rmw_cyclonedds_cpp/share/rmw_cyclonedds_cpp/cmake)
+-- Using RMW implementation 'rmw_cyclonedds_cpp' as default
+-- Configuring done (1.0s)
+-- Generating done (0.0s)
+-- Build files have been written to: /home/labuser/workspace/projects/venimapping-image-acq-step-8-run/consumer-check/build
+[exit 0, 1.28 s]
+
+$ bash -c 'source "$1" && shift && exec "$@"' _ /home/labuser/workspace/projects/venimapping-image-acq-step-8/install/setup.bash cmake --build /home/labuser/workspace/projects/venimapping-image-acq-step-8-run/consumer-check/build
+[ 50%] Building CXX object CMakeFiles/installed_consumer.dir/main.cpp.o
+[100%] Linking CXX executable installed_consumer
+[100%] Built target installed_consumer
+[exit 0, 0.96 s]
+
+$ bash -c 'source "$1" && shift && exec "$@"' _ /home/labuser/workspace/projects/venimapping-image-acq-step-8/install/setup.bash /home/labuser/workspace/projects/venimapping-image-acq-step-8-run/consumer-check/build/installed_consumer
+
+[exit 0, 0.29 s]
+

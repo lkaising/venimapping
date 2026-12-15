@@ -1,0 +1,36 @@
+$ ros2 pkg prefix venimapping_bringup
+/home/labuser/workspace/projects/venimapping-image-acq-step-8/install/venimapping_bringup
+[exit 0, 0.18 s]
+
+$ ros2 pkg prefix venimapping_camera
+/home/labuser/workspace/projects/venimapping-image-acq-step-8/install/venimapping_camera
+[exit 0, 0.18 s]
+
+$ /home/labuser/workspace/projects/venimapping-image-acq-step-8/install/venimapping_camera/lib/venimapping_camera/camera_feed_probe --help
+camera_feed_probe --mode bringup|feed|load|get_image|rtt|stamps|wedge
+  [--output PATH] [--attempt-id ID] [--camera-namespace NS]
+  [--expected-settings-file PATH] [--duration SECONDS] [--driver-log PATH]
+  [--ros-args --params-file PROFILE.yaml -p mode:=feed -p duration:=120]
+Use --mode or the ROS mode parameter. CLI values take priority.
+Each mode except stamps needs the profile file. load runs at 69.71556 Hz
+and rtt at 69.7 Hz from its 30 Hz rate. -p profile.acquisition_frame_rate
+may also give that rate.
+feed runs 30 s. A longer feed is the tier 4 unplug check and needs
+kOutage within 400 ms, then epoch 2 on the same open feed.
+Use --help to show these options without ROS startup.
+[exit 0, 0.01 s]
+
+$ /home/labuser/workspace/projects/venimapping-image-acq-step-8/install/venimapping_camera/lib/venimapping_camera/camera_feed_probe --mode invalid_mode_check --output /home/labuser/workspace/projects/venimapping-image-acq-step-8-run/attempts/build-2/1/out/docs/architecture/image-acquisition-step-8/output/colcon/build-2-a1/offline-invalid.json
+Missing or invalid probe mode
+[exit 1, 0.01 s]
+
+$ /home/labuser/workspace/projects/venimapping-image-acq-step-8/install/venimapping_camera/lib/venimapping_camera/camera_feed_probe
+{"attempt_id":"","clean_shutdown_ok":false,"error":"Specify --mode or the ROS mode parameter","error_kind":"probe","mode":"","passed":false,"schema_version":1,"status_after_close_known":false,"status_after_close_streaming":true}
+Specify --mode or the ROS mode parameter
+[exit 1, 0.01 s]
+
+$ /home/labuser/workspace/projects/venimapping-image-acq-step-8/install/venimapping_camera/lib/venimapping_camera/camera_feed_probe --ros-args -p mode:=invalid_mode_check
+{"attempt_id":"","clean_shutdown_ok":false,"error":"Missing or invalid probe mode","error_kind":"probe","mode":"invalid_mode_check","passed":false,"schema_version":1,"status_after_close_known":false,"status_after_close_streaming":true}
+Missing or invalid probe mode
+[exit 1, 0.02 s]
+
