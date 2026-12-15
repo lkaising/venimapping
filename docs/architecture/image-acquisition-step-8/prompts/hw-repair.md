@@ -13,6 +13,9 @@ If the failure points to a production library bug, bring-up configuration defect
 - Do NOT invent workarounds, loosen thresholds, skip checks, or fake results.
 - Leave both product files unchanged and document the exact evidence in `{O}/repairs/{id}.md` so the runner stops immediately for Logan.
 
-Keep all limits exact (`feed >= {limit_feed_duration_s} s`, `load >= {limit_load_duration_s} s` at `{limit_load_rate_hz} Hz`, cold `< {limit_get_image_cold_limit_ms} ms`, warm `< {limit_get_image_warm_limit_ms} ms`, `rtt` `{limit_rtt_stopped_calls}`/`{limit_rtt_streaming_calls}`, eviction `< {limit_eviction_ratio_limit}`).
+Keep all limits exact (`feed >= {limit_feed_duration_s} s`, `load >= {limit_load_duration_s} s` at `{limit_load_rate_hz} Hz`, cold `< {limit_get_image_cold_limit_ms} ms`, warm `< {limit_get_image_warm_limit_ms} ms`, `rtt` `{limit_rtt_stopped_calls}`/`{limit_rtt_streaming_calls}` over `>= {limit_rtt_streaming_min_window_s} s`, eviction `< {limit_eviction_ratio_limit}`).
 
-Write `{O}/repairs/{id}.md` documenting the failure analysis and exact changes (or why no in-scope edit is valid).
+### Required Output and Failure Behavior
+
+- Write `{O}/repairs/{id}.md` (at least `{limit_repair_notes_min_chars}` characters) documenting the failure analysis and exact changes (or why no in-scope edit is valid).
+- Malformed or too-short repair notes get at most 1 retry with feedback. Scope violations, forbidden edits, suppressions, or a no-op repair stop the run immediately.

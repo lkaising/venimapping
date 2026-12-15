@@ -6,17 +6,25 @@ You have access ONLY to the frozen product snapshot repository and reference fil
 
 ### Review Focus (Claude Emphasis)
 
-Inspect `src/venimapping_camera/probes/camera_feed_probe.cpp` and `src/venimapping_camera/CMakeLists.txt` against `{DESIGN}` sections 4, 6, 8, 10, 11, and 13 and `{H}/plan.md`. Focus strongly on:
+You may flag any legitimate in-scope defect. Give extra emphasis to complete design coverage across all seven modes, scope, missing behavior, configuration, startup, maintainability, readability, use of project abstractions, and readiness for design Step 9.
 
-1. Hardware safety and failure behavior: can any mode leave streaming active on error, violate `use_sim_time` parameter handling, silently trigger corrective writes during `bringup`, fail to restore 30 Hz after `load` or `rtt`, or fail to verify stopped status after close?
-2. JSON schema and anti-false-pass integrity: verify `schema_version`, `mode`, `attempt_id`, raw integer nanosecond timestamps and start/end counter snapshots, non-null `transport_lost`, finite JSON serialization, non-contradictory `passed` and `error` fields, and accurate `error_kind` classification.
-3. Operator modes (`stamps` raw two-rate `MessageInfo` experiment with gap rules, `wedge` single-controller driver-restart loop, and `feed --duration 120` unplug support) plus offline `--help` and invalid-mode contract.
-4. Alignment with `AcquisitionController`, `Feed`, `feed_open`, `start(WorkerInit)`, `VimbaXCameraGateway`, `VimbaXFrameSource`, `acquisition_support::read_profile`, `acquisition_profile.yaml`, and narrow CMake diff rules.
+Inspect `src/venimapping_camera/probes/camera_feed_probe.cpp` and `src/venimapping_camera/CMakeLists.txt` against `{DESIGN}` sections 4, 6, 8, 10, 11, and 13 and `{H}/plan.md`:
 
-Thresholds: `feed >= {limit_feed_duration_s} s` at `{limit_feed_rate_min_hz}-{limit_feed_rate_max_hz} Hz`, `load >= {limit_load_duration_s} s` at `{limit_load_rate_hz} Hz` (`{limit_load_rate_min_hz}-{limit_load_rate_max_hz} Hz`) plus `{limit_load_recovery_duration_s} s` at 30 Hz, evictions `< {limit_eviction_ratio_limit}`, cold `< {limit_get_image_cold_limit_ms} ms`, warm `< {limit_get_image_warm_limit_ms} ms`, `rtt` `{limit_rtt_stopped_calls}`/`{limit_rtt_streaming_calls}` at `{limit_rtt_streaming_rate_hz} Hz`.
+1. Complete coverage across all seven modes (`bringup`, `feed`, `load`, `get_image`, `rtt`, `stamps`, and `wedge`), CLI flag parsing (`--help`, `--mode`, `--output`, `--attempt-id`, `--camera-namespace`, `--expected-settings-file`, `--duration`, `--driver-log`), offline fast-fail validation, and Step 9 readiness (`stamps` raw `MessageInfo` gap/condition rules, `wedge` single-controller driver-restart loop, and `feed --duration 120` unplug support).
+2. Configuration and startup fidelity: ROS parameter loading from `acquisition_profile.yaml` without re-declaring `use_sim_time`, host RMW and `rmem` reporting, `bringup` ordered 9-step Part B verification without corrective writes, and `load`/`rtt` 30 Hz restoration.
+3. Scope, maintainability, readability, and proper use of project abstractions (`AcquisitionController`, `Feed`, `VimbaXCameraGateway`, `VimbaXFrameSource`, `acquisition_support::read_profile`, `profile_differences`) plus narrow verbatim-preserving CMake rules and zero suppressions.
+4. Exact schema and threshold alignment: `bringup` 9 steps `< {limit_bringup_first_frame_limit_ms}` ms, `feed >= {limit_feed_duration_s}` s at `{limit_feed_rate_min_hz}-{limit_feed_rate_max_hz}` Hz, `load >= {limit_load_duration_s}` s at `{limit_load_rate_hz}` Hz (`{limit_load_rate_min_hz}-{limit_load_rate_max_hz}` Hz) plus `{limit_load_recovery_duration_s}` s at 30 Hz, `get_image` `{limit_get_image_cold_calls}` cold `< {limit_get_image_cold_limit_ms}` ms and `{limit_get_image_warm_calls}` warm `< {limit_get_image_warm_limit_ms}` ms, `rtt` `{limit_rtt_stopped_calls}`/`{limit_rtt_streaming_calls}` over `>= {limit_rtt_streaming_min_window_s}` s at `{limit_rtt_streaming_rate_hz}` Hz, eviction `< {limit_eviction_ratio_limit}`.
 
-### Required Outputs
+### Required Outputs and Failure Behavior
 
-Write both `{review_md}` and `{review_json}` under the output root.
-
-Each finding in `{review_json}` must have an `id` starting with `{prefix}` followed by a positive integer (for example `{prefix}1`), `severity` (`"blocking"`, `"major"`, or `"minor"`), `file`, positive integer `line`, non-empty `summary`, and non-empty `detail`. Mention every finding ID in `{review_md}`. Return an empty `findings` list if no real defect exists.
+- Allowed product edits: none.
+- Required outputs under the output root: `{review_md}` and `{review_json}` (both non-empty).
+- `{review_json}` schema: JSON object `{"findings": [...]}`. Each finding requires:
+  - `id`: string matching `{prefix}<positive-integer>` (for example `{prefix}1`)
+  - `severity`: `"blocking"`, `"major"`, or `"minor"`
+  - `file`: non-empty relative path string
+  - `line`: positive integer (`>= 1`)
+  - `summary`: non-empty string
+  - `detail`: non-empty string
+- Mention every finding ID in `{review_md}`. Return `"findings": []` when no real defect exists.
+- Failure behavior: malformed output gets at most 1 retry with feedback. Any forbidden edit stops the run immediately without retry.

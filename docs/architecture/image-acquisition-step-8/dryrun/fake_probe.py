@@ -59,16 +59,18 @@ def _make_window(
     target_rate_hz: float | None = None,
 ) -> dict:
     end_ns = start_ns + int(round(duration_s * 1e9))
-    received = frames + evictions
+    # Real FrameFanout::push_frame increments frames_delivered on every push,
+    # including frames later evicted or cleared, so received == frames.
+    received = frames
     w = {
         "start_steady_ns": start_ns,
         "end_steady_ns": end_ns,
         "source_stats_start": {
             "frames_received": 10,
             "frames_admitted": 10,
-            "discarded_admission": 0,
-            "discarded_boundary": 0,
+            "discarded_layout": 0,
             "discarded_stamp_basis": 0,
+            "discarded_admission": 0,
             "transport_lost": 0,
             "callback_ns_max": 20000,
             "callback_ns_total": 100000,
@@ -76,9 +78,9 @@ def _make_window(
         "source_stats_end": {
             "frames_received": 10 + received,
             "frames_admitted": 10 + received,
-            "discarded_admission": 0,
-            "discarded_boundary": 0,
+            "discarded_layout": 0,
             "discarded_stamp_basis": 0,
+            "discarded_admission": 0,
             "transport_lost": 0,
             "callback_ns_max": 65000,
             "callback_ns_total": 100000 + received * 25000,
@@ -111,6 +113,7 @@ def main() -> int:
     mode = ""
     output = ""
     attempt_id = ""
+    expected_settings = ""
     idx = 0
     while idx < len(raw_args):
         tok = raw_args[idx]
@@ -122,6 +125,9 @@ def main() -> int:
             idx += 2
         elif tok == "--attempt-id" and idx + 1 < len(raw_args):
             attempt_id = raw_args[idx + 1]
+            idx += 2
+        elif tok == "--expected-settings-file" and idx + 1 < len(raw_args):
+            expected_settings = raw_args[idx + 1]
             idx += 2
         else:
             idx += 1
@@ -170,7 +176,7 @@ def main() -> int:
     }
     now_ns = time.time_ns()
     install = Path(os.environ.get("HARNESS_FAKE_INSTALL", "/tmp"))
-    xml_installed = str(
+    xml_installed = expected_settings or str(
         install / "venimapping_bringup/share/venimapping_bringup/config/camera_settings.xml"
     )
 
@@ -200,7 +206,7 @@ def main() -> int:
                 "acquisition_frame_rate": 30.0,
             },
             "corrective_writes": 0,
-            "open_feed_ok": True,
+            "feed_open_ok": True,
             "first_frame_ok": True,
             "stream_start_steady_ns": t0,
             "first_frame_steady_ns": t0 + 185_000_000,

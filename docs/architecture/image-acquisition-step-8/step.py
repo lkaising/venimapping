@@ -252,7 +252,8 @@ def is_include_only_diff(diff_text: str) -> bool:
 def skip_late_review(run, stage: dict) -> str | None:
     """Skips late-review ONLY when:
     1. An early build repair runs before verify-review (which reviews it anyway), OR
-    2. An includes repair changed strictly #include lines across the ENTIRE diff
+    2. Product files at HEAD are already verified (empty diff since anchor), OR
+    3. An includes repair changed strictly #include lines across the ENTIRE diff
        since last_verified_commit (zero CMake edits, zero semantic code edits)."""
     verify_stage = run.state["stages"].get("verify-review")
     if verify_stage and verify_stage.get("status") == "pending":
@@ -263,6 +264,11 @@ def skip_late_review(run, stage: dict) -> str | None:
     # Inject full diff anchor into stage params for the reviewer prompt.
     anchor = run.state.get("last_verified_commit") or run.state.get("base_commit")
     params["diff_base"] = anchor
+    product_diff = run.repo.git(
+        "diff", "--name-only", anchor, "HEAD", "--", *FILES
+    ).strip()
+    if not product_diff:
+        return f"product files already verified at {anchor[:10]} with no unreviewed diff"
     # Ensure reviewer tool excludes all accumulated unreviewed authors at runtime too.
     excluded = set(run.state.get("unreviewed_repair_tools") or [])
     if params.get("repair_tool"):
@@ -984,6 +990,7 @@ KINDS = {
         "numbered": True,
         "repair": True,
         "check_scope": checks.check_scope_step8,
+        "check_outputs": checks.check_repair_notes,
         "after_done": record_repair_author,
         "values": checks.prompt_limits(),
         "commit": "fix(camera): repair the failed {failed} check ({id})",
@@ -997,6 +1004,7 @@ KINDS = {
         "numbered": True,
         "repair": True,
         "check_scope": checks.check_scope_step8,
+        "check_outputs": checks.check_repair_notes,
         "after_done": record_repair_author,
         "values": checks.prompt_limits(),
         "commit": "fix(camera): repair the failed hardware check {failed} ({id})",

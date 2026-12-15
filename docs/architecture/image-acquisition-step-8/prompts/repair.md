@@ -10,4 +10,7 @@ Diagnose the root cause and fix only the defect inside the two allowed Step 8 pr
 - For `includes` failures, remove only unused includes or add missing direct includes without altering unrelated probe logic.
 - If the failure cannot be fixed within the two allowed files (for example a production library defect or environment problem), leave both product files unchanged and explain why in `{O}/repairs/{id}.md` so the runner stops cleanly for Logan.
 
-Write `{O}/repairs/{id}.md` summarizing the root cause, the exact edits made, and why the fix resolves `{failed}`.
+### Required Output and Failure Behavior
+
+- Write `{O}/repairs/{id}.md` (at least `{limit_repair_notes_min_chars}` characters) summarizing the root cause, the exact edits made, and why the fix resolves `{failed}` (or why no in-scope edit is valid).
+- Malformed or too-short repair notes get at most 1 retry with feedback. Scope violations, forbidden edits, suppressions, or a no-op repair stop the run immediately.

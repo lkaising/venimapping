@@ -317,7 +317,10 @@ def render(state: dict, settings: dict, out: str) -> str:
                     f"{m.get('frames_delivered')} frames / {_fmt_float(m.get('duration_s'), 2)} s = "
                     f"{_fmt_float(m.get('measured_rate_hz'), 2)} Hz, discards={m.get('discards')}, "
                     f"transport_lost={m.get('transport_lost')}, evictions={m.get('queue_evictions')}, "
-                    f"cb_mean={_fmt_float(m.get('callback_mean_us'), 1)} us |"
+                    f"match={_fmt_float(m.get('match_time_ms'), 2)} ms "
+                    f"(in_start={_fmt_float(m.get('in_start_match_wait_ms'), 2)} ms), "
+                    f"cb_mean={_fmt_float(m.get('callback_mean_us'), 1)} us, "
+                    f"cb_max={_fmt_float(m.get('callback_max_us'), 1)} us |"
                 )
             if "load" in modes:
                 m = modes["load"]
@@ -326,9 +329,15 @@ def render(state: dict, settings: dict, out: str) -> str:
                 lines.append(
                     f"| `load` | `{log_dir}/{m.get('json_file', 'probe-load.json')}` | "
                     f"high: {hr.get('frames_delivered')} / {_fmt_float(hr.get('duration_s'), 2)} s = "
-                    f"{_fmt_float(hr.get('measured_rate_hz'), 2)} Hz; "
+                    f"{_fmt_float(hr.get('measured_rate_hz'), 2)} Hz "
+                    f"(discards={hr.get('discards')}, lost={hr.get('transport_lost')}, "
+                    f"evictions={hr.get('queue_evictions')}, "
+                    f"cb_mean={_fmt_float(hr.get('callback_mean_us'), 1)} us, "
+                    f"cb_max={_fmt_float(hr.get('callback_max_us'), 1)} us, "
+                    f"match={_fmt_float(hr.get('match_time_ms'), 2)} ms); "
                     f"30 Hz recovery: {rc.get('frames_delivered', '-')} / {_fmt_float(rc.get('duration_s'), 2)} s = "
-                    f"{_fmt_float(rc.get('measured_rate_hz'), 2)} Hz |"
+                    f"{_fmt_float(rc.get('measured_rate_hz'), 2)} Hz "
+                    f"(discards={rc.get('discards', '-')}, evictions={rc.get('queue_evictions', '-')}) |"
                 )
             if "get_image" in modes:
                 m = modes["get_image"]

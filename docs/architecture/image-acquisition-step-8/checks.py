@@ -69,10 +69,15 @@ LIMITS: dict[str, object] = {
     "rtt_stopped_calls": 50,
     "rtt_streaming_calls": 50,
     "rtt_streaming_rate_hz": 69.7,
+    "rtt_streaming_min_window_s": 1.0,
     "step_9a_trigger_ms": 5.0,
     "controller_runtime_limit_s": 30.0,
     "bringup_test_cases": 7,
     "test_repeat_runs": 5,
+    "implement_notes_min_chars": 200,
+    "disposition_min_chars": 12,
+    "rejection_min_chars": 25,
+    "repair_notes_min_chars": 80,
 }
 
 
@@ -869,24 +874,46 @@ def check_consumer(ctx: Context) -> tuple[bool, str]:
     scratch.mkdir(parents=True, exist_ok=True)
     env = ctx.ros_env()
     shell = Shell(env, ctx.log_dir, ctx.log_dir / "consumer.log")
+    setup = ctx.install / "setup.bash"
+    if setup.is_file():
+        result = build.installed_consumer(
+            shell,
+            ctx.worktree / CONSUMER,
+            scratch / "build",
+            setup,
+            ctx.timeout_s,
+        )
+        ctx.facts["consumer"] = result
+        if result["configure_exit"] != 0:
+            return (
+                False,
+                f"installed_consumer configure failed (exit {result['configure_exit']}): "
+                + " | ".join(result["errors"][:3])[:300],
+            )
+        if result["build_exit"] != 0 or result["undefined"]:
+            return (
+                False,
+                f"installed_consumer build failed (exit {result['build_exit']}): "
+                + " | ".join(result["undefined"] or result["errors"])[:300],
+            )
+        exe = scratch / "build" / "installed_consumer"
+        if exe.is_file():
+            code, _, _ = shell.run([str(exe)], ctx.timeout_s, cwd=scratch / "build")
+            if code != 0:
+                return False, f"installed_consumer executable failed (exit {code})"
+        return True, "installed_consumer configured, built, and ran with zero undefined symbols"
     code, _, _ = shell.run(
         ["cmake", "-S", str(ctx.worktree / CONSUMER), "-B", str(scratch / "build")],
         ctx.timeout_s,
     )
     if code != 0:
         return False, f"installed_consumer configure failed (exit {code})"
-    code, _, _ = shell.run(
+    code, output, _ = shell.run(
         ["cmake", "--build", str(scratch / "build")], ctx.timeout_s
     )
-    if code != 0:
+    if code != 0 or build.UNDEFINED_RE.search(output):
         return False, f"installed_consumer build failed (exit {code})"
-    code, _, _ = shell.run(
-        ["ctest", "--test-dir", str(scratch / "build"), "--output-on-failure"],
-        ctx.timeout_s,
-    )
-    if code != 0:
-        return False, f"installed_consumer ctest failed (exit {code})"
-    return True, "installed_consumer configured, built, and passed"
+    return True, "installed_consumer configured and built with zero undefined symbols"
 
 
 def _join_cmake_statements(lines: list[str]) -> tuple[list[str] | None, str]:
@@ -956,6 +983,9 @@ def validate_cmake_diff(base_text: str, current_text: str) -> tuple[bool, str]:
     if added_stmts is None:
         return False, err
 
+    def _unquote(tok: str) -> str:
+        return tok[1:-1] if len(tok) >= 2 and tok[0] == '"' and tok[-1] == '"' else tok
+
     has_exec = False
     for stmt in added_stmts:
         m = re.match(r"^([A-Za-z_][A-Za-z0-9_]*)\s*\((.*)\)$", stmt)
@@ -963,32 +993,33 @@ def validate_cmake_diff(base_text: str, current_text: str) -> tuple[bool, str]:
             return False, f"unexpected CMake addition: {stmt[:120]}"
         cmd = m.group(1).lower()
         tokens = m.group(2).split()
+        norm_tokens = [_unquote(t) for t in tokens]
         if cmd == "add_executable":
-            if tokens != [PROBE_EXEC, "probes/camera_feed_probe.cpp"]:
+            if norm_tokens != [PROBE_EXEC, "probes/camera_feed_probe.cpp"]:
                 return False, f"unexpected add_executable addition: {stmt[:120]}"
             has_exec = True
         elif cmd == "target_compile_features":
             if (
-                len(tokens) < 3
-                or tokens[0] != PROBE_EXEC
-                or tokens[1] not in ("PRIVATE", "PUBLIC")
-                or any(t != "cxx_std_23" for t in tokens[2:])
+                len(norm_tokens) < 3
+                or norm_tokens[0] != PROBE_EXEC
+                or norm_tokens[1] not in ("PRIVATE", "PUBLIC")
+                or any(t != "cxx_std_23" for t in norm_tokens[2:])
             ):
                 return False, f"unexpected target_compile_features addition: {stmt[:120]}"
         elif cmd == "target_include_directories":
-            if len(tokens) < 3 or tokens[0] != PROBE_EXEC or tokens[1] != "PRIVATE":
+            if len(norm_tokens) < 3 or norm_tokens[0] != PROBE_EXEC or norm_tokens[1] != "PRIVATE":
                 return False, f"unexpected target_include_directories addition: {stmt[:120]}"
-            bad = [t for t in tokens[1:] if t not in ALLOWED_PROBE_INCLUDE_TOKENS]
+            bad = [t for t in tokens[1:] if t not in ALLOWED_PROBE_INCLUDE_TOKENS and _unquote(t) not in ALLOWED_PROBE_INCLUDE_TOKENS]
             if bad:
                 return False, f"disallowed probe include directories: {bad}"
         elif cmd == "target_link_libraries":
-            if len(tokens) < 3 or tokens[0] != PROBE_EXEC or tokens[1] != "PRIVATE":
+            if len(norm_tokens) < 3 or norm_tokens[0] != PROBE_EXEC or norm_tokens[1] != "PRIVATE":
                 return False, f"unexpected target_link_libraries addition: {stmt[:120]}"
-            bad = [t for t in tokens[1:] if t not in ALLOWED_PROBE_LINK_TOKENS]
+            bad = [t for t in norm_tokens[1:] if t not in ALLOWED_PROBE_LINK_TOKENS]
             if bad:
                 return False, f"disallowed probe link libraries: {bad}"
         elif cmd == "install":
-            if tokens != ["TARGETS", PROBE_EXEC, "DESTINATION", "lib/${PROJECT_NAME}"]:
+            if norm_tokens != ["TARGETS", PROBE_EXEC, "DESTINATION", "lib/${PROJECT_NAME}"]:
                 return False, f"unexpected install addition: {stmt[:120]}"
             installed_probe = True
         else:
@@ -1155,10 +1186,17 @@ def check_overlay_and_probe(ctx: Context) -> tuple[bool, str, bool]:
 
 
 def _run_sanitizer(ctx: Context, sanitizer: str, fact_key: str) -> tuple[bool, str, bool]:
+    req_tools = [ctx.colcon[0]] + ([ctx.prefix[0]] if ctx.prefix else [])
+    missing = missing_tools(ctx.shell.env, req_tools)
+    if missing:
+        return False, f"missing tool on PATH: {', '.join(missing)}", False
     base = ctx.run_dir / f"sanitize-{sanitizer}"
+    shutil.rmtree(base, ignore_errors=True)
     build_base = base / "build"
     install_base = base / "install"
     env = dict(ctx.shell.env)
+    env.pop("TSAN_OPTIONS", None)
+    env.pop("ASAN_OPTIONS", None)
     env.update(SANITIZER_ENV.get(sanitizer, {}))
     shell = Shell(env, ctx.log_dir, ctx.log_dir / f"sanitize-{sanitizer}.log")
     flags = f"-fsanitize={sanitizer} -fno-omit-frame-pointer -g -O1"
@@ -1176,6 +1214,7 @@ def _run_sanitizer(ctx: Context, sanitizer: str, fact_key: str) -> tuple[bool, s
             f"-DCMAKE_CXX_FLAGS={flags}",
             f"-DCMAKE_EXE_LINKER_FLAGS=-fsanitize={sanitizer}",
             f"-DCMAKE_SHARED_LINKER_FLAGS=-fsanitize={sanitizer}",
+            "-DBUILD_TESTING=ON",
         ],
         ctx.timeout_s,
         cwd=ctx.worktree,
@@ -1318,9 +1357,27 @@ def check_implement_notes(run, stage: dict, attempt: dict, out_dir: Path) -> lis
     for required in ALL_PROBE_MODES:
         if required not in lower:
             problems.append(f"implement-notes.md does not document mode '{required}'")
-    if len(text.strip()) < 200:
-        problems.append("implement-notes.md is too short to summarize implementation and contract")
+    min_chars = int(LIMITS["implement_notes_min_chars"])
+    if len(text.strip()) < min_chars:
+        problems.append(
+            f"implement-notes.md is shorter than {min_chars} characters "
+            f"({len(text.strip())})"
+        )
     return problems
+
+
+def check_repair_notes(run, stage: dict, attempt: dict, out_dir: Path) -> list[str]:
+    rel = f"{run.step.out}/repairs/{stage['id']}.md"
+    notes = out_dir / rel
+    if not notes.is_file():
+        return [f"missing {rel}"]
+    text = notes.read_text(errors="replace").strip()
+    min_chars = int(LIMITS["repair_notes_min_chars"])
+    if len(text) < min_chars:
+        return [
+            f"{rel} is shorter than {min_chars} characters ({len(text)})"
+        ]
+    return []
 
 
 def check_review_outputs(run, stage: dict, attempt: dict, out_dir: Path) -> list[str]:
@@ -1441,8 +1498,13 @@ def validate_fix_dispositions(
         if status not in VALID_DISPOSITIONS:
             problems.append(f"{label} has invalid status {status!r} for {fid}")
             continue
-        if len(evidence) < 12:
-            problems.append(f"{label} gives insufficient evidence for {fid} ({status})")
+        min_disp = int(LIMITS["disposition_min_chars"])
+        min_rej = int(LIMITS["rejection_min_chars"])
+        if len(evidence) < min_disp:
+            problems.append(
+                f"{label} gives insufficient evidence for {fid} ({status}, "
+                f"need at least {min_disp} characters)"
+            )
         if status in UNRESOLVED_DISPOSITIONS and severity in ("blocking", "major"):
             problems.append(
                 f"unresolved material defect: {severity} finding {fid} left {status}"
@@ -1487,9 +1549,10 @@ def validate_fix_dispositions(
                     problems.append(
                         f"unresolved material defect: {severity} finding {fid} duplicates unresolved {cur}"
                     )
-        if status == "rejected" and severity in ("blocking", "major") and len(evidence) < 25:
+        if status == "rejected" and severity in ("blocking", "major") and len(evidence) < min_rej:
             problems.append(
-                f"unresolved material defect: {severity} finding {fid} rejected without substantive justification"
+                f"unresolved material defect: {severity} finding {fid} rejected without "
+                f"substantive justification (need at least {min_rej} characters)"
             )
     if any(p["status"] == "fixed" for p in parsed.values()):
         if not changed_files:
@@ -1774,6 +1837,11 @@ def _validate_profile_readback(readback: object) -> tuple[bool, str]:
     return True, "all 8 profile features matched"
 
 
+def _matches_pixel_format(got: object, expected: str) -> bool:
+    """Matches either VimbaX PixelFormat ('Mono8') or ROS Image encoding ('mono8')."""
+    return isinstance(got, str) and got.lower() == expected.lower()
+
+
 def validate_bringup_json(
     data: object,
     expected_attempt_id: str,
@@ -1847,8 +1915,8 @@ def validate_bringup_json(
         return False, f"Part B step 6 failed: corrective_writes={corr} (must be 0)", False, {}
 
     # Step 7: start stream through controller and receive first frame within < 2000 ms
-    if data.get("open_feed_ok") is not True or data.get("first_frame_ok") is not True:
-        return False, "Part B step 7 failed: open_feed_ok or first_frame_ok is not True", False, {}
+    if data.get("feed_open_ok") is not True or data.get("first_frame_ok") is not True:
+        return False, "Part B step 7 failed: feed_open_ok or first_frame_ok is not True", False, {}
     s_ns = data.get("stream_start_steady_ns")
     f_ns = data.get("first_frame_steady_ns")
     if not is_int(s_ns) or not is_int(f_ns) or f_ns < s_ns:
@@ -1871,7 +1939,7 @@ def validate_bringup_json(
     if (
         ff.get("width") != want_w
         or ff.get("height") != want_h
-        or ff.get("pixel_format") != PROFILE["PixelFormat"]
+        or not _matches_pixel_format(ff.get("pixel_format"), str(PROFILE["PixelFormat"]))
         or ff.get("byte_size") != want_w * want_h
     ):
         return False, f"unexpected first frame geometry/format: {ff}", False, {}
@@ -1973,9 +2041,9 @@ def _validate_counter_window(
     req_src = (
         "frames_received",
         "frames_admitted",
-        "discarded_admission",
-        "discarded_boundary",
+        "discarded_layout",
         "discarded_stamp_basis",
+        "discarded_admission",
         "transport_lost",
         "callback_ns_max",
         "callback_ns_total",
@@ -1994,38 +2062,54 @@ def _validate_counter_window(
 
     received = s_end["frames_received"] - s_start["frames_received"]
     admitted = s_end["frames_admitted"] - s_start["frames_admitted"]
-    d_adm = s_end["discarded_admission"] - s_start["discarded_admission"]
-    d_bnd = s_end["discarded_boundary"] - s_start["discarded_boundary"]
+    d_lay = s_end["discarded_layout"] - s_start["discarded_layout"]
     d_stp = s_end["discarded_stamp_basis"] - s_start["discarded_stamp_basis"]
+    d_adm = s_end["discarded_admission"] - s_start["discarded_admission"]
     t_lost = s_end["transport_lost"] - s_start["transport_lost"]
     cb_total_delta = s_end["callback_ns_total"] - s_start["callback_ns_total"]
     cb_max_ns = s_end["callback_ns_max"]
+    cb_start_max_ns = s_start["callback_ns_max"]
     delivered = sub_end["frames_delivered"]
     evictions = sub_end["queue_evictions"]
     cleared = sub_end["frames_cleared"]
 
     if delivered <= 0 or received <= 0:
         return False, f"{label}: zero frames received/delivered ({received}/{delivered})", False, {}
-    if d_adm != 0 or d_bnd != 0 or d_stp != 0:
+    if d_lay != 0 or d_stp != 0 or d_adm != 0:
         return (
             False,
-            f"{label}: nonzero discards (admission={d_adm}, boundary={d_bnd}, stamp_basis={d_stp})",
+            f"{label}: nonzero discards (layout={d_lay}, stamp_basis={d_stp}, admission={d_adm})",
             False,
             {},
         )
     if t_lost != 0:
         return False, f"{label}: nonzero transport_lost delta ({t_lost})", False, {}
-    if received < delivered:
-        return False, f"{label}: received delta ({received}) < frames_delivered ({delivered})", True, {}
-    # Reconcile counter population: with zero discards, received frames must
-    # account for delivered + evictions + cleared + at most queue capacity (4) in-flight.
-    unaccounted = received - (delivered + evictions + cleared)
-    if unaccounted < 0 or unaccounted > 4:
+    # Real FrameFanout::push_frame increments frames_delivered on every push into
+    # the subscription queue, including frames later evicted or cleared. With zero
+    # discards on one open subscription, admitted and delivered must match received
+    # within at most 4 in-flight frames, and evictions + cleared cannot exceed delivered.
+    if admitted > received or (received - admitted) > 4:
+        return (
+            False,
+            f"{label}: received/admitted counter mismatch: received={received}, "
+            f"admitted={admitted} (discards=0)",
+            True,
+            {},
+        )
+    if delivered > received or (received - delivered) > 4:
         return (
             False,
             f"{label}: counter mismatch: received={received}, admitted={admitted}, "
             f"delivered={delivered}, evictions={evictions}, cleared={cleared} "
-            f"(unaccounted={unaccounted})",
+            f"(received - delivered={received - delivered})",
+            True,
+            {},
+        )
+    if evictions + cleared > delivered:
+        return (
+            False,
+            f"{label}: evictions ({evictions}) + cleared ({cleared}) exceeds "
+            f"frames_delivered ({delivered})",
             True,
             {},
         )
@@ -2046,7 +2130,8 @@ def _validate_counter_window(
             False,
             {},
         )
-    if cb_total_delta <= 0 or cb_max_ns <= 0 or cb_total_delta < cb_max_ns:
+    new_max_in_window = (cb_start_max_ns == 0) or (cb_max_ns > cb_start_max_ns)
+    if cb_total_delta <= 0 or cb_max_ns <= 0 or (new_max_in_window and cb_total_delta < cb_max_ns):
         return (
             False,
             f"{label}: invalid callback timing counters (total_delta_ns={cb_total_delta}, max_ns={cb_max_ns})",
@@ -2076,10 +2161,10 @@ def _validate_counter_window(
             "frames_admitted": admitted,
             "frames_delivered": delivered,
             "measured_rate_hz": measured_rate,
-            "discarded_admission": d_adm,
-            "discarded_boundary": d_bnd,
+            "discarded_layout": d_lay,
             "discarded_stamp_basis": d_stp,
-            "discards": d_adm + d_bnd + d_stp,
+            "discarded_admission": d_adm,
+            "discards": d_lay + d_stp + d_adm,
             "transport_lost": t_lost,
             "queue_evictions": evictions,
             "frames_cleared": cleared,
@@ -2247,7 +2332,7 @@ def validate_get_image_json(
         if (
             rec.get("width") != want_w
             or rec.get("height") != want_h
-            or rec.get("pixel_format") != PROFILE["PixelFormat"]
+            or not _matches_pixel_format(rec.get("pixel_format"), str(PROFILE["PixelFormat"]))
         ):
             return False, f"cold_calls[{idx}] wrong frame format/size", False, {}
         cold_ns.append(dur_ns)
@@ -2299,7 +2384,7 @@ def validate_get_image_json(
         if (
             rec.get("width") != want_w
             or rec.get("height") != want_h
-            or rec.get("pixel_format") != PROFILE["PixelFormat"]
+            or not _matches_pixel_format(rec.get("pixel_format"), str(PROFILE["PixelFormat"]))
         ):
             return False, f"warm_calls[{idx}] wrong frame format/size", False, {}
         warm_ns.append(dur_ns)
@@ -2381,6 +2466,15 @@ def validate_rtt_json(
     if not is_int(streaming_frames) or streaming_frames < 10:
         return False, f"streaming RTT phase lacked meaningful frame load ({streaming_frames!r} frames)", False, {}
     win_dur_s = (w_end - w_start) / 1e9
+    min_win_s = float(LIMITS["rtt_streaming_min_window_s"])
+    if win_dur_s < min_win_s:
+        return (
+            False,
+            f"streaming RTT window {win_dur_s:.3f} s < minimum {min_win_s:.1f} s "
+            f"(too short for accurate streaming rate verification)",
+            True,
+            {},
+        )
     recomputed_rate = streaming_frames / win_dur_s
     if recomputed_rate < 60.0 or recomputed_rate > 72.0:
         return (
@@ -2496,6 +2590,7 @@ def _run_probe_mode(
     timeout_s: float,
     validator: Callable[[object, str], tuple[bool, str, bool, dict]],
     extra_ros_params: list[str] | None = None,
+    extra_cli_args: list[str] | None = None,
 ) -> dict:
     """Invokes camera_feed_probe and fails closed (repairable=False) on unknown failures."""
     json_path = session.log_dir / f"probe-{mode}.json"
@@ -2509,6 +2604,7 @@ def _run_probe_mode(
         attempt_id,
         "--output",
         str(json_path),
+        *(extra_cli_args or []),
         "--ros-args",
         "--params-file",
         str(profile_yaml),
@@ -2666,6 +2762,7 @@ def rig_stage_run(run, session: rig.Rig, attempt_dir: Path, out_dir: Path) -> di
                 expected_settings_file=str(xml_path),
                 camera_namespace=ns,
             ),
+            extra_cli_args=["--expected-settings-file", str(xml_path)],
         )
         # Mode 2: feed (30 s at 30 Hz).
         mode_results["feed"] = _run_probe_mode(

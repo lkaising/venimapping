@@ -46,16 +46,18 @@ def _make_window(
     target_rate_hz: float | None = None,
 ) -> dict:
     end_ns = start_ns + int(round(duration_s * 1e9))
-    received = frames + evictions
+    # Real FrameFanout::push_frame increments frames_delivered on every push,
+    # including frames later evicted or cleared, so received == frames.
+    received = frames
     w = {
         "start_steady_ns": start_ns,
         "end_steady_ns": end_ns,
         "source_stats_start": {
             "frames_received": 5,
             "frames_admitted": 5,
-            "discarded_admission": 0,
-            "discarded_boundary": 0,
+            "discarded_layout": 0,
             "discarded_stamp_basis": 0,
+            "discarded_admission": 0,
             "transport_lost": 0,
             "callback_ns_max": 10_000,
             "callback_ns_total": 50_000,
@@ -63,9 +65,9 @@ def _make_window(
         "source_stats_end": {
             "frames_received": 5 + received,
             "frames_admitted": 5 + received,
-            "discarded_admission": 0,
-            "discarded_boundary": 0,
+            "discarded_layout": 0,
             "discarded_stamp_basis": 0,
+            "discarded_admission": 0,
             "transport_lost": 0,
             "callback_ns_max": 50_000,
             "callback_ns_total": 50_000 + received * 20_000,
@@ -114,7 +116,7 @@ def _valid_bringup(attempt_id: str = "a1") -> dict:
             "acquisition_frame_rate": 30.0,
         },
         "corrective_writes": 0,
-        "open_feed_ok": True,
+        "feed_open_ok": True,
         "first_frame_ok": True,
         "stream_start_steady_ns": 1_000_000_000_000,
         "first_frame_steady_ns": 1_000_180_000_000,
@@ -373,6 +375,20 @@ def test_step8_prompts_render_cleanly_with_single_source_limits() -> None:
             assert "FrameFeed" not in rendered
             assert "open_feed" not in rendered
             assert "69.71556" in rendered
+            assert "discarded_layout" in rendered
+            assert "discarded_boundary" not in rendered
+            assert "AsyncParametersClient" in rendered
+            assert "200" in rendered
+        elif kind_name == "review-codex":
+            assert "ownership and lifetime" in rendered
+        elif kind_name == "review-claude":
+            assert "complete design coverage across all seven modes" in rendered
+        elif kind_name == "review-gemini":
+            assert "experimental validity" in rendered
+        elif kind_name in ("fix", "verify-fix"):
+            assert "12" in rendered and "25" in rendered
+        elif kind_name in ("repair", "hw-repair"):
+            assert "80" in rendered
 
 
 def test_step8_prose_rules_ste_style() -> None:
@@ -416,6 +432,17 @@ def test_cmake_step8_validator_blocks_bracket_comments() -> None:
         "#[[disabled\ninstall(TARGETS camera_gateway_probe DESTINATION lib/${PROJECT_NAME})\n#]]",
     ).replace("ament_package()", good_add + "\nament_package()")
     assert not checks.validate_cmake_diff(base, bracket_attack)[0]
+
+    # Quoted source path and install destination remain valid.
+    quoted_add = (
+        '\nadd_executable(camera_feed_probe "probes/camera_feed_probe.cpp")\n'
+        "target_link_libraries(camera_feed_probe PRIVATE venimapping_camera_acquisition)\n"
+        'install(TARGETS camera_feed_probe DESTINATION "lib/${PROJECT_NAME}")\n'
+    )
+    ok_q, det_q = checks.validate_cmake_diff(
+        base, base.replace("ament_package()", quoted_add + "\nament_package()")
+    )
+    assert ok_q, det_q
 
     # Adding find_package fails.
     bad_pkg = base.replace(
@@ -480,6 +507,14 @@ def test_bringup_json_9_steps_and_anti_false_pass() -> None:
     sub["namespace_topics"].append("/vimbax_camera/image_raw/compressed")
     assert not checks.validate_bringup_json(sub, "a1")[0]
 
+    # ROS ImageFrame::encoding() lowercase 'mono8' is accepted; 'mono16' fails.
+    lower_fmt = _valid_bringup("a1")
+    lower_fmt["first_frame"]["pixel_format"] = "mono8"
+    assert checks.validate_bringup_json(lower_fmt, "a1")[0]
+    wrong_fmt = _valid_bringup("a1")
+    wrong_fmt["first_frame"]["pixel_format"] = "mono16"
+    assert not checks.validate_bringup_json(wrong_fmt, "a1")[0]
+
     # Stamp skew > 1.0 s MUST FAIL.
     skew = _valid_bringup("a1")
     skew["first_frame"]["host_stamp_ns"] = skew["first_frame"]["receipt_realtime_ns"] - 1_500_000_000
@@ -499,20 +534,38 @@ def test_feed_and_load_hardened_contracts() -> None:
     slow_match["match_time_ms"] = 5001.0
     assert not checks.validate_feed_json(slow_match, "a1")[0]
 
-    # Exact 1% eviction fails; 0.9% passes.
+    # Exact 1% eviction fails; 0.9% passes under real FrameFanout push-delivery
+    # semantics (received == admitted == delivered even when evictions > 0).
     ev = _valid_feed("a1")
     ev["end_steady_ns"] = ev["start_steady_ns"] + int(33.33 * 1e9)
-    ev["source_stats_end"]["frames_received"] = 5 + 1010
-    ev["source_stats_end"]["frames_admitted"] = 5 + 1010
+    ev["source_stats_end"]["frames_received"] = 5 + 1000
+    ev["source_stats_end"]["frames_admitted"] = 5 + 1000
     ev["sub_stats_end"]["frames_delivered"] = 1000
     ev["sub_stats_end"]["queue_evictions"] = 10
     assert not checks.validate_feed_json(ev, "a1")[0]
-    ev["source_stats_end"]["frames_received"] = 5 + 1009
-    ev["source_stats_end"]["frames_admitted"] = 5 + 1009
     ev["sub_stats_end"]["queue_evictions"] = 9
     assert checks.validate_feed_json(ev, "a1")[0]
 
+    # Nonzero discarded_layout MUST FAIL.
+    lay = _valid_feed("a1")
+    lay["source_stats_end"]["discarded_layout"] = 1
+    assert not checks.validate_feed_json(lay, "a1")[0]
+
+    # evictions + cleared exceeding delivered MUST FAIL.
+    bad_ev = _valid_feed("a1")
+    bad_ev["sub_stats_end"]["frames_cleared"] = 901
+    assert not checks.validate_feed_json(bad_ev, "a1")[0]
+
     # Load mode: 69.71556 Hz for 30 s (69-70.5 Hz) + 10 s at 30 Hz.
+    # Also verify reused VimbaXFrameSource where Phase 1's lifetime callback_ns_max
+    # carries unchanged into Phase 2 and exceeds Phase 2's 10 s cb_total_delta.
+    load_reused = _valid_load("a1")
+    load_reused["recovery_30hz"]["source_stats_start"]["callback_ns_max"] = 50_000_000
+    load_reused["recovery_30hz"]["source_stats_end"]["callback_ns_max"] = 50_000_000
+    load_reused["recovery_30hz"]["source_stats_end"]["callback_ns_total"] = (
+        load_reused["recovery_30hz"]["source_stats_start"]["callback_ns_total"] + 15_000_000
+    )
+    assert checks.validate_load_json(load_reused, "a1")[0]
     assert checks.validate_load_json(_valid_load("a1"), "a1")[0]
     # 65 Hz (1950 frames in 30 s) MUST FAIL the 69-70.5 Hz Design section 11 gate!
     slow_load = _valid_load("a1")
@@ -554,6 +607,26 @@ def test_rtt_integer_ns_exact_boundary_and_load_reconciliation() -> None:
     fake_load = _valid_rtt("a1")
     fake_load["streaming_frames_received"] = 1
     assert not checks.validate_rtt_json(fake_load, "a1")[0]
+
+    # Too-short (< 1.0 s) RTT streaming window MUST FAIL to prevent quantization noise.
+    short_rtt = _valid_rtt("a1")
+    t0 = 6_000_000_000_000
+    short_calls = []
+    t = t0 + 1_000_000
+    for _ in range(50):
+        short_calls.append({"start_ns": t, "end_ns": t + 2_000_000, "value": "Mono8"})
+        t += 2_500_000
+    short_rtt["streaming_window_start_ns"] = t0
+    short_rtt["streaming_window_end_ns"] = t + 10_000_000
+    short_rtt["streaming_calls"] = short_calls
+    short_rtt["streaming_frames_received"] = 10
+    assert not checks.validate_rtt_json(short_rtt, "a1")[0]
+
+    # Lowercase 'mono8' from ImageFrame::encoding() is accepted in get_image.
+    gi = _valid_get_image("a1")
+    gi["cold_calls"][0]["pixel_format"] = "mono8"
+    gi["warm_calls"][0]["pixel_format"] = "mono8"
+    assert checks.validate_get_image_json(gi, "a1")[0]
 
 
 # --- 5. Dispositions, include-only diff, and fail-closed report ---------------
@@ -719,3 +792,26 @@ def test_step8_include_partition_scope_rules() -> None:
     modified = set(checks.FILES) | {"src/venimapping_camera/test/fakes/fake_camera_gateway.hpp"}
     in_scope2, out_of_scope2 = step8.partition_include_findings(findings, modified)
     assert len(in_scope2) == 2 and out_of_scope2 == []
+
+
+def test_skip_late_review_skips_when_already_verified_at_head() -> None:
+    class _FakeRepo:
+        def git(self, *args: str) -> str:
+            return ""
+
+    class _FakeRun:
+        repo = _FakeRepo()
+        state = {
+            "stages": {"verify-review": {"status": "done"}},
+            "last_verified_commit": "a" * 40,
+            "base_commit": "b" * 40,
+            "unreviewed_repair_tools": [],
+        }
+
+        def save(self) -> None:
+            pass
+
+    reason = step8.skip_late_review(
+        _FakeRun(), {"id": "late-review-1", "tool": "codex", "params": {"failed": "tidy-1"}}
+    )
+    assert reason is not None and "already verified" in reason

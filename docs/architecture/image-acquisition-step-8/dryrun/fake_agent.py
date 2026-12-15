@@ -362,7 +362,11 @@ def main() -> int:
     if kind in ("repair", "hw-repair"):
         note = out_dir / OUT_REL / "repairs" / f"{STAGE}.md"
         note.parent.mkdir(parents=True, exist_ok=True)
-        note.write_text(f"# Repair {STAGE}\n\nAction: {action}\n")
+        note.write_text(
+            f"# Repair {STAGE}\n\n"
+            f"Root cause diagnosed for action {action}. Applied the scoped fix "
+            f"inside src/venimapping_camera/probes/camera_feed_probe.cpp.\n"
+        )
         if action == "no_change":
             return emit_tool_output(tool, ok=True)
         probe_dst = out_dir / PROBE_CPP
