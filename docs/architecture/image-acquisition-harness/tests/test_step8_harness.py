@@ -1,0 +1,652 @@
+# ------------------------------------------------------------------------------
+#  Filename: test_step8_harness.py
+#
+#  Purpose:  Unit and contract tests for the Step 8 harness, shared core
+#            extensions, camera safety helpers, real ament-prefixed XML
+#            normalization, CMake bracket-comment defense, Part A Step 11 exact
+#            Decimal boundaries, all 5 probe JSON validators, integer-ns RTT
+#            Step 9a trigger, disposition closure, rendered prompts, and STE
+#            prose rules.
+#
+#  Copyright (C) 2026 Logan Kaising.  All rights reserved.
+# ------------------------------------------------------------------------------
+
+from __future__ import annotations
+
+import json
+import re
+import sys
+import time
+from pathlib import Path
+
+import pytest
+
+HARNESS_DIR = Path(__file__).resolve().parents[1]
+STEP8_DIR = HARNESS_DIR.parent / "image-acquisition-step-8"
+REPO_ROOT = HARNESS_DIR.parents[2]
+sys.path.insert(0, str(HARNESS_DIR))
+sys.path.insert(0, str(STEP8_DIR))
+
+from camera import rig, vmbc_readonly  # noqa: E402
+from core import runner as core_runner  # noqa: E402
+from core import stepconfig  # noqa: E402
+import checks  # noqa: E402
+import report  # noqa: E402
+import step as step8  # noqa: E402
+
+
+# --- Fixture builders ---------------------------------------------------------
+
+
+def _make_window(
+    start_ns: int = 1_000_000_000_000,
+    duration_s: float = 30.0,
+    frames: int = 900,
+    evictions: int = 0,
+    target_rate_hz: float | None = None,
+) -> dict:
+    end_ns = start_ns + int(round(duration_s * 1e9))
+    received = frames + evictions
+    w = {
+        "start_steady_ns": start_ns,
+        "end_steady_ns": end_ns,
+        "source_stats_start": {
+            "frames_received": 5,
+            "frames_admitted": 5,
+            "discarded_admission": 0,
+            "discarded_boundary": 0,
+            "discarded_stamp_basis": 0,
+            "transport_lost": 0,
+            "callback_ns_max": 10_000,
+            "callback_ns_total": 50_000,
+        },
+        "source_stats_end": {
+            "frames_received": 5 + received,
+            "frames_admitted": 5 + received,
+            "discarded_admission": 0,
+            "discarded_boundary": 0,
+            "discarded_stamp_basis": 0,
+            "transport_lost": 0,
+            "callback_ns_max": 50_000,
+            "callback_ns_total": 50_000 + received * 20_000,
+        },
+        "sub_stats_end": {
+            "frames_delivered": frames,
+            "queue_evictions": evictions,
+            "frames_cleared": 0,
+        },
+        "match_time_ms": 12.0,
+        "in_start_match_wait_ms": 0.5,
+    }
+    if target_rate_hz is not None:
+        w["target_rate_hz"] = target_rate_hz
+    return w
+
+
+def _valid_bringup(attempt_id: str = "a1") -> dict:
+    now_ns = time.time_ns()
+    return {
+        "schema_version": 1,
+        "mode": "bringup",
+        "attempt_id": attempt_id,
+        "passed": True,
+        "error": "",
+        "error_kind": "",
+        "part_b_steps": [
+            {"step": i, "name": f"step_{i}", "passed": True, "detail": "ok"}
+            for i in range(1, 10)
+        ],
+        "driver_use_ros_time": True,
+        "driver_settings_file": "/opt/install/venimapping_bringup/share/venimapping_bringup/config/camera_settings.xml",
+        "driver_settings_file_exists": True,
+        "driver_enable_pub_plugins": ["image_transport/raw"],
+        "image_raw_publisher_count": 1,
+        "namespace_topics": ["/vimbax_camera/camera_info", "/vimbax_camera/image_raw"],
+        "status_before_open_streaming": False,
+        "readback_profile": {
+            "pixel_format": "Mono8",
+            "width": 1296,
+            "height": 1032,
+            "trigger_selector": "FrameStart",
+            "trigger_mode": "Off",
+            "exposure_time": 4999.455,
+            "acquisition_frame_rate_enable": True,
+            "acquisition_frame_rate": 30.0,
+        },
+        "corrective_writes": 0,
+        "open_feed_ok": True,
+        "first_frame_ok": True,
+        "stream_start_steady_ns": 1_000_000_000_000,
+        "first_frame_steady_ns": 1_000_180_000_000,
+        "first_frame": {
+            "width": 1296,
+            "height": 1032,
+            "pixel_format": "Mono8",
+            "byte_size": 1296 * 1032,
+            "receive_seq": 1,
+            "stamp_basis": "ros_time",
+            "host_stamp_ns": now_ns - 3_000_000,
+            "receipt_realtime_ns": now_ns,
+        },
+        "match_time_ms": 10.5,
+        "in_start_match_wait_ms": 0.2,
+        "callback_max_us": 45.0,
+        "clean_shutdown_ok": True,
+        "status_after_close_streaming": False,
+    }
+
+
+def _valid_feed(attempt_id: str = "a1") -> dict:
+    return {
+        "schema_version": 1,
+        "mode": "feed",
+        "attempt_id": attempt_id,
+        "passed": True,
+        "error": "",
+        "error_kind": "",
+        **_make_window(duration_s=30.0, frames=900),
+        "clean_shutdown_ok": True,
+        "status_after_close_streaming": False,
+    }
+
+
+def _valid_load(attempt_id: str = "a1") -> dict:
+    high = _make_window(
+        start_ns=2_000_000_000_000,
+        duration_s=30.0,
+        frames=2091,
+        evictions=0,
+        target_rate_hz=69.71556,
+    )
+    rec = _make_window(
+        start_ns=high["end_steady_ns"] + 500_000_000,
+        duration_s=10.0,
+        frames=300,
+        evictions=0,
+        target_rate_hz=30.0,
+    )
+    return {
+        "schema_version": 1,
+        "mode": "load",
+        "attempt_id": attempt_id,
+        "passed": True,
+        "error": "",
+        "error_kind": "",
+        "high_rate": high,
+        "recovery_30hz": rec,
+        "restored_rate_hz": 30.0,
+        "clean_shutdown_ok": True,
+        "status_after_close_streaming": False,
+    }
+
+
+def _valid_get_image(attempt_id: str = "a1") -> dict:
+    t = 4_000_000_000_000
+    seq = 0
+    cold = []
+    for i in range(10):
+        dur = 250_000_000
+        before = seq
+        seq = before + 1
+        cold.append(
+            {
+                "index": i,
+                "state_before": "kIdle",
+                "state_after": "kIdle",
+                "request_start_ns": t,
+                "request_end_ns": t + dur,
+                "frames_received_before": before,
+                "receive_seq": seq,
+                "width": 1296,
+                "height": 1032,
+                "pixel_format": "Mono8",
+            }
+        )
+        t += dur + 2_000_000_000
+    warm = []
+    seq += 5
+    for i in range(10):
+        dur = 20_000_000
+        before = seq
+        seq = before + 1
+        warm.append(
+            {
+                "index": i,
+                "state_before": "kStreaming",
+                "feed_open": True,
+                "request_start_ns": t,
+                "request_end_ns": t + dur,
+                "frames_received_before": before,
+                "receive_seq": seq,
+                "width": 1296,
+                "height": 1032,
+                "pixel_format": "Mono8",
+            }
+        )
+        t += dur + 35_000_000
+    return {
+        "schema_version": 1,
+        "mode": "get_image",
+        "attempt_id": attempt_id,
+        "passed": True,
+        "error": "",
+        "error_kind": "",
+        "cold_calls": cold,
+        "warm_calls": warm,
+        "clean_shutdown_ok": True,
+        "status_after_close_streaming": False,
+    }
+
+
+def _valid_rtt(
+    attempt_id: str = "a1",
+    stopped_dur_ns: int = 3_002_000,
+    streaming_dur_ns: int = 4_002_000,
+) -> dict:
+    t = 5_000_000_000_000
+    stopped = []
+    for _ in range(50):
+        stopped.append({"start_ns": t, "end_ns": t + stopped_dur_ns, "value": "Mono8"})
+        t += stopped_dur_ns + 1_000_000
+    win_start = t + 100_000_000
+    t = win_start + 50_000_000
+    streaming = []
+    for _ in range(50):
+        streaming.append({"start_ns": t, "end_ns": t + streaming_dur_ns, "value": "Mono8"})
+        t += streaming_dur_ns + 50_000_000
+    win_end = t + 50_000_000
+    frames = int(round(69.7 * (win_end - win_start) / 1e9))
+    return {
+        "schema_version": 1,
+        "mode": "rtt",
+        "attempt_id": attempt_id,
+        "passed": True,
+        "error": "",
+        "error_kind": "",
+        "stopped_streaming": False,
+        "stopped_frames_received": 0,
+        "stopped_calls": stopped,
+        "streaming_window_start_ns": win_start,
+        "streaming_window_end_ns": win_end,
+        "streaming_frames_received": frames,
+        "streaming_calls": streaming,
+        "restored_rate_hz": 30.0,
+        "clean_shutdown_ok": True,
+        "status_after_close_streaming": False,
+    }
+
+
+# --- 1. Step 8 config, prompts, STE prose, and real ament XML -----------------
+
+
+def test_step8_settings_and_config() -> None:
+    loaded = stepconfig.load(STEP8_DIR)
+    assert loaded.name == "Step 8"
+    assert loaded.scope == "step8"
+    assert loaded.trailer == "Step8"
+    assert step8.IMPLEMENT_TIMEOUT_S == 5400
+    assert loaded.kinds["implement"]["tool"] == "codex"
+    assert loaded.kinds["implement"]["timeout_s"] == 5400
+    assert loaded.kinds["fix"]["tool"] == "claude"
+    assert loaded.kinds["verify-review"]["tool"] == "codex"
+    assert loaded.kinds["verify-fix"]["tool"] == "claude"
+    assert checks.FILES == [
+        "src/venimapping_camera/probes/camera_feed_probe.cpp",
+        "src/venimapping_camera/CMakeLists.txt",
+    ]
+    assert checks.LIMITS["load_rate_hz"] == 69.71556
+    assert checks.LIMITS["load_duration_s"] == 30.0
+    assert checks.LIMITS["load_rate_min_hz"] == 69.0
+    assert checks.LIMITS["load_rate_max_hz"] == 70.5
+    assert checks.LIMITS["load_recovery_duration_s"] == 10.0
+    for rev in ("review-codex", "review-claude", "review-gemini"):
+        assert loaded.kinds[rev].get("blind_review") is True
+    assert "skip" not in loaded.kinds["verify-review"]
+    for edit_kind in ("implement", "fix", "verify-fix", "repair", "hw-repair"):
+        assert loaded.kinds[edit_kind].get("check_scope") is checks.check_scope_step8
+
+
+def test_real_ament_prefixed_gtest_xml_passes(tmp_path: Path) -> None:
+    xml_path = tmp_path / "test_acquisition_controller.gtest.xml"
+    cases_xml = "\n".join(
+        f'    <testcase classname="venimapping_camera.{c.split(".", 1)[0]}" '
+        f'name="{c.split(".", 1)[1]}" status="run" result="completed" time="0.01" />'
+        for c in checks.CONTROLLER_CASES
+    )
+    xml_path.write_text(
+        f'<?xml version="1.0" encoding="UTF-8"?>\n'
+        f'<testsuites tests="{len(checks.CONTROLLER_CASES)}" failures="0" errors="0" time="1.23">\n'
+        f'  <testsuite name="Controller" tests="{len(checks.CONTROLLER_CASES)}">\n'
+        f"{cases_xml}\n"
+        f"  </testsuite>\n"
+        f"</testsuites>\n",
+        encoding="utf-8",
+    )
+    ok, detail, parsed = checks.verify_target_cases(xml_path, checks.CONTROLLER_CASES, exact=True)
+    assert ok, detail
+    assert len(parsed) == 59
+
+
+def test_late_review_tool_selector_excludes_all_authors() -> None:
+    for repair_tool in ("claude", "codex", "gemini"):
+        chosen = step8.select_independent_late_reviewer(None, {}, repair_tool)
+        assert chosen != repair_tool
+
+    class _FakeRun:
+        state = {"unreviewed_repair_tools": ["claude", "codex"], "last_verified_commit": "abc"}
+
+    assert step8.select_independent_late_reviewer(_FakeRun(), {}, "codex") == "gemini"
+
+
+def test_step8_prompts_render_cleanly_with_single_source_limits() -> None:
+    shared_dir = HARNESS_DIR / "prompts"
+    base_values = {
+        "O": step8.OUT,
+        "H": step8.HARNESS,
+        "DESIGN": step8.DESIGN,
+        "id": "stage-1",
+        "base": "0" * 40,
+        "worktree": "/tmp/fake-worktree",
+        "snapshot_commit": "a" * 40,
+        "diff_base": "b" * 40,
+        "failed": "build-1",
+        "logs": f"{step8.OUT}/colcon/build-1-a1",
+        "detail": "sample failure",
+        "repair_id": "repair-1",
+        "repair_tool": "claude",
+    }
+    for kind_name, kind in step8.KINDS.items():
+        if kind["tool"] == "harness":
+            continue
+        values = {**base_values, **kind.get("values", {})}
+        for path in sorted(shared_dir.glob("*.md")):
+            values[f"shared_{path.stem}"] = core_runner.fill(path.read_text(), values).rstrip("\n")
+        rendered = "\n".join(
+            core_runner.fill((STEP8_DIR / "prompts" / name).read_text(), values)
+            for name in ("common.md", kind["prompt"])
+        )
+        stripped = re.sub(r"\$\{[A-Za-z0-9_]+\}", "", rendered)
+        leftover = re.findall(r"\{[a-zA-Z_][a-zA-Z0-9_]*\}", stripped)
+        assert not leftover, f"{kind_name} left unresolved placeholders: {leftover}"
+        if kind_name == "implement":
+            assert "feed_open" in rendered
+            assert "FrameFeed" not in rendered
+            assert "open_feed" not in rendered
+            assert "69.71556" in rendered
+
+
+def test_step8_prose_rules_ste_style() -> None:
+    contraction_re = re.compile(
+        r"\b(?:don't|can't|won't|doesn't|isn't|aren't|wasn't|weren't|it's|that's|"
+        r"there's|shouldn't|couldn't|wouldn't|haven't|hasn't|hadn't|let's)\b",
+        re.IGNORECASE,
+    )
+    docs = [STEP8_DIR / "plan.md", *sorted((STEP8_DIR / "prompts").glob("*.md"))]
+    for path in docs:
+        text = path.read_text(encoding="utf-8")
+        assert "\u2014" not in text, f"em dash found in {path.name}"
+        assert not contraction_re.search(text), f"contraction found in {path.name}"
+        no_code = re.sub(r"`[^`]*`", "", text)
+        assert ";" not in no_code, f"prose semicolon found in {path.name}"
+
+
+# --- 2. Narrow CMake validator including bracket-comment defense --------------
+
+
+def test_cmake_step8_validator_blocks_bracket_comments() -> None:
+    base = (REPO_ROOT / checks.CMAKE).read_text(encoding="utf-8")
+    good_add = (
+        "\nadd_executable(camera_feed_probe probes/camera_feed_probe.cpp)\n"
+        "target_include_directories(camera_feed_probe PRIVATE src)\n"
+        "target_link_libraries(camera_feed_probe PRIVATE\n"
+        "  venimapping_camera_acquisition\n"
+        "  venimapping_camera_vimbax_gateway\n"
+        "  venimapping_camera_vimbax_frame_source\n"
+        "  rclcpp::rclcpp)\n"
+        "install(TARGETS camera_feed_probe DESTINATION lib/${PROJECT_NAME})\n"
+    )
+    ok, detail = checks.validate_cmake_diff(
+        base, base.replace("ament_package()", good_add + "\nament_package()")
+    )
+    assert ok, detail
+
+    # Bracket comment wrapping existing install line MUST FAIL!
+    bracket_attack = base.replace(
+        "install(TARGETS camera_gateway_probe DESTINATION lib/${PROJECT_NAME})",
+        "#[[disabled\ninstall(TARGETS camera_gateway_probe DESTINATION lib/${PROJECT_NAME})\n#]]",
+    ).replace("ament_package()", good_add + "\nament_package()")
+    assert not checks.validate_cmake_diff(base, bracket_attack)[0]
+
+    # Adding find_package fails.
+    bad_pkg = base.replace(
+        "ament_package()",
+        good_add + "\nfind_package(ament_index_cpp REQUIRED)\nament_package()",
+    )
+    assert not checks.validate_cmake_diff(base, bad_pkg)[0]
+
+
+# --- 3. Part A Step 11 exact boundaries ---------------------------------------
+
+
+def test_part_a_step11_boundaries() -> None:
+    writes = checks.PART_A_WRITES
+    profile = checks.PROFILE
+    ok, _, d = checks.validate_part_a_step11(
+        writes, {"ExposureTime": 10004.707, "AcquisitionFrameRate": 20.0}, profile, (True, 4.707)
+    )
+    assert ok and d["ExposureTime"]["rounding_used"] is True
+    assert not checks.validate_part_a_step11(
+        writes, {"ExposureTime": 10004.7074, "AcquisitionFrameRate": 20.0}, profile, (True, 4.707)
+    )[0]
+    for bad_inc in [(False, 5.0), (True, 0.0), (True, -4.707), (True, float("nan")), (True, float("inf")), None]:
+        assert not checks.validate_part_a_step11(
+            writes, {"ExposureTime": 10002.0, "AcquisitionFrameRate": 20.0}, profile, bad_inc
+        )[0]
+    assert not checks.validate_part_a_step11(
+        writes, {"ExposureTime": 10000.0, "AcquisitionFrameRate": 20.002}, profile, (True, 5.0)
+    )[0]
+    assert not checks.validate_part_a_step11(
+        [("ExposureTime", 4999.455), ("AcquisitionFrameRate", 20.0)],
+        {"ExposureTime": 4999.455, "AcquisitionFrameRate": 20.0},
+        profile,
+        (True, 4.707),
+    )[0]
+
+
+# --- 4. Hardware probe JSON validators (hardened contracts) -------------------
+
+
+def test_bringup_json_9_steps_and_anti_false_pass() -> None:
+    ok, detail, _, _ = checks.validate_bringup_json(_valid_bringup("a1"), "a1")
+    assert ok, detail
+
+    # Contradictory passed=True with non-empty error MUST FAIL.
+    c = _valid_bringup("a1")
+    c["error"] = "hardware error"
+    assert not checks.validate_bringup_json(c, "a1")[0]
+
+    # Device stamp basis MUST FAIL.
+    dev = _valid_bringup("a1")
+    dev["first_frame"]["stamp_basis"] = "device"
+    assert not checks.validate_bringup_json(dev, "a1")[0]
+
+    # First frame >= 2000 ms MUST FAIL.
+    slow = _valid_bringup("a1")
+    slow["first_frame_steady_ns"] = slow["stream_start_steady_ns"] + 2_000_000_000
+    assert not checks.validate_bringup_json(slow, "a1")[0]
+
+    # Extra plugin subtopic MUST FAIL.
+    sub = _valid_bringup("a1")
+    sub["namespace_topics"].append("/vimbax_camera/image_raw/compressed")
+    assert not checks.validate_bringup_json(sub, "a1")[0]
+
+    # Stamp skew > 1.0 s MUST FAIL.
+    skew = _valid_bringup("a1")
+    skew["first_frame"]["host_stamp_ns"] = skew["first_frame"]["receipt_realtime_ns"] - 1_500_000_000
+    assert not checks.validate_bringup_json(skew, "a1")[0]
+
+
+def test_feed_and_load_hardened_contracts() -> None:
+    assert checks.validate_feed_json(_valid_feed("a1"), "a1")[0]
+
+    # 99,999 received with 900 delivered and 0 discards MUST FAIL counter reconciliation!
+    inflated = _valid_feed("a1")
+    inflated["source_stats_end"]["frames_received"] = 100_004
+    assert not checks.validate_feed_json(inflated, "a1")[0]
+
+    # Match time > 5000 ms MUST FAIL!
+    slow_match = _valid_feed("a1")
+    slow_match["match_time_ms"] = 5001.0
+    assert not checks.validate_feed_json(slow_match, "a1")[0]
+
+    # Exact 1% eviction fails; 0.9% passes.
+    ev = _valid_feed("a1")
+    ev["end_steady_ns"] = ev["start_steady_ns"] + int(33.33 * 1e9)
+    ev["source_stats_end"]["frames_received"] = 5 + 1010
+    ev["source_stats_end"]["frames_admitted"] = 5 + 1010
+    ev["sub_stats_end"]["frames_delivered"] = 1000
+    ev["sub_stats_end"]["queue_evictions"] = 10
+    assert not checks.validate_feed_json(ev, "a1")[0]
+    ev["source_stats_end"]["frames_received"] = 5 + 1009
+    ev["source_stats_end"]["frames_admitted"] = 5 + 1009
+    ev["sub_stats_end"]["queue_evictions"] = 9
+    assert checks.validate_feed_json(ev, "a1")[0]
+
+    # Load mode: 69.71556 Hz for 30 s (69-70.5 Hz) + 10 s at 30 Hz.
+    assert checks.validate_load_json(_valid_load("a1"), "a1")[0]
+    # 65 Hz (1950 frames in 30 s) MUST FAIL the 69-70.5 Hz Design section 11 gate!
+    slow_load = _valid_load("a1")
+    slow_load["high_rate"] = _make_window(
+        start_ns=2_000_000_000_000, duration_s=30.0, frames=1950, target_rate_hz=69.71556
+    )
+    assert not checks.validate_load_json(slow_load, "a1")[0]
+
+
+def test_get_image_reused_samples_and_spacing() -> None:
+    assert checks.validate_get_image_json(_valid_get_image("a1"), "a1")[0]
+
+    # Ten copies of the same qualifying cold record MUST FAIL!
+    reused = _valid_get_image("a1")
+    reused["cold_calls"] = [dict(reused["cold_calls"][0]) for _ in range(10)]
+    assert not checks.validate_get_image_json(reused, "a1")[0]
+
+    # 1.5 s spacing MUST FAIL (>= 1.9 s required for 2 s target).
+    tight = _valid_get_image("a1")
+    tight["cold_calls"][1]["request_start_ns"] = tight["cold_calls"][0]["request_end_ns"] + 1_500_000_000
+    tight["cold_calls"][1]["request_end_ns"] = tight["cold_calls"][1]["request_start_ns"] + 250_000_000
+    assert not checks.validate_get_image_json(tight, "a1")[0]
+
+
+def test_rtt_integer_ns_exact_boundary_and_load_reconciliation() -> None:
+    # Exact 8.002 ms - 3.002 ms == 5.000 ms MUST NOT trigger Step 9a (zero float drift!).
+    ok, _, _, s_eq = checks.validate_rtt_json(
+        _valid_rtt("a1", stopped_dur_ns=3_002_000, streaming_dur_ns=8_002_000), "a1"
+    )
+    assert ok and s_eq["step_9a_triggered"] is False
+
+    # 1 ns above 5.000 ms triggers Step 9a.
+    ok, _, _, s_gt = checks.validate_rtt_json(
+        _valid_rtt("a1", stopped_dur_ns=3_002_000, streaming_dur_ns=8_002_001), "a1"
+    )
+    assert ok and s_gt["step_9a_triggered"] is True
+
+    # Single received frame over multi-second streaming window MUST FAIL!
+    fake_load = _valid_rtt("a1")
+    fake_load["streaming_frames_received"] = 1
+    assert not checks.validate_rtt_json(fake_load, "a1")[0]
+
+
+# --- 5. Dispositions, include-only diff, and fail-closed report ---------------
+
+
+def test_dispositions_reject_duplicates_and_comment_only_fixes() -> None:
+    findings = [{"id": "x1", "severity": "major", "summary": "bug"}]
+    dup_text = (
+        "- x1 | deferred | skipped first\n"
+        "- x1 | fixed | camera_feed_probe.cpp fixed it\n"
+    )
+    probs = checks.validate_fix_dispositions(dup_text, findings, [checks.PROBE_CPP])
+    assert any("duplicate disposition" in p for p in probs)
+
+    # Comment-only product change claiming fixed MUST FAIL as unresolved material defect.
+    ok_text = "- x1 | fixed | Updated camera_feed_probe.cpp to resolve bug\n"
+    probs2 = checks.validate_fix_dispositions(
+        ok_text, findings, [checks.PROBE_CPP], non_comment_changed=False
+    )
+    assert any("unresolved material defect" in p for p in probs2)
+
+
+def test_is_include_only_diff_catches_prefix_increment() -> None:
+    inc_diff = (
+        "diff --git a/src/venimapping_camera/probes/camera_feed_probe.cpp b/src/venimapping_camera/probes/camera_feed_probe.cpp\n"
+        "--- a/src/venimapping_camera/probes/camera_feed_probe.cpp\n"
+        "+++ b/src/venimapping_camera/probes/camera_feed_probe.cpp\n"
+        "@@ -1,2 +1,2 @@\n"
+        "-#include <string>\n"
+        "+#include <cstdint>\n"
+    )
+    assert step8.is_include_only_diff(inc_diff) is True
+
+    # Added line `++attempts;` starts with `+++` in unified diff and MUST return False!
+    plusplus_diff = (
+        "diff --git a/src/venimapping_camera/probes/camera_feed_probe.cpp b/src/venimapping_camera/probes/camera_feed_probe.cpp\n"
+        "--- a/src/venimapping_camera/probes/camera_feed_probe.cpp\n"
+        "+++ b/src/venimapping_camera/probes/camera_feed_probe.cpp\n"
+        "@@ -10,1 +10,2 @@\n"
+        " int attempts = 0;\n"
+        "+++attempts;\n"
+    )
+    assert step8.is_include_only_diff(plusplus_diff) is False
+
+
+def test_report_fails_closed_without_on_disk_artifacts_and_cleanup() -> None:
+    # Even if state claims rig passed, missing on-disk probe JSON and cleanup JSON
+    # MUST NOT render PASS!
+    fake_state = {
+        "worktree": "/nonexistent-worktree-path",
+        "base_commit": "a" * 40,
+        "order": ["rig-1"],
+        "stages": {
+            "rig-1": {
+                "id": "rig-1",
+                "kind": "rig",
+                "tool": "harness",
+                "status": "done",
+                "attempts": [],
+                "result": {"passed": True, "log_dir": "docs/architecture/image-acquisition-step-8/output/rig/rig-1-a1"},
+            }
+        },
+        "repairs": {},
+    }
+    md = report.render(fake_state, {"branch": "feat/image-acquisition-step-8"}, step8.OUT)
+    assert "HARDWARE VALIDATION NOT PASSED" in md
+    assert "`FAIL / INCOMPLETE`" in md
+
+
+def test_vmbc_compare_and_identity() -> None:
+    base_disabled = {
+        "TriggerSelector": "FrameStart",
+        "PixelFormat": "Mono8",
+        "Width": 1296,
+        "Height": 1032,
+        "TriggerMode": "Off",
+        "ExposureTime": 5000.0,
+        "AcquisitionFrameRateEnable": False,
+        "AcquisitionFrameRate": 69.7,
+        "AcquisitionFrameRateMode": "Basic",
+        "ExposureAuto": "Off",
+        "ExposureMode": "Timed",
+        "OffsetX": 0,
+        "OffsetY": 0,
+    }
+    assert vmbc_readonly.compare_features(base_disabled, dict(base_disabled, AcquisitionFrameRate=69.5)) == []
+    assert len(vmbc_readonly.compare_features(base_disabled, dict(base_disabled, TriggerSelector="ExposureActive"))) == 1
+    rig.check_identity(
+        {"device_serial_number": "0GPF3", "device_id": "DEV_000A471E3D7C", "model_name": "Alvium G1-130 VSWIR"},
+        {"expected_serial": "0GPF3", "expected_device_id": "DEV_000A471E3D7C", "expected_model": "Alvium G1-130 VSWIR"},
+    )
+    with pytest.raises(rig.CameraError):
+        rig.check_identity(
+            {"device_serial_number": "WRONG", "device_id": "DEV_000A471E3D7C", "model_name": "Alvium G1-130 VSWIR"},
+            {"expected_serial": "0GPF3"},
+        )
