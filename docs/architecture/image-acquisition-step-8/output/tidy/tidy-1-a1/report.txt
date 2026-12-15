@@ -1,0 +1,125 @@
+/usr/bin/clang-tidy-20 -header-filter=venimapping_camera -export-fixes /tmp/tmp1ern078h/tmpv61azpze.yaml -p=/home/labuser/workspace/projects/venimapping-image-acq-step-8/build/venimapping_camera -quiet /home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/src/gtest_main.cc
+/usr/bin/clang-tidy-20 -header-filter=venimapping_camera -export-fixes /tmp/tmp1ern078h/tmpe1l1q0dl.yaml -p=/home/labuser/workspace/projects/venimapping-image-acq-step-8/build/venimapping_camera -quiet /home/labuser/workspace/projects/venimapping-image-acq-step-8/src/venimapping_camera/src/acquisition_support/control_block.cpp
+50627 warnings generated.
+/usr/bin/clang-tidy-20 -header-filter=venimapping_camera -export-fixes /tmp/tmp1ern078h/tmpoas4a17g.yaml -p=/home/labuser/workspace/projects/venimapping-image-acq-step-8/build/venimapping_camera -quiet /home/labuser/workspace/projects/venimapping-image-acq-step-8/src/venimapping_camera/src/gateway_support/vimbax_response_conversion.cpp
+39812 warnings generated.
+/usr/bin/clang-tidy-20 -header-filter=venimapping_camera -export-fixes /tmp/tmp1ern078h/tmp_c9rfaal.yaml -p=/home/labuser/workspace/projects/venimapping-image-acq-step-8/build/venimapping_camera -quiet /home/labuser/workspace/projects/venimapping-image-acq-step-8/src/venimapping_camera/test/frame_fanout_test.cpp
+55260 warnings generated.
+/usr/bin/clang-tidy-20 -header-filter=venimapping_camera -export-fixes /tmp/tmp1ern078h/tmpc62oivi1.yaml -p=/home/labuser/workspace/projects/venimapping-image-acq-step-8/build/venimapping_camera -quiet /home/labuser/workspace/projects/venimapping-image-acq-step-8/src/venimapping_camera/src/acquisition_support/profile_readback.cpp
+47691 warnings generated.
+/usr/bin/clang-tidy-20 -header-filter=venimapping_camera -export-fixes /tmp/tmp1ern078h/tmp_usi5bsg.yaml -p=/home/labuser/workspace/projects/venimapping-image-acq-step-8/build/venimapping_camera -quiet /home/labuser/workspace/projects/venimapping-image-acq-step-8/src/venimapping_camera/test/image_frame_test.cpp
+48740 warnings generated.
+/usr/bin/clang-tidy-20 -header-filter=venimapping_camera -export-fixes /tmp/tmp1ern078h/tmp56u_v1ys.yaml -p=/home/labuser/workspace/projects/venimapping-image-acq-step-8/build/venimapping_camera -quiet /home/labuser/workspace/projects/venimapping-image-acq-step-8/src/venimapping_camera/src/gateway_support/gateway_errors.cpp
+16111 warnings generated.
+/usr/bin/clang-tidy-20 -header-filter=venimapping_camera -export-fixes /tmp/tmp1ern078h/tmp446r51o2.yaml -p=/home/labuser/workspace/projects/venimapping-image-acq-step-8/build/venimapping_camera -quiet /home/labuser/workspace/projects/venimapping-image-acq-step-8/src/venimapping_camera/src/frame_support/frame_fanout.cpp
+46102 warnings generated.
+/usr/bin/clang-tidy-20 -header-filter=venimapping_camera -export-fixes /tmp/tmp1ern078h/tmp2hlmt5__.yaml -p=/home/labuser/workspace/projects/venimapping-image-acq-step-8/build/venimapping_camera -quiet /home/labuser/workspace/projects/venimapping-image-acq-step-8/src/venimapping_camera/test/controller_leases_deadlines_test.cpp
+57977 warnings generated.
+/usr/bin/clang-tidy-20 -header-filter=venimapping_camera -export-fixes /tmp/tmp1ern078h/tmpmwjqvpgn.yaml -p=/home/labuser/workspace/projects/venimapping-image-acq-step-8/build/venimapping_camera -quiet /home/labuser/workspace/upstream/ros2-jazzy/install/gtest_vendor/src/gtest_vendor/src/gtest-all.cc
+1 warning generated.
+/usr/bin/clang-tidy-20 -header-filter=venimapping_camera -export-fixes /tmp/tmp1ern078h/tmp08oautkt.yaml -p=/home/labuser/workspace/projects/venimapping-image-acq-step-8/build/venimapping_camera -quiet /home/labuser/workspace/projects/venimapping-image-acq-step-8/src/venimapping_camera/src/acquisition_support/stream_session.cpp
+53751 warnings generated.
+/usr/bin/clang-tidy-20 -header-filter=venimapping_camera -export-fixes /tmp/tmp1ern078h/tmpffmohs16.yaml -p=/home/labuser/workspace/projects/venimapping-image-acq-step-8/build/venimapping_camera -quiet /home/labuser/workspace/projects/venimapping-image-acq-step-8/src/venimapping_camera/src/acquisition_support/lease_link.cpp
+50432 warnings generated.
+/usr/bin/clang-tidy-20 -header-filter=venimapping_camera -export-fixes /tmp/tmp1ern078h/tmp8jv9872g.yaml -p=/home/labuser/workspace/projects/venimapping-image-acq-step-8/build/venimapping_camera -quiet /home/labuser/workspace/projects/venimapping-image-acq-step-8/src/venimapping_camera/src/acquisition_support/stream_start.cpp
+53825 warnings generated.
+/usr/bin/clang-tidy-20 -header-filter=venimapping_camera -export-fixes /tmp/tmp1ern078h/tmp50x1twbz.yaml -p=/home/labuser/workspace/projects/venimapping-image-acq-step-8/build/venimapping_camera -quiet /home/labuser/workspace/projects/venimapping-image-acq-step-8/src/venimapping_camera/test/acquisition_error_test.cpp
+47636 warnings generated.
+/usr/bin/clang-tidy-20 -header-filter=venimapping_camera -export-fixes /tmp/tmp1ern078h/tmpae911wvc.yaml -p=/home/labuser/workspace/projects/venimapping-image-acq-step-8/build/venimapping_camera -quiet /home/labuser/workspace/projects/venimapping-image-acq-step-8/src/venimapping_camera/src/acquisition_controller.cpp
+60373 warnings generated.
+/usr/bin/clang-tidy-20 -header-filter=venimapping_camera -export-fixes /tmp/tmp1ern078h/tmpavjx2qe0.yaml -p=/home/labuser/workspace/projects/venimapping-image-acq-step-8/build/venimapping_camera -quiet /home/labuser/workspace/projects/venimapping-image-acq-step-8/src/venimapping_camera/src/acquisition_support/stream_recovery.cpp
+50608 warnings generated.
+/usr/bin/clang-tidy-20 -header-filter=venimapping_camera -export-fixes /tmp/tmp1ern078h/tmpr8wcbk04.yaml -p=/home/labuser/workspace/projects/venimapping-image-acq-step-8/build/venimapping_camera -quiet /home/labuser/workspace/projects/venimapping-image-acq-step-8/src/venimapping_camera/test/fakes/fake_frame_source.cpp
+55921 warnings generated.
+111842 warnings generated.
+/usr/bin/clang-tidy-20 -header-filter=venimapping_camera -export-fixes /tmp/tmp1ern078h/tmpehlb84q0.yaml -p=/home/labuser/workspace/projects/venimapping-image-acq-step-8/build/venimapping_camera -quiet /home/labuser/workspace/projects/venimapping-image-acq-step-8/src/venimapping_camera/src/gateway_support/vimbax_service_calls.cpp
+71818 warnings generated.
+/usr/bin/clang-tidy-20 -header-filter=venimapping_camera -export-fixes /tmp/tmp1ern078h/tmp3hwzqi9m.yaml -p=/home/labuser/workspace/projects/venimapping-image-acq-step-8/build/venimapping_camera -quiet /home/labuser/workspace/projects/venimapping-image-acq-step-8/src/venimapping_camera/test/controller_test_support.cpp
+61082 warnings generated.
+122164 warnings generated.
+/usr/bin/clang-tidy-20 -header-filter=venimapping_camera -export-fixes /tmp/tmp1ern078h/tmp0nwialzm.yaml -p=/home/labuser/workspace/projects/venimapping-image-acq-step-8/build/venimapping_camera -quiet /home/labuser/workspace/projects/venimapping-image-acq-step-8/src/venimapping_camera/src/image_frame.cpp
+35102 warnings generated.
+/usr/bin/clang-tidy-20 -header-filter=venimapping_camera -export-fixes /tmp/tmp1ern078h/tmp9a3k37r7.yaml -p=/home/labuser/workspace/projects/venimapping-image-acq-step-8/build/venimapping_camera -quiet /home/labuser/workspace/projects/venimapping-image-acq-step-8/src/venimapping_camera/test/fakes/test_clock.cpp
+45664 warnings generated.
+91328 warnings generated.
+136992 warnings generated.
+/usr/bin/clang-tidy-20 -header-filter=venimapping_camera -export-fixes /tmp/tmp1ern078h/tmpo5f760vc.yaml -p=/home/labuser/workspace/projects/venimapping-image-acq-step-8/build/venimapping_camera -quiet /home/labuser/workspace/projects/venimapping-image-acq-step-8/src/venimapping_camera/test/controller_lifecycle_test.cpp
+59125 warnings generated.
+/usr/bin/clang-tidy-20 -header-filter=venimapping_camera -export-fixes /tmp/tmp1ern078h/tmp5xngj4_k.yaml -p=/home/labuser/workspace/projects/venimapping-image-acq-step-8/build/venimapping_camera -quiet /home/labuser/workspace/projects/venimapping-image-acq-step-8/src/venimapping_camera/test/controller_recovery_test.cpp
+58194 warnings generated.
+/usr/bin/clang-tidy-20 -header-filter=venimapping_camera -export-fixes /tmp/tmp1ern078h/tmpjr78f5an.yaml -p=/home/labuser/workspace/projects/venimapping-image-acq-step-8/build/venimapping_camera -quiet /home/labuser/workspace/projects/venimapping-image-acq-step-8/src/venimapping_camera/test/controller_start_sequence_test.cpp
+60895 warnings generated.
+/usr/bin/clang-tidy-20 -header-filter=venimapping_camera -export-fixes /tmp/tmp1ern078h/tmpmg3uo9f5.yaml -p=/home/labuser/workspace/projects/venimapping-image-acq-step-8/build/venimapping_camera -quiet /home/labuser/workspace/projects/venimapping-image-acq-step-8/src/venimapping_camera/src/vimbax_frame_source.cpp
+76317 warnings generated.
+/usr/bin/clang-tidy-20 -header-filter=venimapping_camera -export-fixes /tmp/tmp1ern078h/tmpx5vz4scn.yaml -p=/home/labuser/workspace/projects/venimapping-image-acq-step-8/build/venimapping_camera -quiet /home/labuser/workspace/projects/venimapping-image-acq-step-8/src/venimapping_camera/probes/camera_gateway_probe.cpp
+82267 warnings generated.
+/usr/bin/clang-tidy-20 -header-filter=venimapping_camera -export-fixes /tmp/tmp1ern078h/tmpfr1iekaj.yaml -p=/home/labuser/workspace/projects/venimapping-image-acq-step-8/build/venimapping_camera -quiet /home/labuser/workspace/projects/venimapping-image-acq-step-8/src/venimapping_camera/test/vimbax_frame_source_test.cpp
+80837 warnings generated.
+/usr/bin/clang-tidy-20 -header-filter=venimapping_camera -export-fixes /tmp/tmp1ern078h/tmp4fr7o527.yaml -p=/home/labuser/workspace/projects/venimapping-image-acq-step-8/build/venimapping_camera -quiet /home/labuser/workspace/projects/venimapping-image-acq-step-8/src/venimapping_camera/test/fakes/fake_camera_gateway.cpp
+59921 warnings generated.
+119842 warnings generated.
+/usr/bin/clang-tidy-20 -header-filter=venimapping_camera -export-fixes /tmp/tmp1ern078h/tmpfmjs584l.yaml -p=/home/labuser/workspace/projects/venimapping-image-acq-step-8/build/venimapping_camera -quiet /home/labuser/workspace/projects/venimapping-image-acq-step-8/src/venimapping_camera/test/acquisition_controller_stress_test.cpp
+73811 warnings generated.
+/usr/bin/clang-tidy-20 -header-filter=venimapping_camera -export-fixes /tmp/tmp1ern078h/tmp2jvdehvd.yaml -p=/home/labuser/workspace/projects/venimapping-image-acq-step-8/build/venimapping_camera -quiet /home/labuser/workspace/projects/venimapping-image-acq-step-8/src/venimapping_camera/probes/camera_feed_probe.cpp
+/home/labuser/workspace/projects/venimapping-image-acq-step-8/src/venimapping_camera/probes/camera_feed_probe.cpp:696:12: warning: avoid repeating the return type from the declaration; use a braced initializer list instead [modernize-return-braced-init-list]
+  696 |     return Array(features_.begin(), features_.end());
+      |            ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-8/src/venimapping_camera/probes/camera_feed_probe.cpp:958:10: warning: comparison between 'signed' and 'unsigned' integers [modernize-use-integer-sign-comparison]
+   12 |   return frame.width() == profile.width && frame.height() == profile.height &&
+      |          ^             ~~
+      |          std::cmp_equal( ,             )
+/home/labuser/workspace/projects/venimapping-image-acq-step-8/src/venimapping_camera/probes/camera_feed_probe.cpp:958:44: warning: comparison between 'signed' and 'unsigned' integers [modernize-use-integer-sign-comparison]
+  958 |   return frame.width() == profile.width && frame.height() == profile.height &&
+      |                                            ^              ~~
+      |                                            std::cmp_equal(,                )
+/home/labuser/workspace/projects/venimapping-image-acq-step-8/src/venimapping_camera/probes/camera_feed_probe.cpp:1014:10: warning: comparison between 'signed' and 'unsigned' integers [modernize-use-integer-sign-comparison]
+ 1014 |   return raw.width == profile.width && raw.height == profile.height && raw.step == raw.width &&
+      |          ^         ~~
+      |          std::cmp_equal( ,         )
+/home/labuser/workspace/projects/venimapping-image-acq-step-8/src/venimapping_camera/probes/camera_feed_probe.cpp:1014:40: warning: comparison between 'signed' and 'unsigned' integers [modernize-use-integer-sign-comparison]
+ 1014 |   return raw.width == profile.width && raw.height == profile.height && raw.step == raw.width &&
+      |                                        ^          ~~
+      |                                        std::cmp_equal( ,           )
+/home/labuser/workspace/projects/venimapping-image-acq-step-8/src/venimapping_camera/probes/camera_feed_probe.cpp:1216:56: warning: unchecked access to optional value [bugprone-unchecked-optional-access]
+ 1216 |     data["raw_first_image"] = Object{{"host_stamp_ns", arrival->stamp_ns},
+      |                                                        ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-8/src/venimapping_camera/probes/camera_feed_probe.cpp:1217:62: warning: unchecked access to optional value [bugprone-unchecked-optional-access]
+ 1217 |                                      {"receipt_realtime_ns", arrival->realtime_ns},
+      |                                                              ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-8/src/venimapping_camera/probes/camera_feed_probe.cpp:1218:60: warning: unchecked access to optional value [bugprone-unchecked-optional-access]
+ 1218 |                                      {"receipt_steady_ns", arrival->steady_ns},
+      |                                                            ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-8/src/venimapping_camera/probes/camera_feed_probe.cpp:1219:48: warning: unchecked access to optional value [bugprone-unchecked-optional-access]
+ 1219 |                                      {"width", arrival->width},
+      |                                                ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-8/src/venimapping_camera/probes/camera_feed_probe.cpp:1220:49: warning: unchecked access to optional value [bugprone-unchecked-optional-access]
+ 1220 |                                      {"height", arrival->height},
+      |                                                 ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-8/src/venimapping_camera/probes/camera_feed_probe.cpp:1221:47: warning: unchecked access to optional value [bugprone-unchecked-optional-access]
+ 1221 |                                      {"step", arrival->step},
+      |                                               ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-8/src/venimapping_camera/probes/camera_feed_probe.cpp:1222:51: warning: unchecked access to optional value [bugprone-unchecked-optional-access]
+ 1222 |                                      {"encoding", arrival->encoding},
+      |                                                   ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-8/src/venimapping_camera/probes/camera_feed_probe.cpp:1223:52: warning: unchecked access to optional value [bugprone-unchecked-optional-access]
+ 1223 |                                      {"byte_size", arrival->byte_size}};
+      |                                                    ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-8/src/venimapping_camera/probes/camera_feed_probe.cpp:1226:13: warning: unchecked access to optional value [bugprone-unchecked-optional-access]
+ 1226 |     require(arrival->stamp_ns == stamp,
+      |             ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-8/src/venimapping_camera/probes/camera_feed_probe.cpp:1228:25: warning: unchecked access to optional value [bugprone-unchecked-optional-access]
+ 1228 |                         arrival->stamp_ns,
+      |                         ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-8/src/venimapping_camera/probes/camera_feed_probe.cpp:1231:24: warning: unchecked access to optional value [bugprone-unchecked-optional-access]
+ 1231 |     const auto first = arrival->steady_ns;
+      |                        ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-8/src/venimapping_camera/probes/camera_feed_probe.cpp:1232:26: warning: unchecked access to optional value [bugprone-unchecked-optional-access]
+ 1232 |     const auto receipt = arrival->realtime_ns;
+      |                          ^
+/home/labuser/workspace/projects/venimapping-image-acq-step-8/src/venimapping_camera/probes/camera_feed_probe.cpp:1249:58: warning: unchecked access to optional value [bugprone-unchecked-optional-access]
+ 1249 |     require(mono8(*frame, session.profile) && raw_mono8(*arrival, session.profile),
+      |                                                          ^
+89557 warnings generated.
+/usr/bin/clang-tidy-20 -header-filter=venimapping_camera -export-fixes /tmp/tmp1ern078h/tmp_j20c1tv.yaml -p=/home/labuser/workspace/projects/venimapping-image-acq-step-8/build/venimapping_camera -quiet /home/labuser/workspace/projects/venimapping-image-acq-step-8/src/venimapping_camera/src/vimbax_camera_gateway.cpp
+94289 warnings generated.
+Writing fixes to /home/labuser/workspace/projects/venimapping-image-acq-step-8/build/venimapping_camera/tidy/fixes.yaml ...

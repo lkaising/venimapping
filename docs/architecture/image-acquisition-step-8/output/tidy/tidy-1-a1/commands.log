@@ -1,0 +1,34 @@
+$ scripts/tidy.sh check
+[venimapping] running clang-tidy...
+
+[venimapping] findings:
+/home/labuser/workspace/projects/venimapping-image-acq-step-8/src/venimapping_camera/probes/camera_feed_probe.cpp:696:12: warning: avoid repeating the return type from the declaration; use a braced initializer list instead [modernize-return-braced-init-list]
+/home/labuser/workspace/projects/venimapping-image-acq-step-8/src/venimapping_camera/probes/camera_feed_probe.cpp:958:10: warning: comparison between 'signed' and 'unsigned' integers [modernize-use-integer-sign-comparison]
+/home/labuser/workspace/projects/venimapping-image-acq-step-8/src/venimapping_camera/probes/camera_feed_probe.cpp:958:44: warning: comparison between 'signed' and 'unsigned' integers [modernize-use-integer-sign-comparison]
+/home/labuser/workspace/projects/venimapping-image-acq-step-8/src/venimapping_camera/probes/camera_feed_probe.cpp:1014:10: warning: comparison between 'signed' and 'unsigned' integers [modernize-use-integer-sign-comparison]
+/home/labuser/workspace/projects/venimapping-image-acq-step-8/src/venimapping_camera/probes/camera_feed_probe.cpp:1014:40: warning: comparison between 'signed' and 'unsigned' integers [modernize-use-integer-sign-comparison]
+/home/labuser/workspace/projects/venimapping-image-acq-step-8/src/venimapping_camera/probes/camera_feed_probe.cpp:1216:56: warning: unchecked access to optional value [bugprone-unchecked-optional-access]
+/home/labuser/workspace/projects/venimapping-image-acq-step-8/src/venimapping_camera/probes/camera_feed_probe.cpp:1217:62: warning: unchecked access to optional value [bugprone-unchecked-optional-access]
+/home/labuser/workspace/projects/venimapping-image-acq-step-8/src/venimapping_camera/probes/camera_feed_probe.cpp:1218:60: warning: unchecked access to optional value [bugprone-unchecked-optional-access]
+/home/labuser/workspace/projects/venimapping-image-acq-step-8/src/venimapping_camera/probes/camera_feed_probe.cpp:1219:48: warning: unchecked access to optional value [bugprone-unchecked-optional-access]
+/home/labuser/workspace/projects/venimapping-image-acq-step-8/src/venimapping_camera/probes/camera_feed_probe.cpp:1220:49: warning: unchecked access to optional value [bugprone-unchecked-optional-access]
+/home/labuser/workspace/projects/venimapping-image-acq-step-8/src/venimapping_camera/probes/camera_feed_probe.cpp:1221:47: warning: unchecked access to optional value [bugprone-unchecked-optional-access]
+/home/labuser/workspace/projects/venimapping-image-acq-step-8/src/venimapping_camera/probes/camera_feed_probe.cpp:1222:51: warning: unchecked access to optional value [bugprone-unchecked-optional-access]
+/home/labuser/workspace/projects/venimapping-image-acq-step-8/src/venimapping_camera/probes/camera_feed_probe.cpp:1223:52: warning: unchecked access to optional value [bugprone-unchecked-optional-access]
+/home/labuser/workspace/projects/venimapping-image-acq-step-8/src/venimapping_camera/probes/camera_feed_probe.cpp:1226:13: warning: unchecked access to optional value [bugprone-unchecked-optional-access]
+/home/labuser/workspace/projects/venimapping-image-acq-step-8/src/venimapping_camera/probes/camera_feed_probe.cpp:1228:25: warning: unchecked access to optional value [bugprone-unchecked-optional-access]
+/home/labuser/workspace/projects/venimapping-image-acq-step-8/src/venimapping_camera/probes/camera_feed_probe.cpp:1231:24: warning: unchecked access to optional value [bugprone-unchecked-optional-access]
+/home/labuser/workspace/projects/venimapping-image-acq-step-8/src/venimapping_camera/probes/camera_feed_probe.cpp:1232:26: warning: unchecked access to optional value [bugprone-unchecked-optional-access]
+/home/labuser/workspace/projects/venimapping-image-acq-step-8/src/venimapping_camera/probes/camera_feed_probe.cpp:1249:58: warning: unchecked access to optional value [bugprone-unchecked-optional-access]
+
+[venimapping] findings by check:
+     13 [bugprone-unchecked-optional-access]
+      4 [modernize-use-integer-sign-comparison]
+      1 [modernize-return-braced-init-list]
+[venimapping] total findings: 18
+
+[venimapping] report: build/venimapping_camera/tidy/report.txt
+[venimapping] fixes: build/venimapping_camera/tidy/fixes.yaml
+[venimapping] ERROR: clang-tidy check failed (findings: 18)
+[exit 1, 70.74 s]
+
