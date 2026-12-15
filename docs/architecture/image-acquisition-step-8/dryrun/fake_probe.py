@@ -13,6 +13,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import sys
 import time
@@ -114,15 +115,23 @@ def main() -> int:
         raw_args = raw_args[:split_at]
 
     mode = ""
+    saw_mode_flag = False
     output = ""
     attempt_id = ""
     expected_settings = ""
+    duration_raw: str | None = None
+    saw_duration_flag = False
     idx = 0
     while idx < len(raw_args):
         tok = raw_args[idx]
-        if tok == "--mode" and idx + 1 < len(raw_args):
-            mode = raw_args[idx + 1]
-            idx += 2
+        if tok == "--mode":
+            saw_mode_flag = True
+            if idx + 1 < len(raw_args):
+                mode = raw_args[idx + 1]
+                idx += 2
+            else:
+                mode = ""
+                idx += 1
         elif tok == "--output" and idx + 1 < len(raw_args):
             output = raw_args[idx + 1]
             idx += 2
@@ -132,20 +141,36 @@ def main() -> int:
         elif tok == "--expected-settings-file" and idx + 1 < len(raw_args):
             expected_settings = raw_args[idx + 1]
             idx += 2
+        elif tok == "--duration" and idx + 1 < len(raw_args):
+            duration_raw = raw_args[idx + 1]
+            saw_duration_flag = True
+            idx += 2
         else:
             idx += 1
 
-    # Fallback to ROS parameter mode:=... when --ros-args is passed without --mode.
-    if not mode and ros_args:
+    # Fallback to ROS parameter mode:=... / duration:=... when --ros-args is passed without CLI flag.
+    if ros_args:
         ridx = 0
         while ridx < len(ros_args):
             if ros_args[ridx] in ("-p", "--param") and ridx + 1 < len(ros_args):
                 kv = ros_args[ridx + 1]
-                if kv.startswith("mode:="):
+                if not saw_mode_flag and kv.startswith("mode:="):
                     mode = kv.split(":=", 1)[1]
+                elif not saw_duration_flag and kv.startswith("duration:="):
+                    duration_raw = kv.split(":=", 1)[1]
                 ridx += 2
             else:
                 ridx += 1
+
+    if duration_raw is not None:
+        try:
+            dur_val = float(duration_raw)
+        except ValueError:
+            print(f"error: invalid duration ({duration_raw!r})", file=sys.stderr)
+            return 2
+        if not math.isfinite(dur_val) or dur_val < 0.0:
+            print(f"error: invalid duration ({duration_raw!r})", file=sys.stderr)
+            return 2
 
     if not mode or mode not in VALID_MODES:
         print(f"error: invalid or missing --mode ({mode!r})", file=sys.stderr)

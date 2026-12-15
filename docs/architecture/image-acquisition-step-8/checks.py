@@ -1186,6 +1186,18 @@ def check_overlay_and_probe(ctx: Context) -> tuple[bool, str, bool]:
             f"camera_feed_probe failed no-args contract (exit {code2}, {elapsed2:.1f}s)",
             True,
         )
+    # 4. ROS parameter mode fallback with an invalid value must fail fast cleanly without hardware.
+    code3, _, elapsed3 = shell.run(
+        [str(probe_bin), "--ros-args", "-p", "mode:=invalid_mode_check"],
+        offline_timeout,
+        cwd=ctx.log_dir,
+    )
+    if code3 == 0 or code3 < 0 or elapsed3 >= offline_timeout:
+        return (
+            False,
+            f"camera_feed_probe failed ROS parameter invalid-mode contract (exit {code3}, {elapsed3:.1f}s)",
+            True,
+        )
     if ctx.guard is not None:
         problem = ctx.guard()
         if problem:
@@ -1195,6 +1207,7 @@ def check_overlay_and_probe(ctx: Context) -> tuple[bool, str, bool]:
         "help_exit": h_code,
         "invalid_mode_exit": code,
         "no_args_exit": code2,
+        "ros_param_invalid_mode_exit": code3,
     }
     return True, "both overlays, installed config, --help, and offline probe contract passed", True
 

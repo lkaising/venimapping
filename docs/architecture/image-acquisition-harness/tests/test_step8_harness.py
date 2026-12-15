@@ -384,7 +384,9 @@ def test_step8_prompts_render_cleanly_with_single_source_limits() -> None:
             assert "AsyncParametersClient" in rendered
             assert "kThreadContractViolation" in rendered
             assert "FeedOptions{.capacity = 4}" in rendered
-            assert "-p mode:=feed" in rendered
+            assert "--ros-args -p mode:=feed" in rendered
+            assert "dynamic_typing = true" in rendered
+            assert "InvalidParameterTypeException" in rendered
             assert "200" in rendered
         elif kind_name == "review-codex":
             assert "ownership and lifetime" in rendered
@@ -392,12 +394,14 @@ def test_step8_prompts_render_cleanly_with_single_source_limits() -> None:
         elif kind_name == "review-claude":
             assert "complete design coverage across all seven modes" in rendered
             assert "ROS parameter fallback" in rendered
+            assert "InvalidParameterTypeException" in rendered
         elif kind_name == "review-gemini":
             assert "experimental validity" in rendered
             assert "FeedOptions{.capacity = 4}" in rendered
         elif kind_name == "verify-review":
             assert "FeedOptions{.capacity = 4}" in rendered
             assert "load` Phase 1 and Phase 2" in rendered
+            assert "dynamic-typed `duration`" in rendered
         elif kind_name in ("fix", "verify-fix"):
             assert "12" in rendered and "25" in rendered
         elif kind_name in ("repair", "hw-repair"):
@@ -935,7 +939,129 @@ def test_report_step9_notes_are_consistent_with_cli_and_ros_param() -> None:
         {"branch": "feat/image-acquisition-step-8"},
         step8.OUT,
     )
-    assert "--mode feed --duration 120" in md and "-p mode:=feed -p duration:=120" in md
-    assert "--mode feed" in md and "-p mode:=feed" in md
-    assert "--mode stamps" in md and "-p mode:=stamps" in md
-    assert "--mode wedge" in md and "-p mode:=wedge" in md
+    assert "--mode feed --duration 120" in md
+    assert "camera_feed_probe --ros-args -p mode:=feed -p duration:=120" in md
+    assert "--mode feed" in md and "camera_feed_probe --ros-args -p mode:=feed" in md
+    assert "--mode stamps" in md and "camera_feed_probe --ros-args -p mode:=stamps" in md
+    assert "--mode wedge" in md and "camera_feed_probe --ros-args -p mode:=wedge" in md
+
+
+def test_fake_probe_cli_precedence_and_ros_param_duration(tmp_path: Path) -> None:
+    fake_probe = STEP8_DIR / "dryrun" / "fake_probe.py"
+    # Explicit empty --mode MUST fail even when --ros-args -p mode:=feed is present.
+    res_empty = subprocess.run(
+        [sys.executable, str(fake_probe), "--mode", "", "--ros-args", "-p", "mode:=feed"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert res_empty.returncode != 0
+
+    # Invalid ROS parameter mode must fail fast cleanly.
+    res_bad = subprocess.run(
+        [sys.executable, str(fake_probe), "--ros-args", "-p", "mode:=invalid_mode_check"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert res_bad.returncode != 0
+
+    # Step 9 ROS param fallback for operator mode and integer/float duration must succeed.
+    res_stamps = subprocess.run(
+        [sys.executable, str(fake_probe), "--ros-args", "-p", "mode:=stamps"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert res_stamps.returncode == 0, res_stamps.stderr
+
+    out_int = tmp_path / "feed-int.json"
+    res_int = subprocess.run(
+        [
+            sys.executable,
+            str(fake_probe),
+            "--output",
+            str(out_int),
+            "--ros-args",
+            "-p",
+            "mode:=feed",
+            "-p",
+            "duration:=120",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert res_int.returncode == 0 and out_int.is_file(), res_int.stderr
+
+    # Negative or NaN duration must fail.
+    res_neg = subprocess.run(
+        [sys.executable, str(fake_probe), "--ros-args", "-p", "mode:=stamps", "-p", "duration:=-1"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert res_neg.returncode != 0
+
+
+def test_check_overlay_and_probe_enforces_ros_param_invalid_mode(tmp_path: Path) -> None:
+    work = tmp_path / "work"
+    inst = work / "install"
+    cfg_dir = inst / checks.BRINGUP_PACKAGE / "share" / checks.BRINGUP_PACKAGE / "config"
+    cfg_dir.mkdir(parents=True, exist_ok=True)
+    (cfg_dir / "camera_settings.xml").write_text("<Settings/>", encoding="utf-8")
+    (cfg_dir / "acquisition_profile.yaml").write_text("profile: {}\n", encoding="utf-8")
+
+    probe_bin = inst / checks.PACKAGE / "lib" / checks.PACKAGE / checks.PROBE_EXEC
+    probe_bin.parent.mkdir(parents=True, exist_ok=True)
+
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir(parents=True, exist_ok=True)
+    ros2_bin = bin_dir / "ros2"
+    ros2_bin.write_text(
+        f"#!/usr/bin/env bash\necho '{inst}/'$3\n",
+        encoding="utf-8",
+    )
+    ros2_bin.chmod(ros2_bin.stat().st_mode | stat.S_IXUSR)
+
+    env = dict(os.environ)
+    env["PATH"] = f"{bin_dir}:{env.get('PATH', '')}"
+    log_dir = tmp_path / "logs"
+    run_dir = tmp_path / "run"
+
+    def _run_with_probe(body: str) -> tuple[bool, str, dict]:
+        probe_bin.write_text(body, encoding="utf-8")
+        probe_bin.chmod(probe_bin.stat().st_mode | stat.S_IXUSR)
+        shell = checks.Shell(env, log_dir, log_dir / "commands.log")
+        ctx = checks.Context(
+            worktree=work,
+            base="0" * 40,
+            shell=shell,
+            log_dir=log_dir,
+            colcon=["colcon"],
+            timeout_s=30.0,
+            run_dir=run_dir,
+            baseline=[],
+            settings={},
+            ros_env=lambda: env,
+            install=inst,
+        )
+        ok, detail, _ = checks.check_overlay_and_probe(ctx)
+        return ok, detail, ctx.facts
+
+    # A probe that exits 0 on --ros-args -p mode:=invalid_mode_check MUST FAIL!
+    bad_probe = (
+        "#!/usr/bin/env bash\n"
+        "if [[ \"$1\" == \"--help\" ]]; then echo 'bringup feed load get_image rtt stamps wedge'; exit 0; fi\n"
+        "if [[ \"$1\" == \"--ros-args\" ]]; then exit 0; fi\n"
+        "exit 2\n"
+    )
+    ok_bad, detail_bad, _ = _run_with_probe(bad_probe)
+    assert not ok_bad
+    assert "ROS parameter invalid-mode" in detail_bad
+
+    # Real dryrun fake_probe.py passes all 4 offline checks cleanly!
+    good_probe = f'#!/usr/bin/env bash\nexec "{sys.executable}" "{STEP8_DIR / "dryrun" / "fake_probe.py"}" "$@"\n'
+    ok_good, detail_good, facts = _run_with_probe(good_probe)
+    assert ok_good, detail_good
+    assert facts["overlay_and_probe"]["ros_param_invalid_mode_exit"] == 2
