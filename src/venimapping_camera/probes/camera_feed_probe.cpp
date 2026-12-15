@@ -48,6 +48,53 @@ constexpr std::int64_t kRttMinSpanNs = kSecond;
 // Seven frame periods at 69.7 Hz, well below the 250 ms silence floor of the controller.
 constexpr std::int64_t kRttStallLimitNs = 100'000'000;
 
+// Returns the byte count of the well-formed UTF-8 sequence that starts text, or 0 (RFC 3629).
+std::size_t utf8_sequence(std::string_view text)
+{
+  const auto lead = static_cast<unsigned char>(text.front());
+  if (lead < 0x80) {
+    return 1;
+  }
+  std::size_t size = 0;
+  unsigned low = 0x80U;
+  unsigned high = 0xBFU;
+  if (lead >= 0xC2 && lead <= 0xDF) {
+    size = 2;
+  } else if (lead >= 0xE0 && lead <= 0xEF) {
+    size = 3;
+    low = lead == 0xE0 ? 0xA0U : low;
+    high = lead == 0xED ? 0x9FU : high;
+  } else if (lead >= 0xF0 && lead <= 0xF4) {
+    size = 4;
+    low = lead == 0xF0 ? 0x90U : low;
+    high = lead == 0xF4 ? 0x8FU : high;
+  } else {
+    return 0;
+  }
+  if (text.size() < size) {
+    return 0;
+  }
+  for (std::size_t i = 1; i < size; ++i) {
+    const unsigned next = static_cast<unsigned char>(text.at(i));
+    if (next < (i == 1 ? low : 0x80U) || next > (i == 1 ? high : 0xBFU)) {
+      return 0;
+    }
+  }
+  return size;
+}
+
+bool valid_utf8(std::string_view text)
+{
+  while (!text.empty()) {
+    const auto size = utf8_sequence(text);
+    if (size == 0) {
+      return false;
+    }
+    text.remove_prefix(size);
+  }
+  return true;
+}
+
 // Keep counters and clock samples as integers through serialization.
 struct Json;
 using Object = std::map<std::string, Json>;
@@ -74,17 +121,26 @@ struct Json {
   explicit(false) Json(const std::string& value) : Json(std::string_view{value}) {}
   explicit(false) Json(const char* value) : Json(std::string_view{value}) {}
 
+  // Each malformed UTF-8 byte becomes U+FFFD, so a report with bad input still decodes.
   explicit(false) Json(std::string_view value) : text{"\""}
   {
-    for (const char ch : value) {
+    while (!value.empty()) {
+      const auto size = utf8_sequence(value);
+      const auto ch = static_cast<unsigned char>(value.front());
+      if (size == 0) {
+        text += "\\ufffd";
+        value.remove_prefix(1);
+        continue;
+      }
       if (ch == '"' || ch == '\\') {
         text += '\\';
       }
-      if (static_cast<unsigned char>(ch) < 32) {
-        text += std::format("\\u{:04x}", static_cast<unsigned char>(ch));
+      if (ch < 32) {
+        text += std::format("\\u{:04x}", ch);
       } else {
-        text += ch;
+        text += value.substr(0, size);
       }
+      value.remove_prefix(size);
     }
     text += '"';
   }
@@ -147,6 +203,8 @@ T checked(Expected<T> result, std::string_view operation)
 
 struct Options {
   bool help = false;
+  // True for an explicit --mode, also an empty one. Only an omitted flag uses the ROS mode.
+  bool mode_given = false;
   std::string mode;
   std::string output;
   std::string attempt_id;
@@ -288,19 +346,30 @@ double wait_for(const auto& ready,
   }
 }
 
-void validate_mode(const std::string& mode)
+bool known_mode(std::string_view mode)
 {
   constexpr std::array<std::string_view, 7> kModes{
       "bringup", "feed", "load", "get_image", "rtt", "stamps", "wedge"};
-  require(std::ranges::contains(kModes, mode), "Missing or invalid probe mode");
+  return std::ranges::contains(kModes, mode);
+}
+
+void validate_mode(const std::string& mode)
+{
+  require(known_mode(mode), "Missing or invalid probe mode");
+}
+
+bool usable_duration(double seconds)
+{
+  return std::isfinite(seconds) && seconds >= 0.0;
 }
 
 double valid_duration(double seconds)
 {
-  require(std::isfinite(seconds) && seconds >= 0.0, "Duration must be finite and nonnegative");
+  require(usable_duration(seconds), "Duration must be finite and nonnegative");
   return seconds;
 }
 
+// Each CLI problem waits until the loop ends, so a later --output or --attempt-id still applies.
 void parse_cli(int argc, char** argv, Options& options)
 {
   const auto args = rclcpp::remove_ros_arguments(argc, argv);
@@ -315,19 +384,41 @@ void parse_cli(int argc, char** argv, Options& options)
       params_file = raw[i + 1];
     }
   }
+  std::optional<Failure> problem;
+  const auto note = [&problem](bool ok, const std::string& message) {
+    if (!ok && !problem) {
+      problem.emplace(message, "probe");
+    }
+    return ok;
+  };
   for (std::size_t i = 1; i < args.size();) {
     const auto& flag = args.at(i++);
     if (flag == "--help") {
       options.help = true;
       continue;
     }
-    require(i < args.size(), "Missing value for " + flag);
+    const bool any_text = flag == "--attempt-id";
+    // A next argument that starts with -- stays in place as the next flag.
+    if (!note(i < args.size() && (any_text || !args.at(i).starts_with("--")),
+              "Missing value for " + flag)) {
+      continue;
+    }
     const auto& value = args.at(i++);
-    require(flag == "--attempt-id" || (!value.starts_with("--") && !value.empty()),
-            "Invalid value for " + flag);
+    note(valid_utf8(value), "The value for " + flag + " is not valid UTF-8");
     if (flag == "--mode") {
-      options.mode = value;
-    } else if (flag == "--output") {
+      // Check each explicit mode, so a later --mode cannot hide an invalid one.
+      note(!options.mode_given, "Give --mode only once");
+      note(known_mode(value), "Missing or invalid probe mode");
+      if (!options.mode_given) {
+        options.mode = value;
+      }
+      options.mode_given = true;
+      continue;
+    }
+    if (!note(any_text || !value.empty(), "Invalid value for " + flag)) {
+      continue;
+    }
+    if (flag == "--output") {
       options.output = value;
     } else if (flag == "--attempt-id") {
       options.attempt_id = value;
@@ -340,18 +431,19 @@ void parse_cli(int argc, char** argv, Options& options)
     } else if (flag == "--duration") {
       double seconds = 0;
       const auto parsed = std::from_chars(value.data(), std::to_address(value.end()), seconds);
-      require(parsed.ec == std::errc{} && parsed.ptr == std::to_address(value.end()),
-              "Invalid --duration value");
-      options.duration = valid_duration(seconds);
+      if (note(parsed.ec == std::errc{} && parsed.ptr == std::to_address(value.end()),
+               "Invalid --duration value") &&
+          note(usable_duration(seconds), "Duration must be finite and nonnegative")) {
+        options.duration = seconds;
+      }
     } else {
-      throw Failure("Unknown probe flag " + flag, "probe");
+      note(false, "Unknown probe flag " + flag);
     }
   }
-  // Check the mode after the loop, so a failure report still reaches --output.
-  if (!options.mode.empty()) {
-    validate_mode(options.mode);
+  if (problem) {
+    throw Failure(*problem);
   }
-  require(options.help || !options.mode.empty() || ros_args,
+  require(options.help || options.mode_given || ros_args,
           "Specify --mode or the ROS mode parameter");
   if (options.expected_settings.empty() && !params_file.empty()) {
     options.expected_settings = params_file.parent_path() / "camera_settings.xml";
@@ -421,8 +513,8 @@ void read_options(rclcpp::Node& node, Options& options)
 {
   rcl_interfaces::msg::ParameterDescriptor descriptor;
   const auto mode =
-      node.declare_parameter<std::string>("mode", "", descriptor, !options.mode.empty());
-  if (options.mode.empty()) {
+      node.declare_parameter<std::string>("mode", "", descriptor, options.mode_given);
+  if (!options.mode_given) {
     options.mode = mode;
   }
   validate_mode(options.mode);
@@ -483,21 +575,54 @@ Json optional_json(const std::optional<double>& value)
   return value ? Json{*value} : Json{nullptr};
 }
 
-// Two loads of frames_received around the other loads prove that no callback started between
-// them. Each received frame then has its one admit or discard count, so no callback is half done.
-FrameSourceStats stable_stats(const FrameSource& frames)
+struct Snapshot {
+  std::int64_t steady_ns = 0;
+  FrameSourceStats source;
+  FrameSubscriptionStats sub;
+};
+
+constexpr auto kSnapshotLimit = 2s;
+
+// FrameFanout::on_message records the callback time after try_admit counts the frame. A one-shot
+// timer on the single executor runs between two image callbacks, so each counted frame also has
+// its callback time. The probe thread waits at most 2 s for the timer.
+Snapshot snapshot(rclcpp::Node& node, const FrameSource& frames, const Feed* feed)
 {
-  for (int attempt = 0; attempt < 1000; ++attempt) {
-    const auto first = frames.stats();
-    const auto second = frames.stats();
-    const auto outcomes = first.frames_admitted + first.discarded_layout +
-                          first.discarded_stamp_basis + first.discarded_admission;
-    if (first.frames_received == second.frames_received && outcomes == first.frames_received) {
-      return first;
+  struct Shared {
+    std::mutex mutex;
+    bool done = false;
+    std::promise<Snapshot> result;
+  };
+  auto shared = std::make_shared<Shared>();
+  auto reply = shared->result.get_future();
+  const auto timer =
+      node.create_wall_timer(0ns, [shared, &frames, feed](rclcpp::TimerBase& self) {
+        self.cancel();
+        const std::lock_guard lock(shared->mutex);
+        if (shared->done) {
+          return;
+        }
+        shared->done = true;
+        shared->result.set_value(
+            Snapshot{.steady_ns = steady_ns(),
+                     .source = frames.stats(),
+                     .sub = feed != nullptr ? feed->stats() : FrameSubscriptionStats{}});
+      });
+  const auto deadline = Clock::now() + kSnapshotLimit;
+  try {
+    while (reply.wait_for(10ms) != std::future_status::ready) {
+      check_running();
+      require(Clock::now() < deadline, "No counter snapshot from the executor within 2000 ms");
     }
-    std::this_thread::sleep_for(100us);
+  } catch (...) {
+    // After this the timer callback cannot read frames or feed.
+    const std::lock_guard lock(shared->mutex);
+    shared->done = true;
+    timer->cancel();
+    throw;
   }
-  throw Failure("Frame source counters did not settle", "probe");
+  timer->cancel();
+  return reply.get();
 }
 
 // Forwards each call to the adapter. It times the match wait of the controller start sequence,
@@ -862,22 +987,40 @@ struct Session {
   FrameSource* frames;
   WatchedSource* watched;
   VimbaXCameraGateway* probe;
+  // The node of the single executor. Counter snapshots run as timer callbacks on it.
+  rclcpp::Node* node;
   std::optional<double> match_ms;
   AcquisitionProfile profile;
+
+  [[nodiscard]] Snapshot counters(const Feed* feed = nullptr) const
+  {
+    return snapshot(*node, *frames, feed);
+  }
 };
 
 struct RawArrival {
   std::int64_t stamp_ns;
   std::int64_t realtime_ns;
   std::int64_t steady_ns;
+  std::uint32_t width;
+  std::uint32_t height;
+  std::uint32_t step;
+  std::string encoding;
+  std::size_t byte_size;
 };
 
-// Records the first raw images after arm() with both clocks read at callback entry.
+bool raw_mono8(const RawArrival& raw, const AcquisitionProfile& profile)
+{
+  return raw.width == profile.width && raw.height == profile.height && raw.step == raw.width &&
+         (raw.encoding == "mono8" || raw.encoding == "Mono8") &&
+         raw.byte_size == static_cast<std::size_t>(raw.width) * raw.height;
+}
+
+// Keeps only the first raw image after arm(), with both clocks read at callback entry.
 struct ArrivalRecorder {
-  static constexpr std::size_t kKept = 8;
   std::mutex mutex;
   bool armed = false;
-  std::vector<RawArrival> arrivals;
+  std::optional<RawArrival> first;
 
   void receive(const Image& image)
   {
@@ -885,25 +1028,28 @@ struct ArrivalRecorder {
     const auto realtime = realtime_ns();
     const auto& stamp = image.header.stamp;
     const std::lock_guard lock(mutex);
-    if (armed && arrivals.size() < kKept) {
-      arrivals.push_back({.stamp_ns = (stamp.sec * kSecond) + stamp.nanosec,
-                          .realtime_ns = realtime,
-                          .steady_ns = steady});
+    if (armed && !first) {
+      first = RawArrival{.stamp_ns = (stamp.sec * kSecond) + stamp.nanosec,
+                         .realtime_ns = realtime,
+                         .steady_ns = steady,
+                         .width = image.width,
+                         .height = image.height,
+                         .step = image.step,
+                         .encoding = image.encoding,
+                         .byte_size = image.data.size()};
     }
   }
 
   void arm()
   {
     const std::lock_guard lock(mutex);
-    arrivals.reserve(kKept);
     armed = true;
   }
 
-  std::optional<RawArrival> find(std::int64_t stamp_ns)
+  std::optional<RawArrival> get()
   {
     const std::lock_guard lock(mutex);
-    const auto found = std::ranges::find(arrivals, stamp_ns, &RawArrival::stamp_ns);
-    return found == arrivals.end() ? std::nullopt : std::optional{*found};
+    return first;
   }
 };
 
@@ -1033,7 +1179,7 @@ struct Bringup {
     data["feed_open_ok"] = false;
     data["first_frame_ok"] = false;
     // The camera is stopped, so the next message takes this sequence number.
-    const auto expected_seq = stable_stats(*session.frames).frames_received + 1;
+    const auto expected_seq = session.counters().source.frames_received + 1;
     session.watched->reset();
     arrivals.arm();
     const auto start = steady_ns();
@@ -1059,18 +1205,34 @@ struct Bringup {
 
     // The raw and adapter callbacks share one executor thread and run in either order.
     const auto stamp = frame->host_stamp_ns();
-    auto arrival = arrivals.find(stamp);
+    auto arrival = arrivals.get();
     for (const auto give_up = Clock::now() + 100ms; !arrival && Clock::now() < give_up;) {
       check_running();
       std::this_thread::sleep_for(5ms);
-      arrival = arrivals.find(stamp);
+      arrival = arrivals.get();
     }
-    // Consumer clocks read later than callback clocks, so the fallback can only fail a pass.
-    const auto first = arrival ? arrival->steady_ns : taken;
-    const auto receipt = arrival ? arrival->realtime_ns : taken_realtime;
+    data["first_frame_consumer_realtime_ns"] = taken_realtime;
+    require(arrival.has_value(), "The raw reader got no first image", "camera");
+    data["raw_first_image"] = Object{{"host_stamp_ns", arrival->stamp_ns},
+                                     {"receipt_realtime_ns", arrival->realtime_ns},
+                                     {"receipt_steady_ns", arrival->steady_ns},
+                                     {"width", arrival->width},
+                                     {"height", arrival->height},
+                                     {"step", arrival->step},
+                                     {"encoding", arrival->encoding},
+                                     {"byte_size", arrival->byte_size}};
+    // Two best-effort readers can lose different images. The adapter then numbers a later
+    // image as sequence 1 (design section 9), so only equal stamps prove the same first image.
+    require(arrival->stamp_ns == stamp,
+            std::format("The first raw image has stamp {}, but the first frame has stamp {}",
+                        arrival->stamp_ns,
+                        stamp),
+            "camera");
+    const auto first = arrival->steady_ns;
+    const auto receipt = arrival->realtime_ns;
     data["first_frame_steady_ns"] = first;
     data["first_frame_ms"] = static_cast<double>(first - start) / 1e6;
-    data["first_frame_clock"] = arrival ? "callback" : "consumer";
+    data["first_frame_clock"] = "callback";
     require(first - start < 2 * kSecond, "No first frame within 2000 ms", "camera");
     data["first_frame_ok"] = true;
     completed = 7;
@@ -1084,7 +1246,9 @@ struct Bringup {
     const bool host = std::abs(receipt - stamp) <= kSecond;
     fields["stamp_basis"] = host ? "ros_time" : "unknown";
     data["first_frame"] = fields;
-    require(mono8(*frame, session.profile), "Unexpected first frame layout", "camera");
+    require(mono8(*frame, session.profile) && raw_mono8(*arrival, session.profile),
+            "Unexpected first frame layout",
+            "camera");
     // A discard or an eviction of the first raw image gives a later sequence number.
     require(frame->receive_seq() == expected_seq,
             std::format("The first delivered frame has sequence {}, not the first raw image {}",
@@ -1121,110 +1285,148 @@ std::int64_t counted(std::uint64_t later, std::uint64_t earlier)
   return static_cast<std::int64_t>(later - earlier);
 }
 
-// The rate interval starts after the feed_open reply. The startup counts before it are
-// reported apart, because their pushes happen before the interval starts.
-struct Window {
-  FrameSourceStats opened;
-  FrameSourceStats before;
-  FrameSourceStats after;
-  FrameSubscriptionStats sub_before;
-  FrameSubscriptionStats sub;
-  std::int64_t start = 0;
-  std::int64_t end = 0;
-  bool streaming_at_end = false;
+struct FeedEvents {
+  Array states;
+  Array epochs;
+  std::optional<double> outage_ms;
+  bool epoch_two_after_outage = false;
+  // True if any status read during the feed showed a state other than kStreaming.
+  bool left_streaming = false;
+};
 
-  // Source reads come before feed reads at the start and after them at the end. So the
-  // delivered count of the interval cannot exceed its received count.
-  void begin(const FrameSource& frames, const Feed& feed)
+// The rate interval starts after the feed_open reply. Each snapshot reads the source and the
+// feed together between image callbacks, so both deltas cover the same pushes.
+struct Window {
+  Snapshot opened;
+  Snapshot before;
+  Snapshot after;
+  bool streaming_at_end = false;
+  std::uint32_t epoch_start = 0;
+  std::uint32_t epoch_end = 0;
+
+  void begin(const Session& session, const Feed& feed)
   {
-    start = steady_ns();
-    before = stable_stats(frames);
-    sub_before = feed.stats();
+    epoch_start = session.controller->status().epoch;
+    before = session.counters(&feed);
   }
 
   void finish(const Session& session, const Feed& feed)
   {
-    streaming_at_end = session.controller->status().state == StreamState::kStreaming;
-    end = steady_ns();
-    sub = feed.stats();
-    after = stable_stats(*session.frames);
+    const auto status = session.controller->status();
+    streaming_at_end = status.state == StreamState::kStreaming;
+    epoch_end = status.epoch;
+    after = session.counters(&feed);
+  }
+
+  // FrameFanout::push_frame counts each push, also one that the queue later evicts. Pushes
+  // before the window are startup pushes and stay out of these counts.
+  [[nodiscard]] FrameSubscriptionStats timed() const
+  {
+    return {.frames_delivered = after.sub.frames_delivered - before.sub.frames_delivered,
+            .queue_evictions = after.sub.queue_evictions - before.sub.queue_evictions,
+            .frames_cleared = after.sub.frames_cleared - before.sub.frames_cleared};
+  }
+
+  [[nodiscard]] double seconds() const
+  {
+    return static_cast<double>(after.steady_ns - before.steady_ns) / kSecond;
   }
 
   [[nodiscard]] double rate() const
   {
-    const double seconds = static_cast<double>(end - start) / kSecond;
-    const auto delivered = counted(sub.frames_delivered, sub_before.frames_delivered);
-    return seconds > 0.0 ? static_cast<double>(delivered) / seconds : 0.0;
+    const double interval = seconds();
+    return interval > 0.0 ? static_cast<double>(timed().frames_delivered) / interval : 0.0;
   }
 
+  // The rig validator reads sub_stats_end as the timed counts, so it holds the deltas.
   void record(Object& data, double target) const
   {
+    const auto& start = before.source;
+    const auto& end = after.source;
     data["target_rate_hz"] = target;
-    data["start_steady_ns"] = start;
-    data["end_steady_ns"] = end;
-    data["source_stats_open"] = source_data(opened);
-    data["source_stats_start"] = source_data(before);
-    data["source_stats_end"] = source_data(after);
-    data["sub_stats_start"] = sub_data(sub_before);
-    data["sub_stats_end"] = sub_data(sub);
-    data["startup"] =
-        Object{{"frames_received", counted(before.frames_received, opened.frames_received)},
-               {"frames_admitted", counted(before.frames_admitted, opened.frames_admitted)},
-               {"frames_delivered", sub_before.frames_delivered}};
+    data["start_steady_ns"] = before.steady_ns;
+    data["end_steady_ns"] = after.steady_ns;
+    data["source_stats_open"] = source_data(opened.source);
+    data["source_stats_start"] = source_data(start);
+    data["source_stats_end"] = source_data(end);
+    data["sub_stats_start"] = sub_data(FrameSubscriptionStats{});
+    data["sub_stats_end"] = sub_data(timed());
+    data["sub_stats_raw_start"] = sub_data(before.sub);
+    data["sub_stats_raw_end"] = sub_data(after.sub);
+    data["startup"] = Object{
+        {"frames_received", counted(start.frames_received, opened.source.frames_received)},
+        {"frames_admitted", counted(start.frames_admitted, opened.source.frames_admitted)},
+        {"frames_delivered", before.sub.frames_delivered},
+        {"queue_evictions", before.sub.queue_evictions},
+        {"frames_cleared", before.sub.frames_cleared}};
     data["measured_rate_hz"] = rate();
     data["streaming_at_end"] = streaming_at_end;
-    const auto received = counted(after.frames_received, before.frames_received);
-    const auto total = counted(after.callback_ns_total, before.callback_ns_total);
+    data["epoch_start"] = epoch_start;
+    data["epoch_end"] = epoch_end;
+    data["source_epoch_start"] = start.current_epoch;
+    data["source_epoch_end"] = end.current_epoch;
+    const auto received = counted(end.frames_received, start.frames_received);
+    const auto total = counted(end.callback_ns_total, start.callback_ns_total);
     data["callback_mean_us"] =
         received > 0 ? Json{static_cast<double>(total) / static_cast<double>(received) / 1000.0}
                      : Json{nullptr};
-    // The source maximum is cumulative. It is a peak of this feed only if it rose here.
-    data["source_callback_max_us"] = static_cast<double>(after.callback_ns_max) / 1000.0;
-    data["callback_max_us"] = after.callback_ns_max > opened.callback_ns_max
-                                  ? Json{static_cast<double>(after.callback_ns_max) / 1000.0}
-                                  : Json{nullptr};
+    // The source maximum is cumulative. It is a peak of the timed window only if it rose there.
+    data["source_callback_max_us"] = static_cast<double>(end.callback_ns_max) / 1000.0;
+    data["callback_max_us"] = new_peak() ? Json{static_cast<double>(end.callback_ns_max) / 1000.0}
+                                         : Json{nullptr};
   }
 
-  void verify_steady(double target) const
+  // Uses the same rule as the rig validator for a maximum set inside the timed window.
+  [[nodiscard]] bool new_peak() const
   {
-    const auto received = counted(after.frames_received, before.frames_received);
-    const auto admitted = counted(after.frames_admitted, before.frames_admitted);
-    const auto delivered = counted(sub.frames_delivered, sub_before.frames_delivered);
+    return before.source.callback_ns_max == 0 ||
+           after.source.callback_ns_max > before.source.callback_ns_max;
+  }
+
+  void verify_steady(double target, const FeedEvents& events) const
+  {
+    const auto& start = before.source;
+    const auto& end = after.source;
+    const auto sub = timed();
+    const auto received = counted(end.frames_received, start.frames_received);
+    const auto admitted = counted(end.frames_admitted, start.frames_admitted);
+    const auto delivered = static_cast<std::int64_t>(sub.frames_delivered);
     require(received > 0 && admitted <= received && received - admitted <= 4 &&
                 delivered <= received && received - delivered <= 4 &&
                 sub.queue_evictions + sub.frames_cleared <= sub.frames_delivered,
             "Source and feed counts disagree",
             "camera");
-    const auto total = after.callback_ns_total - opened.callback_ns_total;
-    require(total > 0 && after.callback_ns_max > 0 &&
-                (after.callback_ns_max == opened.callback_ns_max || total >= after.callback_ns_max),
+    const auto total = end.callback_ns_total - start.callback_ns_total;
+    require(total > 0 && end.callback_ns_max > 0 && (!new_peak() || total >= end.callback_ns_max),
             "Invalid callback time counters");
     const double hz = rate();
     require(target == kNormalRate ? hz >= 29 && hz <= 31 : hz >= 69 && hz <= 70.5,
             std::format("Feed rate outside limits at {} Hz", hz),
             "camera");
-    require(opened.discarded_layout == after.discarded_layout &&
-                opened.discarded_stamp_basis == after.discarded_stamp_basis &&
-                opened.discarded_admission == after.discarded_admission,
+    require(opened.source.discarded_layout == end.discarded_layout &&
+                opened.source.discarded_stamp_basis == end.discarded_stamp_basis &&
+                opened.source.discarded_admission == end.discarded_admission,
             "Frame source discarded frames",
             "camera");
-    // close_admission clears the queues at a stall, an outage, or a stream failure.
-    require(sub.frames_cleared == 0, "The controller cleared queued frames", "camera");
-    require(streaming_at_end, "The controller left kStreaming during the feed", "camera");
-    require(after.transport_lost.has_value() && *after.transport_lost == 0,
+    // close_admission clears the queues at a stall, an outage, or a stream failure. A drained
+    // queue clears nothing, so the epoch and state checks below also catch a restart.
+    require(after.sub.frames_cleared == 0, "The controller cleared queued frames", "camera");
+    require(epoch_start == epoch_end && start.current_epoch == end.current_epoch &&
+                events.epochs.size() <= 1,
+            std::format("The stream restarted during the feed (epoch {} to {})",
+                        epoch_start,
+                        epoch_end),
+            "camera");
+    require(streaming_at_end && !events.left_streaming,
+            "The controller left kStreaming during the feed",
+            "camera");
+    require(end.transport_lost.has_value() && *end.transport_lost == 0,
             "Transport loss count unavailable or above 0",
             "driver");
     require(sub.queue_evictions * 100 < sub.frames_delivered,
             "Queue evictions reached 1 percent",
             "camera");
   }
-};
-
-struct FeedEvents {
-  Array states;
-  Array epochs;
-  std::optional<double> outage_ms;
-  bool epoch_two_after_outage = false;
 };
 
 FeedEvents consume(Session& session, Feed& feed, double seconds)
@@ -1244,6 +1446,7 @@ FeedEvents consume(Session& session, Feed& feed, double seconds)
     const auto frame =
         initial ? std::exchange(initial, std::nullopt) : checked(feed.take(20ms), "Feed take");
     const auto status = session.controller->status();
+    events.left_streaming |= status.state != StreamState::kStreaming;
     if (state != status.state) {
       const auto seen = Clock::now();
       log_status(status);
@@ -1302,12 +1505,12 @@ void measure_feed(Session& session, Object& data, double seconds, double target,
   data["pre_open_match_wait_ms"] = match_wait(*session.frames, 1s);
   data["check"] = unplug ? "unplug" : "steady";
   Window window;
-  window.opened = stable_stats(*session.frames);
+  window.opened = session.counters();
   session.watched->reset();
   auto opened = session.controller->feed_open(FeedOptions{.capacity = 4});
   data["in_start_match_wait_ms"] = session.watched->wait_ms();
   auto feed = checked(std::move(opened), "Feed open");
-  window.begin(*session.frames, feed);
+  window.begin(session, feed);
   // A take error such as kFeedClosed ends the feed with a failure.
   const auto events = consume(session, feed, seconds);
   window.finish(session, feed);
@@ -1317,15 +1520,74 @@ void measure_feed(Session& session, Object& data, double seconds, double target,
   window.record(data, target);
   data["state_changes"] = events.states;
   data["epochs"] = events.epochs;
+  data["left_streaming"] = events.left_streaming;
   if (unplug) {
     verify_unplug(data, events, window.streaming_at_end, feed_open);
   } else {
-    window.verify_steady(target);
+    window.verify_steady(target, events);
   }
 }
 
+struct GapResult {
+  std::int64_t longest_ns = 0;
+  std::uint64_t frames = 0;
+  std::uint64_t sequence_skips = 0;
+};
+
+// The drain thread blocks in take and wakes at each push, so its take times follow the
+// admission times. Calls, service waits and pacing waits do not stop it. A sequence skip
+// means a frame that the drain did not take, so the reported gap can only be too long.
+class FrameGaps {
+ public:
+  void frame(std::uint64_t seq)
+  {
+    const auto now = steady_ns();
+    const std::lock_guard lock(mutex_);
+    if (tracking_) {
+      result_.longest_ns = std::max(result_.longest_ns, now - previous());
+      result_.sequence_skips += last_seq_ > 0 && seq != last_seq_ + 1 ? 1 : 0;
+      ++result_.frames;
+    }
+    last_ns_ = now;
+    last_seq_ = seq;
+  }
+
+  void begin()
+  {
+    const std::lock_guard lock(mutex_);
+    start_ns_ = steady_ns();
+    result_ = GapResult{};
+    tracking_ = true;
+  }
+
+  // The silence after the last frame counts up to the end of tracking.
+  GapResult end()
+  {
+    const auto now = steady_ns();
+    const std::lock_guard lock(mutex_);
+    tracking_ = false;
+    result_.longest_ns = std::max(result_.longest_ns, now - previous());
+    return result_;
+  }
+
+ private:
+  // A frame before tracking began starts the first gap, so a gap that spans the start is whole.
+  [[nodiscard]] std::int64_t previous() const { return last_ns_ > 0 ? last_ns_ : start_ns_; }
+
+  std::mutex mutex_;
+  bool tracking_ = false;
+  std::int64_t start_ns_ = 0;
+  std::int64_t last_ns_ = 0;
+  std::uint64_t last_seq_ = 0;
+  GapResult result_;
+};
+
 // One consumer owns all pulls, including those on frames queued during feed_open.
-void with_drain(Session& session, Object& data, std::uint64_t minimum, const auto& measure)
+void with_drain(Session& session,
+                Object& data,
+                std::uint64_t minimum,
+                FrameGaps* gaps,
+                const auto& measure)
 {
   data["pre_open_match_wait_ms"] = match_wait(*session.frames, 1s);
   const auto baseline = session.frames->stats().frames_received;
@@ -1337,7 +1599,10 @@ void with_drain(Session& session, Object& data, std::uint64_t minimum, const aut
   std::jthread drain([&](const std::stop_token& stop) {
     try {
       while (!stop.stop_requested()) {
-        checked(feed.take(20ms), "Drain feed");
+        const auto frame = checked(feed.take(20ms), "Drain feed");
+        if (frame && gaps != nullptr) {
+          gaps->frame(frame->receive_seq());
+        }
       }
     } catch (...) {
       failure = std::current_exception();
@@ -1407,43 +1672,28 @@ Array image_calls(Session& session, StreamState expected)
 void get_images(Session& session, Object& data)
 {
   data["cold_calls"] = image_calls(session, StreamState::kIdle);
-  with_drain(session, data, 1, [&] {
+  with_drain(session, data, 1, nullptr, [&] {
     data["warm_calls"] = image_calls(session, StreamState::kStreaming);
   });
 }
 
-// Tracks frame progress between calls. A long gap means that the calls ran without image load.
-struct Progress {
-  std::uint64_t frames = 0;
-  std::int64_t changed_ns = 0;
-  std::int64_t longest_ns = 0;
-
-  std::uint64_t sample(const FrameSource& source)
-  {
-    const auto received = source.stats().frames_received;
-    const auto now = steady_ns();
-    if (received != frames || changed_ns == 0) {
-      frames = received;
-      changed_ns = now;
-    }
-    longest_ns = std::max(longest_ns, now - changed_ns);
-    return received;
-  }
-};
-
 // Both phases use the same 30 ms grid. The pacing waits stay outside each call timer.
-std::int64_t enum_calls(Session& session, Object& data, const std::string& phase, bool streaming)
+// A streaming phase passes gaps, which the drain thread fills with each frame it takes.
+std::int64_t enum_calls(Session& session, Object& data, const std::string& phase, FrameGaps* gaps)
 {
+  const bool streaming = gaps != nullptr;
   Array calls;
   std::array<std::int64_t, kRttCalls> times{};
-  Progress progress;
   const auto epoch = session.controller->status().epoch;
   const auto grid = Clock::now();
+  if (streaming) {
+    gaps->begin();
+  }
   std::int64_t first_start = 0;
   std::int64_t last_end = 0;
   for (std::size_t index = 0; index < times.size(); ++index) {
     wait_until(grid + (kRttSpacing * static_cast<std::int64_t>(index)));
-    const auto received = progress.sample(*session.frames);
+    const auto received = session.frames->stats().frames_received;
     if (streaming) {
       const auto status = session.controller->status();
       require(status.state == StreamState::kStreaming && status.epoch == epoch,
@@ -1465,14 +1715,17 @@ std::int64_t enum_calls(Session& session, Object& data, const std::string& phase
                               {"value", value},
                               {"frames_received_before", received}});
   }
-  progress.sample(*session.frames);
   data[phase + "_calls"] = calls;
   data[phase + "_span_ns"] = last_end - first_start;
-  data[phase + "_longest_frame_gap_ns"] = progress.longest_ns;
   if (streaming) {
+    const auto gap = gaps->end();
+    data[phase + "_longest_frame_gap_ns"] = gap.longest_ns;
+    data[phase + "_gap_frames"] = gap.frames;
+    data[phase + "_gap_sequence_skips"] = gap.sequence_skips;
+    data[phase + "_gap_clock"] = "drain_take";
     require(last_end - first_start >= kRttMinSpanNs, "The RTT calls span less than 1 s", "probe");
-    require(progress.longest_ns < kRttStallLimitNs,
-            std::format("No frame arrived for {} ns during the RTT calls", progress.longest_ns),
+    require(gap.longest_ns < kRttStallLimitNs,
+            std::format("No frame arrived for {} ns during the RTT calls", gap.longest_ns),
             "camera");
   }
   std::ranges::sort(times);
@@ -1489,15 +1742,16 @@ void round_trips(Session& session, Object& data)
   data["stopped_streaming"] = active;
   require(!active, "Stream active before stopped calls", "camera");
   const auto baseline = session.frames->stats().frames_received;
-  const auto stopped = enum_calls(session, data, "stopped", false);
+  const auto stopped = enum_calls(session, data, "stopped", nullptr);
   const auto received = session.frames->stats().frames_received - baseline;
   data["stopped_frames_received"] = received;
   require(received == 0, "Frames arrived during stopped calls", "camera");
 
-  with_drain(session, data, 5, [&] {
+  FrameGaps gaps;
+  with_drain(session, data, 5, &gaps, [&] {
     const auto start = steady_ns();
     const auto before = session.frames->stats().frames_received;
-    const auto streaming = enum_calls(session, data, "streaming", true);
+    const auto streaming = enum_calls(session, data, "streaming", &gaps);
     wait_until(Clock::time_point{std::chrono::nanoseconds{start}} + kRttWindow);
     const auto end = steady_ns();
     const auto count = session.frames->stats().frames_received - before;
@@ -2134,6 +2388,7 @@ void controlled(const rclcpp::Node::SharedPtr& node,
                   .frames = frames.get(),
                   .watched = &watched,
                   .probe = &probe,
+                  .node = node.get(),
                   .match_ms = match_ms,
                   .profile = options.profile};
   with_executor(node, report, [&] {
