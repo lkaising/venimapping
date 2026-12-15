@@ -1,0 +1,49 @@
+# Step 8 run
+
+The runner writes this file. Do not edit it by hand.
+
+- Status: running
+- Updated: 2026-12-15T08:07:40-05:00
+- Run base commit: d5539bbcdc0
+- Last completed checkpoint: baseline (this commit)
+- Push pending: False
+
+## Next step
+
+
+If the workstation restarted, run this command from the worktree root. The runner resumes from the last checkpoint:
+
+    python3 docs/architecture/image-acquisition-harness/core/run.py docs/architecture/image-acquisition-step-8
+
+## Tools
+
+- claude: available
+- claude (personal): available
+- claude (work): available
+- codex: available
+- gemini: available
+
+## Stages
+
+| Stage | Tool | Status | Attempts | Result | Commit |
+|---|---|---|---|---|---|
+| baseline | harness | done | 1 | pass |  |
+| implement | codex | pending | 0 |  |  |
+| build-1 | harness | pending | 0 |  |  |
+| review-codex | codex | pending | 0 |  |  |
+| review-claude | claude | pending | 0 |  |  |
+| review-gemini | gemini | pending | 0 |  |  |
+| fix | claude | pending | 0 |  |  |
+| build-2 | harness | pending | 0 |  |  |
+| verify-review | codex | pending | 0 |  |  |
+| verify-fix | claude | pending | 0 |  |  |
+| build-3 | harness | pending | 0 |  |  |
+| sanitize-1 | harness | pending | 0 |  |  |
+| tidy-1 | harness | pending | 0 |  |  |
+| includes-1 | harness | pending | 0 |  |  |
+| rig-1 | harness | pending | 0 |  |  |
+| report | harness | pending | 0 |  |  |
+
+## Camera
+
+- No camera stage is open. The last cleanup was verified.
